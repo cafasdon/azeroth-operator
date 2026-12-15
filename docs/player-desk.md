@@ -265,6 +265,11 @@ The native level-60 simulator retains its existing separate checks.
 
 ## Compare measured fights
 
+The [spell hit comparison](forever-fight-meter.md#compare-recorded-spell-hits)
+uses observed hit and critical counts with the recorded spell power by
+school. Select a compatible encounter to reuse its duration, ranks and
+power in the gear simulator.
+
 [Record fights](forever-fight-meter.md) to add a breakdown to **Sim**.
 Measurements apply to the saved level. The estimates use up to 12 physical
 alternatives with the same one-hand or two-hand category as the worn item,

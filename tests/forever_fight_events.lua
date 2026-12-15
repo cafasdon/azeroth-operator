@@ -64,7 +64,7 @@ local function hit(amount, crit, glance, offhand)
     emit("SWING_DAMAGE", player, "Dummy", amount, 7, 1, nil, nil, nil, crit, glance, nil, offhand)
 end
 local function spell(id, amount)
-    emit("SPELL_DAMAGE", player, "Dummy", id, "Name", 2, amount)
+    emit("SPELL_DAMAGE", player, "Dummy", id, "Name", 2, amount, 0, 2, 0, 0, 0, true)
 end
 fire(log)
 fire(finish)
@@ -80,14 +80,16 @@ clock = 16
 hit(45, true, false, false)
 hit(20, nil, true, nil)
 spell(100, 13)
-emit("SPELL_PERIODIC_DAMAGE", player, "Dummy", 100, "Name", 2, 7)
+emit("SPELL_PERIODIC_DAMAGE", player, "Dummy", 100, "Name", 2, 7, 0, 2, 0, 0, 0, nil)
 emit("RANGE_DAMAGE", player, "Dummy", 101, "Shot", 1, 33)
 done(2.25)
 fire(finish)
 assert(#rows == 1 and #notices == 0 and table.concat(phases, ",") == "start,end")
 local expected = {duration_ms=2250, swings=3, missed=1, critical=1, glancing=1,
     first_ms=125, targets=3, swing_damage=65, offhand_damage=11, ability_damage=13,
-    periodic_damage=7, ranged_damage=33, spells={["100"]=20, ["101"]=33}}
+    periodic_damage=7, ranged_damage=33, spells={["100"]=20, ["101"]=33},
+    hits={["100"]={direct={count=1,critical=1,damage=13},periodic={count=1,critical=0,damage=7}},
+          ["101"]={ranged={count=1,critical=0,damage=33}}}}
 local function equal(a, b)
     for k,v in pairs(a) do
         if type(v) == "table" then equal(v, b[k]) else assert(b[k] == v, k) end
@@ -120,6 +122,8 @@ discard(function() hit(1, 1) end)
 discard(function() hit(1, true, true) end)
 discard(function() spell(1, 0.1) end)
 discard(function() spell(0, 2) end)
+discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7) end)
+discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7,0,2,0,0,0,1) end)
 discard(function() emit("SWING_DAMAGE", player, "Dummy", 1) end)
 discard(function() emit("SWING_MISSED", player, "Dummy", "UNKNOWN", false) end)
 discard(function() emit("SWING_MISSED", secret, "Dummy", "MISS", false) end)

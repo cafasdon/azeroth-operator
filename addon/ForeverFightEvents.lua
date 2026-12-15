@@ -58,6 +58,20 @@ local function record(f, ...)
             f.count = f.count + 1
             assert(f.count <= 64)
         end
+        -- The spell damage suffix starts at 15. The critical flag is at 21.
+        local part = kind == "SPELL_DAMAGE" and "direct" or
+                     kind == "SPELL_PERIODIC_DAMAGE" and "periodic" or
+                     kind == "RANGE_DAMAGE" and "ranged" or "other"
+        local details = r.hits[key] or {}
+        r.hits[key] = details
+        local bucket = details[part] or {count=0, critical=0, damage=0}
+        details[part] = bucket
+        if part == "direct" or part == "periodic" then
+            assert(select("#", ...) >= 21)
+            if flag(select(21, ...)) then bucket.critical = bucket.critical + 1 end
+        end
+        bucket.count = bucket.count + 1
+        bucket.damage = integer(bucket.damage + amount)
         r.spells[key] = integer((r.spells[key] or 0) + amount)
         r[field] = integer(r[field] + amount)
         return
@@ -101,7 +115,7 @@ function AO.NewFightObserver(context, publish, notify)
             fight = {token=token, player=text(UnitGUID("player")), start=now(), seen={}, count=0,
                 row={swings=0, missed=0, critical=0, glancing=0, first_ms=0, targets=0,
                     swing_damage=0, offhand_damage=0, ability_damage=0, periodic_damage=0,
-                    ranged_damage=0, spells={}}}
+                    ranged_damage=0, spells={}, hits={}}}
         elseif not fight then
             return
         elseif event == logEvent then

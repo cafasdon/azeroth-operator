@@ -148,7 +148,7 @@ function castSequence(priority,f,t){
  const infused=(s,at)=>infusion&&(infusion.mask&s.school)&&at>=start&&at<start+infusion.duration;
  const choices=priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
   const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
-  const power=f.power+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
+  const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
   const hit=(1-Math.max(0,f.miss-(m.hit||0))/100)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
   const crit=1+Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
@@ -203,6 +203,42 @@ function castSequence(priority,f,t){
   }
  }
  return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana)}
+}
+function measuredSpells(fight,spells,t){
+ const rows=[],ignored={};
+ for(const [id,parts] of Object.entries(fight.hits||{})){
+  const s=spells.find(x=>x.id===Number(id));
+  for(const [type,b] of Object.entries(parts)){
+   const effect=type==='direct'?s?.direct:type==='periodic'?s?.dot:null;
+   const power=fight.start.power?.[s?.school];
+   const reason=!effect?'Outside spell model':power==null?'Missing school power':!t?'Missing saved talents':'';
+   if(reason){ignored[reason]=(ignored[reason]||0)+b.damage;continue}
+   const m=t.mods[s.name]||{};
+   const scale=(m[type]??1)*(b.count+b.critical*.5*(1+(m.criticalBonus||0)/100));
+   const expected=(effect.base+effect.coef*power)*scale;
+   rows.push({s,type,power,count:b.count,critical:b.critical,actual:b.damage,expected});
+  }
+ }
+ const total=key=>rows.reduce((sum,x)=>sum+x[key],0);
+ const actual=total('actual'),expected=total('expected');
+ const totals=new Map(),families=new Map();
+ for(const {s,actual} of rows)totals.set(s,(totals.get(s)||0)+actual);
+ for(const [s,damage] of totals){
+  if(!damage)continue;
+  const family=families.get(s.name)||{s,damage:0};
+  if(damage>totals.get(family.s)||damage===totals.get(family.s)&&s.rank>family.s.rank)family.s=s;
+  family.damage+=damage;
+  families.set(s.name,family);
+ }
+ const priority=[...families.values()].sort((a,b)=>b.damage-a.damage).slice(0,3).map(x=>x.s);
+ return {actual,expected,ignored,priority,rows}
+}
+function fromEncounter(fight,spells,priority){
+ if(fight.targets!==1||fight.duration_ms<1000||fight.duration_ms>300000||!priority.length)return null;
+ const power=fight.start.power||{},schools=[...new Set(spells.map(s=>s.school))];
+ if(!schools.every(k=>power[k]!=null))return null;
+ const base=Math.min(...schools.map(k=>power[k]));
+ return {base,offset:Object.fromEntries(schools.map(k=>[k,power[k]-base]))}
 }
 function combinations(groups){
  // Identical resource and power totals produce identical results under a fixed priority.
@@ -429,13 +465,13 @@ function spellLab(){
  const first=order[0],filler=top.find(s=>s!==first&&(!s.dot||s.name==='Fireball')&&!s.shared);
  const defaults=[first,filler,undefined];
  const select=(chosen,i)=>`<label class="grow">Priority ${i+1}<br><select name="pick${i}" style="width:100%"><option value="">Skip</option>${spells.map(s=>`<option value="${s.id}" ${s===chosen?'selected':''}>${esc(s.name)} R${s.rank} · ${s.cost} base mana</option>`).join('')}</select></label>`;
- const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,10000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Other extra power',0,0,5000],['vulnerability','Extra damage taken (%)',0,0,100]];
+ const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,100000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Other extra power',0,0,5000],['vulnerability','Extra damage taken (%)',0,0,100]];
  const changes=talentChanges();
  const tracked=[...Object.keys(lab.modifiers),'Ancestral Knowledge'];
  const talents=Object.entries(spellTalents().ranks).map(([name,r])=>tag(name+' '+r+(tracked.includes(name)?' · included in part':' · omitted'))).join('');
  return `<section id="rotation"><div class="pair"><h2>Spell comparison</h2>${tag('Level '+L+' · single target')}</div>
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
- <form id="spellForm"><div class="tools">${defaults.map(select).join('')}</div>
+ <form id="spellForm"><input type="hidden" name="pull" value="-1"><div id="pullInfo"></div><div class="tools">${defaults.map(select).join('')}</div>
  <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
@@ -464,6 +500,17 @@ function runSpells(form){
   const chosen=opts.find(x=>x.id===f['aura_'+key]);
   if(chosen)f.effects[key]=chosen;
  }
+ const fight=data.meter?.fights?.[f.pull];
+ const source=fight&&fromEncounter(fight,lab.spells,priority);
+ const schools={2:'Holy',4:'Fire',8:'Nature',16:'Frost',32:'Shadow',64:'Arcane'};
+ $('pullInfo').innerHTML='';
+ if(source){
+  f.schoolOffset=source.offset;
+  $('pullInfo').innerHTML=`<article><div class="label">Starting power · ${esc(fight.utc)} · fight #${data.meter.fights.length-f.pull}</div>
+  <p>${Object.entries(source.offset).map(([k,v])=>schools[k]+' '+fmt(f.power+v)).join(' · ')}</p>
+  <small>Uses the lowest recorded school as the base plus per-school differences. Edits change the base for all schools. Extra power stacks with recorded values. Other fight settings remain assumptions.</small>
+  <button type="button" data-forgetfight>Drop school differences</button></article>`
+ }
  const changes=talentChanges(),trial=changes[f.trial],t=trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const report=values.get('pool')==='bags'?owned:compareSpells(priority,f,t,poolGroups(bags,selected));
@@ -472,7 +519,7 @@ function runSpells(form){
  const {current,rows,count,skipped}=report,best=rows[0];
  const bagBest=owned?.rows[0],gain=bagBest&&bagBest.dps>current.dps;
  const show=(r,label)=>`<div><div class="label">${label}</div><div class="pair"><b>${!r.set.items.length?'Equipped':r.set.items.map(x=>esc(x.name)+' #'+x.id+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
- ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} power · ${fmt(r.mp5)} MP5 · ${r.set.count.toLocaleString()} equivalent sets</small></div>`;
+ ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5 · ${r.set.count.toLocaleString()} equivalent sets</small></div>`;
  const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible changes in bags':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
  const leaders=[['Equipped',current]];
  const bagLeader=owned.rows.find(r=>r.set.items.length);
@@ -495,6 +542,12 @@ function runSpells(form){
  ${rankAdvice(lab.spells,leaders,f,t)}`
 }
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-forgetfight]')){
+  const form=$('spellForm');
+  form.elements.namedItem('pull').value=-1;
+  form.requestSubmit();
+  return
+ }
  const trial=e.target.closest('button[data-trial]');
  if(trial){
   const form=$('spellForm');
@@ -516,6 +569,36 @@ document.addEventListener('input',e=>{
  if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
 
 
+function measuredPanel(f){
+ if(!data.lab?.spells?.length)return '';
+ if(!f.hits)return '<p>This fight predates spell hit counts. Record another encounter with addon 0.62 or later.</p>';
+ const report=measuredSpells(f,data.lab.spells,data.talents.trees?spellTalents():null);
+ const {actual,expected,ignored,priority,rows}=report;
+ const source=fromEncounter(f,data.lab.spells,priority);
+ return `<hr><h3>Recorded spell damage</h3>
+ ${rows.length?`<p>Same landed hits and criticals · power at pull · talents from save</p>
+ <div class="grid"><article><div class="label">Observed</div><div class="num mint">${fmt(actual)}</div>${bar(100*actual/Math.max(actual,expected,1))}</article>
+ <article><div class="label">Model</div><div class="num sky">${fmt(expected)}</div>${bar(100*expected/Math.max(actual,expected,1),'var(--sky)')}</article></div>
+ <p>Observed minus model · ${signed(actual-expected)} damage across matched events</p>
+ <div class="list">${rows.map(r=>`<div><div class="pair"><b>${esc(r.s.name)} R${r.s.rank} · ${r.type}</b><b>${signed(r.actual-r.expected)}</b></div>
+ <small>${r.count} ${r.type==='direct'?'hits':'ticks'} · ${r.critical} critical · ${r.power} power · ${fmt(r.actual)} observed / ${fmt(r.expected)} model</small></div>`).join('')}</div>
+ <p>Overkill, resistance, buffs, different talents and changes after pull can affect the gap. Hit counts are observed. This checks damage per landed event, not rotation accuracy.</p>`:'<p>No comparable spell hits in this encounter.</p>'}
+ ${Object.entries(ignored).map(([label,n])=>tag(label+' · '+fmt(n)+' damage')).join('')}
+ ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals. The meter does not record cast order.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
+}
+document.addEventListener('click',e=>{
+ if(!e.target.closest('[data-usefight]'))return;
+ const form=$('spellForm'),fight=data.meter.fights[encounter];
+ const {priority}=measuredSpells(fight,data.lab.spells,spellTalents());
+ const source=fromEncounter(fight,data.lab.spells,priority);
+ if(!source)return;
+ const set=(key,value)=>{const el=form.elements.namedItem(key);if(el)el.value=value};
+ set('pull',encounter);set('seconds',fight.duration_ms/1000);set('power',source.base);set('trial',-1);
+ for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
+ for(const key of ['buff','vulnerability','infusionStart',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
+ form.requestSubmit();
+ $('rotation').scrollIntoView()
+});
 let encounter=0;
 function combatHistory(v){
  const m=data.meter,rows=m?.fights;
@@ -535,6 +618,7 @@ function combatHistory(v){
  <p>At pull · ${fmt(f.start.ap)} attack power · ${fmt(f.start.speed_ms==null?null:f.start.speed_ms/1000)}s main hand · ${fmt(f.start.crit_bp==null?null:f.start.crit_bp/100)}% crit</p>
  ${f.swings?`<p>First main-hand attempt · ${fmt(f.first_ms/1000)}s after combat began</p>`:''}
  ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
+ ${measuredPanel(f)}
  <small>Direct player events only. Includes overkill. Duration uses time in combat. Gear matches the save. Buffs, talents and targets can differ.</small></section>
  ${test?`<section><h3>How close was the estimate?</h3>
  <p>Last test · predicted ${fmt(test.predicted)} main-hand DPS · observed ${fmt(test.actual)}.</p>

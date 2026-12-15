@@ -37,7 +37,14 @@ function AO.MeterPanel(panel,button,json,hex)
         local token=json(profile())
         if phase=="start" then
             startKey=token
+            -- GetSpellBonusDamage uses school indices, the desk uses school masks.
+            local power={}
+            for school=2,7 do
+                local value=optional(function() return GetSpellBonusDamage(school) end,100000,1)
+                if value then power[string.format("%d",2^(school-1))]=value end
+            end
             startInfo={
+                power=next(power) and power or nil,
                 ap=optional(function()
                     local base,positive,negative=UnitAttackPower("player")
                     return base+positive+negative
@@ -60,10 +67,17 @@ function AO.MeterPanel(panel,button,json,hex)
         row.start=startInfo
         row.finished=GetServerTime()
         nextRows[#nextRows+1]=row
-        local map={}
-        for i,fight in ipairs(nextRows) do map[tostring(i)]=fight end
-        local payload=json({profile=current,fights=map})
-        assert(#payload<=65536)
+        -- Detailed fights can fill the store before the 20-fight limit.
+        local payload
+        repeat
+            local map={}
+            for i,fight in ipairs(nextRows) do map[tostring(i)]=fight end
+            payload=json({profile=current,fights=map})
+            if #payload>65536 then
+                assert(#nextRows>1)
+                table.remove(nextRows,1)
+            end
+        until #payload<=65536
         AzerothOperatorMeterData=payload:gsub(".",hex)
         last,history=key,nextRows
         control:SetText("Stop fight recorder ("..#history..")")

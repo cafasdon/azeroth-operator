@@ -20,7 +20,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.61.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.62.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -56,6 +56,13 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(meter['status'],'recorded')
             self.assertEqual(len(meter['fights']),20)
             sample=meter['fights'][0]
-            self.assertEqual(sample['start'],dict(ap=140,speed_ms=2400,crit_bp=1225))
+            self.assertEqual(sample['start'],dict(ap=140,speed_ms=2400,crit_bp=1225,power={'4':17,'8':0}))
+            self.assertEqual(sample['hits'],{'123':{'direct':dict(count=1,critical=1,damage=40)}})
             self.assertEqual((sample['damage'],sample['dps'],sample['first_ms']),(90,9,500))
             self.assertEqual(sample['spells'],{'123':40})
+            dense=fight_meter.report((stage/'dense-meter.lua').read_bytes(),snapshot)
+            self.assertEqual(dense['status'],'recorded')
+            self.assertLess(len(dense['fights']),20)
+            latest=dense['fights'][0]
+            self.assertEqual(latest['periodic_damage'],64*40)
+            self.assertEqual(latest['hits']['2064']['periodic']['critical'],1)

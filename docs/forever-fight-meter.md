@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-15 December 2026 · interface 16001 · 0.61.0-dev
+15 December 2026 · interface 16001 · 0.62.0-dev
 
 ## Play
 
@@ -16,7 +16,8 @@ player desk and select **Sim**. Select an encounter to compare main-hand,
 off-hand, direct ability, periodic and ranged damage. Spell names are
 catalogue labels where known. The game may restrict the necessary APIs.
 
-The local store holds up to 20 fights in order. A new session or change of
+The local store holds up to 20 fights in order. The recorder removes
+the oldest fights first if their combined JSON exceeds 64 KiB. A new session or change of
 gear, character, level or build starts another series on the first valid
 fight. An interrupted or empty encounter leaves the previous record alone.
 The sample time is separate from the character capture time.
@@ -43,6 +44,35 @@ a single bounded string assignment and never executes saved Lua. It checks
 every equipped slot against the selected snapshot before returning results.
 The desktop projection omits the identity fields. No fresh live claim
 follows from a saved file. Treat both files as private.
+
+## Compare recorded spell hits
+
+Version 0.62 adds direct and periodic damage totals per spell, with event
+counts and separate critical counts. The meter also tries to read
+[bonus spell damage](https://warcraft.wiki.gg/wiki/API_GetSpellBonusDamage)
+by school at pull. The game can withhold any of these values. Missing
+power is different from zero power. Older recordings retain their original
+summaries. The optional storage addon needs no update.
+
+Open **Sim → Recorded fights** and select an encounter. The desktop matches
+the exact spell ID to a supported learned rank. It calculates the expected
+damage of the observed landed events with their actual critical counts.
+It uses the saved talent modifiers, rank averages and recorded power for
+that school. It excludes spells without an exact match, missing schools and
+unsupported event types. The comparison does not estimate misses, cast
+order, mitigation or buff uptime. It keeps simulated trial gear and manual
+buffs out of the recorded damage check.
+
+**Use fight length, spell ranks and power** starts a scenario with the
+recorded duration and up to three different spells in descending order of
+observed damage across ranks. Each spell uses its highest-damage rank.
+It needs one target, a duration of 1 to 300 seconds
+and power for every supported school in the saved spellbook. The baseline is
+the lowest of these power values. Gear changes apply to all schools on top of
+their recorded differences. **Drop school differences** keeps that baseline
+and returns to one power value. The import selects saved talents and clears
+additional buffs and vulnerability. Mana, distance, hit, crit, MP5 and gear
+filters remain scenario inputs. Power at pull can already include buffs.
 
 ## Limits and tests
 

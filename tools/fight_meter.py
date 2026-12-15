@@ -55,8 +55,28 @@ def expected(snapshot):
             'class':stats['class'],'race':stats['race'],'level':stats['level'],'worn':worn}
 
 
+def check_hits(hits, row):
+    spells=row['spells']
+    check(type(hits) is dict and hits.keys()==spells.keys())
+    categories={'direct':'ability_damage','periodic':'periodic_damage',
+                'ranged':'ranged_damage','other':'ability_damage'}
+    totals={key:0 for key in categories.values()}
+    for key,parts in hits.items():
+        check(type(parts) is dict and parts and parts.keys()<=categories.keys())
+        subtotal=0
+        for part,stats in parts.items():
+            check(type(stats) is dict and set(stats)=={'count','critical','damage'})
+            count=integer(stats['count'],1,10**6)
+            integer(stats['critical'],0,count if part in ('direct','periodic') else 0)
+            value=integer(stats['damage'],0,10**12)
+            totals[categories[part]]+=value
+            subtotal+=value
+        check(subtotal==spells[key])
+    check(all(value==row[key] for key,value in totals.items()))
+
+
 def fight(row,now):
-    check(type(row) is dict and set(row)==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
+    check(type(row) is dict and set(row)-{'hits'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
     for k in DAMAGE:
         integer(row[k],0,10**12)
     for k in COUNTS:
@@ -69,15 +89,22 @@ def fight(row,now):
     finished=integer(row['finished'],1,now+300)
     start=row['start']
     limits=dict(ap=100000,speed_ms=10000,crit_bp=10000)
-    check(type(start) is dict and set(start)<=set(limits))
+    check(type(start) is dict and set(start)-{'power'}<=set(limits))
     for k,v in start.items():
-        integer(v,0,limits[k])
+        if k=='power':
+            check(type(v) is dict and v and v.keys()<={'2','4','8','16','32','64'})
+            for power in v.values():
+                integer(power,0,100000)
+        else:
+            integer(v,0,limits[k])
     spells=row['spells']
     check(type(spells) is dict and len(spells)<=64)
     for key,value in spells.items():
         check(re.fullmatch('[1-9][0-9]{0,9}',key) and int(key)<2**32)
         integer(value,0,10**12)
     check(sum(spells.values())==sum(row[k] for k in DAMAGE[2:]))
+    if 'hits' in row:
+        check_hits(row['hits'],row)
     total=sum(row[k] for k in DAMAGE)
     return dict(row,damage=total,dps=1000*total/duration,
                 utc=datetime.fromtimestamp(finished,timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))

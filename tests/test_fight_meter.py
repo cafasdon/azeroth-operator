@@ -40,6 +40,29 @@ class MeterTests(unittest.TestCase):
             self.data['fights']['1']=dict(self.row,**{k:v})
             self.assertEqual(m.report(self.raw(),self.s,1000)['status'],'unavailable',k)
 
+    def test_detailed_measurement(self):
+        self.row['start']['power']={'4':0,'8':25}
+        self.row['hits']={'123':dict(direct=dict(count=2,critical=1,damage=25),
+                                     periodic=dict(count=3,critical=0,damage=15))}
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'recorded')
+        for target,key,value in [
+            (self.row['hits']['123']['direct'],'critical',3),
+            (self.row['hits']['123']['periodic'],'count',False),
+            (self.row['hits']['123'],'extra',{}),
+            (self.row['hits'],'124',{}),
+            (self.row['start']['power'],'10',8),
+            (self.row['start']['power'],'4',True),
+            (self.row['start'],'power',{}),
+        ]:
+            before=target.copy()
+            target[key]=value
+            self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+            target.clear()
+            target.update(before)
+        self.row['hits']['123']['direct']['damage']=30
+        self.row['hits']['123']['periodic']['damage']=10
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+
     def test_duration_weighted_projection(self):
         self.data['fights']['2']=dict(self.row,duration_ms=20000,start=dict(ap=0))
         rows=m.report(self.raw(),self.s)['fights']
