@@ -1,5 +1,7 @@
 # Changelog
 
+- Recalculate the gear trail from items collected in any order. Adjust relative acquisition times to prioritise upgrades by their benefit while you work towards the set.
+
 - Track a simulated set in Routes. Plan the order of slot changes by intermediate DPS, find sources, copy confirmed NPC pins and add learned recipes to Craft.
 
 - Search gear and spell priorities together in Sim. Compare equipped, owned and potential sets with their own best spell orders. Keep the recommended bag copy on ties.

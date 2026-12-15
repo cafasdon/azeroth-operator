@@ -297,18 +297,30 @@ Select **Track this set in Routes** for the selected priority or **Track
 optimised set in Routes** after the joint search. The trail starts from
 equipped gear with the final spell priority. Its starting DPS can differ
 from the best priority for equipped gear alone. The planner tests subsets
-of the winning changes, one slot at a time. It chooses the valid order with
-the highest sum of intermediate DPS values. It assumes equal time between
-steps and does not estimate travel time, price or drop chance. Some steps
-can reduce DPS. If no one-slot path has valid stats, the button reports this
-and leaves any previous trail intact.
+of the winning changes, one slot at a time. It maximises average DPS
+during acquisition. For each step it credits the DPS of the previous set
+for the time it takes to obtain the next item. Some steps can reduce DPS.
+
+Set **Effort** for each piece to compare relative acquisition times.
+Instant costs no time, Quick costs one unit, Normal two, Long five and Very
+long ten. These are manual estimates. The app does not measure travel time,
+price or drop chance. **Equal effort** restores Normal for every piece,
+including collected pieces. With equal times the order maximises the sum of
+intermediate DPS values. With all times set to Instant, all valid orders tie.
 
 Each step shows the bag position or acquisition leads. **Copy pin** uses
 the same cross-checked NPC waypoints as Gear. The item guide can list
-additional possible sources even when the catalogue has none. Use
-**Collected** to mark progress. This does not change equipment or recalculate
-the predicted DPS. The trail survives tab changes until you replace it,
-clear it or reload the desk.
+additional possible sources even when the catalogue has none.
+
+Select **Collected** in any order. The preview treats these items as equipped
+and calculates the remaining steps from that set. It keeps the original
+spell priority, talents and encounter. **Undo collection** removes one
+piece from the preview. **Reset progress** clears all checkmarks but keeps
+your effort estimates. Neither control changes your save or equips anything.
+If the selected combination has invalid stats or no valid path to the target,
+the desk hides estimates until you adjust the selection. A new trail with
+no valid path leaves the previous trail intact. The trail survives tab
+changes until you replace it, clear it or reload the desk.
 
 The bulk craft button adds one craft for each outstanding target with a
 single unambiguous learned recipe. It preserves existing quantities.

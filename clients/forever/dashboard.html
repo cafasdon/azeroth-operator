@@ -472,12 +472,15 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  rows.sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items));
  return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0),byTime:durationLeaders([],rows)}
 }
-function acquisitionOrder(items,priority,f,t){
- // Each independent slot changes once. Maximise the sum of DPS after each
- // change, assuming equal time between upgrades and the final spell order.
+function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
+ // A transition spends its acquisition time at the PREVIOUS set's DPS.
+ // All paths to a mask take the same total time, so keep the highest sum.
  if(!items.length||items.length>10||new Set(items.map(x=>x.slot)).size!==items.length)return null;
  const paths=[],cache=new Map(),full=(1<<items.length)-1;
- for(let mask=0;mask<=full;mask++){
+ let start=0;
+ for(const i of checked)start|=1<<i;
+ for(let mask=start;mask<=full;mask++){
+  if((mask&start)!==start)continue;
   let previous;
   const set={items:[],count:1,mana:0,power:0,mp5:0,intellect:0};
   for(let i=0;i<items.length;i++){
@@ -486,19 +489,21 @@ function acquisitionOrder(items,priority,f,t){
    const item=items[i],prior=paths[mask^bit];
    for(const k of ['mana','power','mp5','intellect'])set[k]+=item[k];
    set.items.push(item);
-   if(prior&&(!previous||prior.total>previous.total||
-      prior.total===previous.total&&item.bag==null&&previous.item.bag!=null)){
-    previous={...prior,item}
+   if(!prior)continue;
+   const total=prior.total+prior.dps*(effort[i]??2);
+   if(!previous||total>previous.total||
+      total===previous.total&&item.bag==null&&previous.item.bag!=null){
+    previous={...prior,item,index:i,total}
    }
   }
-  if(mask&&!previous)continue;
+  if(mask!==start&&!previous)continue;
   const row=scoreSets(priority,f,t,[set],cache).rows[0];
   if(!row)continue;
   const dps=row.dps;
-  paths[mask]={dps,total:(previous?.total||0)+dps,steps:previous?
-   [...previous.steps,{item:previous.item,dps,gain:dps-previous.dps}]:[]}
+  paths[mask]={dps,total:previous?.total??0,steps:previous?
+   [...previous.steps,{item:previous.item,index:previous.index,dps,gain:dps-previous.dps}]:[]}
  }
- return paths[full]?{baseline:paths[0].dps,steps:paths[full].steps}:null
+ return paths[full]?{baseline:paths[start].dps,steps:paths[full].steps}:null
 }
 function oneUpgrade(priority,f,t,bags,gear,owned){
  // Preserve each target's identity even if a free swap gives identical stats.
@@ -880,33 +885,44 @@ function trackGear(button,row,priority,f,t){
   if(!plan){
    button.textContent='No valid one-slot path · check baseline stats';button.disabled=true;return
   }
-  gearTrail={...plan,priority,checked:new Set()};
+  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,effort:[],checked:new Set()};
   tab=2;render();$('gearTrail').scrollIntoView()
  }
 }
 function trailRecipes(){
  const ids=[];
- gearTrail.steps.forEach(({item},i)=>{
-  if(item.bag!=null||gearTrail.checked.has(i))return;
+ const remaining=gearTrail.plan?.steps??gearTrail.steps.filter((_,i)=>!gearTrail.checked.has(i));
+ remaining.forEach(({item})=>{
+  if(item.bag!=null)return;
   const options=data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===item.id);
   if(options.length===1&&!options[0].ambiguous_output)ids.push(options[0].id)
  });
  return [...new Set(ids)]
 }
+function recalculateTrail(){
+ const {steps,priority,f,t,checked,effort}=gearTrail;
+ gearTrail.plan=acquisitionOrder(steps.map(s=>s.item),priority,f,t,checked,effort)
+}
 function gearChecklist(){
  if(!gearTrail)return '';
- const {baseline,priority,steps,checked}=gearTrail;
- const recipes=trailRecipes(),left=steps.findIndex((_,i)=>!checked.has(i));
- const peak=Math.max(1,baseline,...steps.map(x=>x.dps));
+ const {priority,steps,checked,plan,effort}=gearTrail;
+ const recipes=trailRecipes();
+ const remaining=plan?.steps??steps.map((s,index)=>({...s,index})).filter(s=>!checked.has(s.index));
+ const left=plan?.steps[0]?.index;
+ const ordered=[...remaining,...[...checked].map(index=>({...steps[index],index}))];
+ const peak=plan?Math.max(1,plan.baseline,...remaining.map(x=>x.dps)):1;
  const view=data.views.caster?.levels[L];
  return `<section id="gearTrail"><div class="pair"><h2>Gear trail · level ${L}</h2>${tag(checked.size+' / '+steps.length+' collected')}</div>
  <p class="gold">${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
- <h3>${fmt(baseline)} → ${fmt(steps.at(-1).dps)} estimated DPS</h3>
- <p>From equipped to the selected set. This order maximises average DPS across steps with equal time per upgrade. Each estimate assumes all previous changes and the same spell priority, talents and fight settings as the plan.</p>
- <p>Check access and drop rates in game. Ticks only track collection. A new plan replaces this one. Reload clears it.</p>
+ ${plan?`<h3>${fmt(plan.baseline)}${remaining.length?' → '+fmt(remaining.at(-1).dps):''} estimated DPS · ${remaining.length?checked.size?'with collected gear → target':'equipped → target':'all collected'}</h3>
+ ${remaining.length?`<p class="mint">Next · ${esc(remaining[0].item.name)} · ${difference(remaining[0].gain)} DPS</p>`:''}`:
+ '<p class="neg">No valid one-slot path from this selection. Check baseline stats or undo a collection. Estimates are hidden.</p>'}
+ <p>Collected pieces count as equipped in this preview only. Each step uses the same spells, talents and fight settings. No changes in game.</p>
+ <details><summary>How effort changes the order</summary><p>The trail maximises average DPS while you work towards the set. Effort compares time per item. Long takes five times as long as Quick. All pieces start at Normal. Instant adds no wait.</p>
+ <p>These are your estimates. Check access and drop rates in game. A new plan or page reload clears the trail.</p></details>
  <div class="tools">${recipes.length?btn('Plan '+recipes.length+' learned craft'+(recipes.length===1?'':'s'),'trailCraft','go'):''}
- ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
- <div class="grid">${steps.map(({item,dps,gain},i)=>{
+ ${btn('Equal effort','trailEqual')} ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
+ <div class="grid">${ordered.map(({item,dps,gain,index:i},position)=>{
   const owned=item.bag!=null,key='i'+item.id;
   const entry=view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
   const sources=entry?.sources||[];
@@ -915,10 +931,11 @@ function gearChecklist(){
   const record=book[key]?.name===item.name?book[key]:null;
   const leads=['Buy from','Loot from','Gather from','Quest reward','Open']
    .filter(method=>record?.links?.[method]?.length).map(method=>method+' · '+record.links[method].length);
-  return `<article id="upgradeStep${i}"><div class="pair"><span class="label">${i+1} · ${names[item.slot]}</span>
+  return `<article id="upgradeStep${i}"><div class="pair"><span class="label">${checked.has(i)||!plan?'':(position+1)+' · '}${names[item.slot]}</span>
    ${tag(checked.has(i)?'Collected':left===i?'Next upgrade':owned?'In bags':'Target')}</div>
    <h3>${esc(item.name)} #${item.id}</h3>
-   <p>${fmt(dps)} DPS · <b class="${gain<0?'neg':'mint'}">${difference(gain)} this step</b></p>${bar(100*dps/peak)}
+   ${dps!=null?`<p>${fmt(dps)} DPS · <b class="${gain<0?'neg':'mint'}">${difference(gain)} this step</b></p>${bar(100*dps/peak)}`:''}
+   ${!checked.has(i)?`<label>Effort <select data-effort="${i}" aria-label="Effort for ${esc(item.name)}">${opts([[0,'Instant'],[1,'Quick ×1'],[2,'Normal ×2'],[5,'Long ×5'],[10,'Very long ×10']],effort[i]??2)}</select></label>`:''}
    ${owned?`<p>Bag ${item.bag}, slot ${item.index} · check the saved copy in game.</p>`:
    `<p>${sources.filter(s=>s.kind!=='unknown').map(s=>esc(src(s))).join(' / ')||(craft?'Saved recipe':leads.length?'Possible sources in the guide':'Source unknown')}</p>
     ${sources.length?pinButtons(entry):''}
@@ -1579,11 +1596,12 @@ document.addEventListener('click',e=>{
   tab=6;render();$('recipe').value=ids[0];$('recipe').scrollIntoView({block:'center'});return
  }
  if(act==='trailClear'){gearTrail=null;render();return}
- if(act==='trailReset'||act.startsWith('trailItem')){
+ if(act==='trailReset'||act==='trailEqual'||act.startsWith('trailItem')){
   const checked=gearTrail.checked;
-  if(act==='trailReset')checked.clear();
+  if(act==='trailEqual')gearTrail.effort=[];
+  else if(act==='trailReset')checked.clear();
   else if(checked.has(n))checked.delete(n);else checked.add(n);
-  render();$(act==='trailReset'?'gearTrail':'upgradeStep'+n).scrollIntoView({block:'center'});return
+  recalculateTrail();render();$('gearTrail').scrollIntoView();return
  }
  if(act==='showGoals'){tab=7;render();$('goals')?.scrollIntoView();return}
  if(act.startsWith('openRef')){
@@ -1686,6 +1704,12 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  const el=e.target;if(el.closest('#spellForm')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ if(el.hasAttribute('data-effort')){
+  const index=Number(el.dataset.effort);
+  gearTrail.effort[index]=Number(el.value);
+  recalculateTrail();render();
+  $('upgradeStep'+index).querySelector('select').focus();return
+ }
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
  if(el.id==='encounter')encounter=Number(el.value);
  if(el.id==='goal')preset=el.value;if(el.id==='level')target=Number(el.value);

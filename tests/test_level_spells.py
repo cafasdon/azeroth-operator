@@ -37,12 +37,12 @@ def chain(ids=(915,), **options):
 
 
 class AcquisitionTests(unittest.TestCase):
-    def plan(self, items, **options):
+    def plan(self, items, checked=(), effort=(), **options):
         f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
         f.update(options)
         return js('castSequence','spellTalents',
-                  'acquisitionOrder(d.items,d.spells,d.f,talentEffects({},{}))',
-                  dict(items=items,spells=level_spells.profile(save(915))['spells'],f=f))
+                  'acquisitionOrder(d.items,d.spells,d.f,talentEffects({},{}),new Set(d.checked),d.effort)',
+                  dict(items=items,checked=checked,effort=effort,spells=level_spells.profile(save(915))['spells'],f=f))
 
     @staticmethod
     def item(slot,mana=0,power=0,**rest):
@@ -68,6 +68,35 @@ class AcquisitionTests(unittest.TestCase):
         self.assertEqual([result['baseline'],steps[0]['dps'],steps[1]['dps']],[7.4,7.4,14.8])
         self.assertAlmostEqual(steps[-1]['dps'],simulate([915],mana=120,power=8)['dps'])
         self.assertAlmostEqual(sum(s['gain'] for s in steps),steps[-1]['dps']-7.4)
+
+    def test_bulk_craft_opens_first_recipe_in_revised_order(self):
+        result=js('trailRecipes','gearChecklist',"""(()=>{
+            const steps=d.map(r=>({item:{id:r.output_item_id}}));
+            globalThis.data={crafts:{recipes:d}};
+            globalThis.gearTrail={checked:new Set([0]),steps,plan:{steps:[steps[2],steps[1]]}};
+            return trailRecipes()
+        })()""",[dict(id=i,learned=True,output_item_id=i+10) for i in range(1,4)])
+        self.assertEqual(result,[3,2])
+
+    def test_time_weighted_order_and_immediate_swap(self):
+        items=[self.item(1,power=20),self.item(2,power=5)]
+        self.assertEqual(self.plan(items)['steps'][0]['index'],0)
+        for effort in ([10,1],[2,0]):
+            plan=self.plan(items,effort=effort)
+            self.assertEqual([s['index'] for s in plan['steps']],[1,0])
+            self.assertEqual(plan['steps'][-1]['dps'],self.plan(items)['steps'][-1]['dps'])
+
+    def test_collection_changes_baseline_and_keeps_original_indexes(self):
+        items=[self.item(1,power=8),self.item(2,mana=30),self.item(3,mana=30)]
+        plan=self.plan(items,checked=[2])
+        self.assertEqual(plan['baseline'],7.4)
+        self.assertEqual([s['index'] for s in plan['steps']],[1,0])
+        self.assertEqual(plan['steps'][0]['dps'],14.8)
+        complete=self.plan(items,checked=[1,2,0])
+        self.assertEqual(complete,dict(baseline=plan['steps'][-1]['dps'],steps=[]))
+        invalid=[self.item(1,power=-5),self.item(2,power=8)]
+        self.assertIsNone(self.plan(invalid,checked=[0]))
+        self.assertEqual(self.plan(invalid,checked=[1])['steps'][0]['index'],0)
 
     def test_invalid_prefix_does_not_hide_valid_path(self):
         first=self.item(1,power=-4,mana=60)
