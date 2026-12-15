@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-15 December 2026 · 0.58.0-dev · interface 16001
+15 December 2026 · 0.59.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -51,6 +51,36 @@ locked bag items and equipped identities. Missing optional fields such as
 uncached item stats remain unknown. This is an observation of available
 client data, not proof of server state. No additional SavedVariables keys
 or commands from the desktop are accepted.
+
+## Gear review
+
+Select **Balanced**, **Melee**, **Caster** or **Survival** with the goal
+button. **Scan bags** ranks single changes with the corresponding player
+desk weights on the current character. **Next option** shows another
+alternative. A higher score means more weighted stats. The scan excludes
+bank items, set bonuses, procs and complex hand changes. It cannot confirm
+training, proficiency, every unique restriction or real combat performance.
+A missing level or stat observation can exclude an item.
+
+Check the displayed slot, item and bag position. **Equip item** requests
+one swap on that click. It needs a bound item, a unique carried and worn
+item ID across the scan, observed instance IDs and the same player, build,
+level and items at review and apply. Closing the panel clears the selection.
+The Forever live adapter uses the native
+[EquipItemByName](https://warcraft.wiki.gg/wiki/API%3AC_Item.EquipItemByName)
+with an explicit slot. The game can refuse the swap.
+
+**Scan bags** checks an unresolved request without another equip call.
+Confirmation needs the exact source instance in the target slot and the
+old item in the original bag position, or an empty source for an empty
+target. A different return position stays unconfirmed. Inspect the paper
+doll and bags before any further change. The local operation number and
+last outcome last only for this session. There is no automatic retry,
+rollback, desktop command channel or persistent action queue.
+
+The [interactive mock](../clients/forever/companion-concept.html) uses
+sample items. Its two panels share demo state only. In play the desk reads
+a saved export, while the addon checks the current bags directly.
 
 ## Offline verification
 

@@ -1,5 +1,7 @@
 # Changelog
 
+- Add the Forever live 0.59.0-dev gear review, player-requested single swap, readback and interactive desktop and addon concept.
+
 - Add named talent paths for nine Forever classes and adjustable physical swing estimates with an explicit contact delay.
 
 - Add shortlist outfit selection, saved quest help with TomTom reference points and a batch material list for the last saved profession.

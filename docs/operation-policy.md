@@ -1,5 +1,13 @@
 # Operation scope and evidence
 
+## Forever local equipment review, 15 December 2026
+
+The Forever live 16001 adapter adds one player-clicked, locally calculated
+[gear change](forever-auto-inventory.md#gear-review). No remote input or
+operation importer is enabled. The character export stays separate.
+A session checkpoint blocks retries of uncertain swaps until readback.
+The game has not qualified the equip call.
+
 ## Forever companion update, 15 December 2026
 
 The [Forever menu](forever-auto-inventory.md) adds a player-enabled session
@@ -115,7 +123,7 @@ These statuses describe Azeroth Operator, not every possible third-party addon. 
 | Generate optimised builds or new game import formats | Not implemented | Not implemented | Not implemented | Needs client-specific metadata, format verification and policy evidence |
 | Create/edit/delete/move macro scope | Development implementation installed | Disabled | Disabled | MCP prepares bounded data; player reviews/applies through ordinary addon APIs; creation verified; edit/delete/scope-move remain unqualified |
 | Change keybindings | Deployed; no-op verified | Disabled | Disabled | One explicit key and context; actual SetBinding/SaveBindings still unqualified |
-| Equip gear | Development implementation deployed | Disabled | Disabled | Single GUID-bound bag-to-equipment swap; exact item GUID export verified; swap unqualified |
+| Equip gear | Development implementation deployed | Disabled | Local bound-item review and click, offline tested | Single GUID-bound bag-to-equipment swap; exact item GUID export verified; swap unqualified |
 | Rename/change icon/delete native equipment sets | Development implementation deployed | Disabled | Disabled | Exact captured set preimage; explicit player review/Apply; no live set mutation |
 | Use native equipment sets | Development implementation deployed | Disabled | Disabled | Exact GUID preimages/readback, ignored-slot preservation, explicit empty current-slot preconditions; unresolved target slots refused; player Apply; live unqualified |
 | Assign/unassign equipment-set specialisations | Development implementation deployed | Disabled | Disabled | Full catalogue/spec-ID preimages; displaced association shown; one player-applied native call, exact readback; live unqualified |

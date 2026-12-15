@@ -18,9 +18,16 @@ def render_entries(family, variant, interface, version):
     if type(interface) is not int or not 1 <= interface <= 999999:
         raise ValueError("Invalid interface")
     adapter = f'local _, AO = ...\nAO.family = "{family}"\nAO.variant = "{variant}"\nAO.interface = {interface}\n'
-    capture_only = family == "forever"
-    notes = "Read-only character export" if capture_only else "Character export and player-applied macros"
-    saved = "AzerothOperatorExport" if capture_only else "AzerothOperatorExport, AzerothOperatorOperations"
+    # The live adapter has local, player-reviewed gear controls. Keep the
+    # external operation importer and its SavedVariables out of Forever.
+    gear_panel = family == "forever" and variant == "live" and interface == 16001
+    if gear_panel:
+        adapter += (ROOT / "addon/ForeverGear.lua").read_text(encoding="utf-8")
+    local_only = family == "forever"
+    notes = "Read-only character export" if local_only else "Character export and player-applied macros"
+    if gear_panel:
+        notes = "Character export and player-reviewed gear swaps"
+    saved = "AzerothOperatorExport" if local_only else "AzerothOperatorExport, AzerothOperatorOperations"
     toc = f"""## Interface: {interface}
 ## Title: Azeroth Operator
 ## Notes: {notes}; development build, not live-qualified
@@ -31,7 +38,7 @@ Adapter.lua
 Collectors.lua
 Core.lua
 """
-    if not capture_only:
+    if not local_only:
         toc += """MacroOperations.lua
 BindingOperations.lua
 BindingImport.lua
