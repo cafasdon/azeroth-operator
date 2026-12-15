@@ -26,7 +26,7 @@ class SpellGear(unittest.TestCase):
 
     def test_signed_deltas_and_no_healing_power(self):
         self.assertEqual(self.choices(), [dict(slot=1, current='Item #1', options=[
-            dict(id=2, name='Hat', intellect=-2, mana=-35, power=5, mp5=2)])])
+            dict(id=2, slot=1, name='Hat', intellect=-2, mana=-35, power=5, mp5=2)])])
         self.stats.update({'3': 7, '5': 2, '31': 1, '30': 10})
         self.assertEqual(self.choices(), [])
 

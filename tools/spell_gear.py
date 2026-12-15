@@ -106,7 +106,7 @@ def choices(snapshot, views):
                          mana=base.get('30', 0) + 15 * base.get('3', 0) - mana,
                          power=base.get('5', 0) - power, mp5=base.get('31', 0) - mp5)
             if any(delta.values()):
-                options.append(dict(id=item['id'], name=item['name'], **delta))
+                options.append(dict(id=item['id'], slot=slot, name=item['name'], **delta))
         if options:
             rows.append(dict(slot=slot, current=label, options=options))
     return rows

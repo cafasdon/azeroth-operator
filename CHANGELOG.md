@@ -1,5 +1,7 @@
 # Changelog
 
+- Track a simulated set in Routes. Plan the order of slot changes by intermediate DPS, find sources, copy confirmed NPC pins and add learned recipes to Craft.
+
 - Search gear and spell priorities together in Sim. Compare equipped, owned and potential sets with their own best spell orders. Keep the recommended bag copy on ties.
 
 - Give the Forever desk and interactive preview an illustrated action bar. The 0.65.0-dev addon uses native action icons and tooltip titles that follow the current command.

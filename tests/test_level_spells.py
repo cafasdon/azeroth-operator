@@ -36,6 +36,48 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class AcquisitionTests(unittest.TestCase):
+    def plan(self, items, **options):
+        f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+        f.update(options)
+        return js('castSequence','spellTalents',
+                  'acquisitionOrder(d.items,d.spells,d.f,talentEffects({},{}))',
+                  dict(items=items,spells=level_spells.profile(save(915))['spells'],f=f))
+
+    @staticmethod
+    def item(slot,mana=0,power=0,**rest):
+        return dict(id=slot,slot=slot,mana=mana,power=power,mp5=0,intellect=0,**rest)
+
+    def test_bulk_craft_skips_hidden_alternatives_owned_and_collected(self):
+        recipes=[dict(id=i,learned=True,output_item_id=i+10,ambiguous_output=i==1)
+                 for i in range(1,5)]
+        result=js('trailRecipes','gearChecklist',"""(()=>{
+            globalThis.data={crafts:{recipes:d}};globalThis.gearTrail={checked:new Set([2]),
+                steps:[{item:{id:11}},{item:{id:12,bag:0}},{item:{id:13}},{item:{id:14}}]};
+            return trailRecipes()
+        })()""",recipes)
+        self.assertEqual(result,[4])
+
+    def test_two_mana_changes_beat_greedy_power_first(self):
+        power=self.item(1,power=8)
+        mana=self.item(2,mana=30)
+        bag=self.item(3,mana=30,bag=0,index=4)
+        result=self.plan([power,mana,bag])
+        steps=result['steps']
+        self.assertEqual([s['item'] for s in steps],[bag,mana,power])
+        self.assertEqual([result['baseline'],steps[0]['dps'],steps[1]['dps']],[7.4,7.4,14.8])
+        self.assertAlmostEqual(steps[-1]['dps'],simulate([915],mana=120,power=8)['dps'])
+        self.assertAlmostEqual(sum(s['gain'] for s in steps),steps[-1]['dps']-7.4)
+
+    def test_invalid_prefix_does_not_hide_valid_path(self):
+        first=self.item(1,power=-4,mana=60)
+        second=self.item(2,power=5)
+        result=self.plan([first,second])
+        self.assertEqual([s['item'] for s in result['steps']],[second,first])
+        self.assertIsNone(self.plan([first,self.item(2,power=5,mana=-60)]))
+        self.assertIsNone(self.plan([first,self.item(1,power=10)]))
+
+
 class JointSearchTests(unittest.TestCase):
     def search(self, *, tie=False, multi=0):
         data=dict(s=level_spells.profile(save(403,915,8042))['spells'],

@@ -202,7 +202,7 @@ function gear(v){
 }
 let tripIndex=0;
 const tripDone=new Set();
-function route(){return trailPanel(stops,done,stop,false)}
+function route(){return gearChecklist()+trailPanel(stops,done,stop,false)}
 function trailPanel(stops,done,stop,objectives){
  const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
  const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
@@ -471,6 +471,34 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  const current=required?null:rows[0];
  rows.sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items));
  return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0),byTime:durationLeaders([],rows)}
+}
+function acquisitionOrder(items,priority,f,t){
+ // Each independent slot changes once. Maximise the sum of DPS after each
+ // change, assuming equal time between upgrades and the final spell order.
+ if(!items.length||items.length>10||new Set(items.map(x=>x.slot)).size!==items.length)return null;
+ const paths=[],cache=new Map(),full=(1<<items.length)-1;
+ for(let mask=0;mask<=full;mask++){
+  let previous;
+  const set={items:[],count:1,mana:0,power:0,mp5:0,intellect:0};
+  for(let i=0;i<items.length;i++){
+   const bit=1<<i;
+   if(!(mask&bit))continue;
+   const item=items[i],prior=paths[mask^bit];
+   for(const k of ['mana','power','mp5','intellect'])set[k]+=item[k];
+   set.items.push(item);
+   if(prior&&(!previous||prior.total>previous.total||
+      prior.total===previous.total&&item.bag==null&&previous.item.bag!=null)){
+    previous={...prior,item}
+   }
+  }
+  if(mask&&!previous)continue;
+  const row=scoreSets(priority,f,t,[set],cache).rows[0];
+  if(!row)continue;
+  const dps=row.dps;
+  paths[mask]={dps,total:(previous?.total||0)+dps,steps:previous?
+   [...previous.steps,{item:previous.item,dps,gain:dps-previous.dps}]:[]}
+ }
+ return paths[full]?{baseline:paths[0].dps,steps:paths[full].steps}:null
 }
 function oneUpgrade(priority,f,t,bags,gear,owned){
  // Preserve each target's identity even if a free swap gives identical stats.
@@ -844,6 +872,61 @@ document.addEventListener('click',async e=>{
  try{await navigator.clipboard.writeText(area.value);area.nextElementSibling.textContent='Copied for the addon'}
  catch{area.select();area.nextElementSibling.textContent='Press Ctrl+C to copy'}
 });
+let gearTrail=null;
+function trackGear(button,row,priority,f,t){
+ if(!button)return;
+ button.onclick=()=>{
+  const plan=acquisitionOrder(row.set.items,priority,f,t);
+  if(!plan){
+   button.textContent='No valid one-slot path · check baseline stats';button.disabled=true;return
+  }
+  gearTrail={...plan,priority,checked:new Set()};
+  tab=2;render();$('gearTrail').scrollIntoView()
+ }
+}
+function trailRecipes(){
+ const ids=[];
+ gearTrail.steps.forEach(({item},i)=>{
+  if(item.bag!=null||gearTrail.checked.has(i))return;
+  const options=data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===item.id);
+  if(options.length===1&&!options[0].ambiguous_output)ids.push(options[0].id)
+ });
+ return [...new Set(ids)]
+}
+function gearChecklist(){
+ if(!gearTrail)return '';
+ const {baseline,priority,steps,checked}=gearTrail;
+ const recipes=trailRecipes(),left=steps.findIndex((_,i)=>!checked.has(i));
+ const peak=Math.max(1,baseline,...steps.map(x=>x.dps));
+ const view=data.views.caster?.levels[L];
+ return `<section id="gearTrail"><div class="pair"><h2>Gear trail · level ${L}</h2>${tag(checked.size+' / '+steps.length+' collected')}</div>
+ <p class="gold">${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
+ <h3>${fmt(baseline)} → ${fmt(steps.at(-1).dps)} estimated DPS</h3>
+ <p>From equipped to the selected set. This order maximises average DPS across steps with equal time per upgrade. Each estimate assumes all previous changes and the same spell priority, talents and fight settings as the plan.</p>
+ <p>Check access and drop rates in game. Ticks only track collection. A new plan replaces this one. Reload clears it.</p>
+ <div class="tools">${recipes.length?btn('Plan '+recipes.length+' learned craft'+(recipes.length===1?'':'s'),'trailCraft','go'):''}
+ ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
+ <div class="grid">${steps.map(({item,dps,gain},i)=>{
+  const owned=item.bag!=null,key='i'+item.id;
+  const entry=view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
+  const sources=entry?.sources||[];
+  const craft=recipeActions(item.id);
+  const ambiguous=craft&&data.crafts.recipes.some(r=>r.output_item_id===item.id&&r.ambiguous_output);
+  const record=book[key]?.name===item.name?book[key]:null;
+  const leads=['Buy from','Loot from','Gather from','Quest reward','Open']
+   .filter(method=>record?.links?.[method]?.length).map(method=>method+' · '+record.links[method].length);
+  return `<article id="upgradeStep${i}"><div class="pair"><span class="label">${i+1} · ${names[item.slot]}</span>
+   ${tag(checked.has(i)?'Collected':left===i?'Next upgrade':owned?'In bags':'Target')}</div>
+   <h3>${esc(item.name)} #${item.id}</h3>
+   <p>${fmt(dps)} DPS · <b class="${gain<0?'neg':'mint'}">${difference(gain)} this step</b></p>${bar(100*dps/peak)}
+   ${owned?`<p>Bag ${item.bag}, slot ${item.index} · check the saved copy in game.</p>`:
+   `<p>${sources.filter(s=>s.kind!=='unknown').map(s=>esc(src(s))).join(' / ')||(craft?'Saved recipe':leads.length?'Possible sources in the guide':'Source unknown')}</p>
+    ${sources.length?pinButtons(entry):''}
+    ${ambiguous?'<p>Multiple learned recipes. Choose a recipe manually.</p>':''}${craft}
+    ${record?lookup(key,leads.length?'Guide · '+leads.join(' / '):'Item guide'):''}`}
+   <p>${btn(checked.has(i)?'Undo collection':'Collected','trailItem'+i,left===i?'go':'')}</p></article>`
+ }).join('')}</div></section>`
+}
 function bindJointSearch(box,lab,f,t,report,owned){
  const panel=box.querySelector('#joint'),start=panel.querySelector('button');
  const output=panel.querySelector('[data-results]');
@@ -880,7 +963,9 @@ function bindJointSearch(box,lab,f,t,report,owned){
     <div class="grid">${card('Equipped',equipped,owned.current.dps,'vs selected priority')}
     ${bag.dps>equipped.dps?card('Best owned',bag,equipped.dps,'vs optimised equipped'):'<article>'+bagNote+'</article>'}
     ${best.dps>bag.dps?card('Best potential set',best,bag.dps,'vs '+reference):report===owned?'':'<article>'+targetNote+'</article>'}</div>
+    ${best.row.set.items.length?'<button type="button" data-track-joint>Track optimised set in Routes</button>':''}
     ${bag.dps>equipped.dps?'<p>Use the best owned priority above to refresh the gear plan below.</p>':''}`;
+   trackGear(output.querySelector('[data-track-joint]'),best.row,best.order,f,t);
   }
   setTimeout(advance,0)
  }
@@ -941,6 +1026,7 @@ function runSpells(form){
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
  <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
  <h3>Selected priority</h3>
+ ${best.set.items.length?'<button type="button" data-track-fixed>Track this set in Routes</button>':''}
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
  ${pool==='craft'?'<p>Saved recipes only · one supported output at a time, including items outside the catalogue shortlist. Bag copies take priority. Check materials and cooldowns in Craft.</p>':''}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
@@ -952,6 +1038,7 @@ function runSpells(form){
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>(report.targets?'':recipeActions(x.id))+(book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'')).join('')}</div>
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
+ trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  bindJointSearch(box,lab,f,t,report,owned)
 }
 function pullPanel(chain,best,current,priority,f,t){
@@ -1486,6 +1573,18 @@ async function copy(text){
 document.addEventListener('click',e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
+ if(act==='trailCraft'){
+  const ids=trailRecipes();
+  for(const id of ids)if(!basket.has(id)){basket.set(id,1);resetSupplies()}
+  tab=6;render();$('recipe').value=ids[0];$('recipe').scrollIntoView({block:'center'});return
+ }
+ if(act==='trailClear'){gearTrail=null;render();return}
+ if(act==='trailReset'||act.startsWith('trailItem')){
+  const checked=gearTrail.checked;
+  if(act==='trailReset')checked.clear();
+  else if(checked.has(n))checked.delete(n);else checked.add(n);
+  render();$(act==='trailReset'?'gearTrail':'upgradeStep'+n).scrollIntoView({block:'center'});return
+ }
  if(act==='showGoals'){tab=7;render();$('goals')?.scrollIntoView();return}
  if(act.startsWith('openRef')){
   if(reading&&tab===7)trail.push(reading);else trail=[];

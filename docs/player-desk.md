@@ -291,6 +291,32 @@ targets, then fewer swaps. Slot, bag, position and item ID break remaining
 gear ties. **Use priority and compare sets** updates the main results and
 gear plan for that priority. The plan always excludes hypothetical gear.
 
+### Turn a simulated set into a gear trail
+
+Select **Track this set in Routes** for the selected priority or **Track
+optimised set in Routes** after the joint search. The trail starts from
+equipped gear with the final spell priority. Its starting DPS can differ
+from the best priority for equipped gear alone. The planner tests subsets
+of the winning changes, one slot at a time. It chooses the valid order with
+the highest sum of intermediate DPS values. It assumes equal time between
+steps and does not estimate travel time, price or drop chance. Some steps
+can reduce DPS. If no one-slot path has valid stats, the button reports this
+and leaves any previous trail intact.
+
+Each step shows the bag position or acquisition leads. **Copy pin** uses
+the same cross-checked NPC waypoints as Gear. The item guide can list
+additional possible sources even when the catalogue has none. Use
+**Collected** to mark progress. This does not change equipment or recalculate
+the predicted DPS. The trail survives tab changes until you replace it,
+clear it or reload the desk.
+
+The bulk craft button adds one craft for each outstanding target with a
+single unambiguous learned recipe. It preserves existing quantities.
+Choose among multiple recipes manually. Check material stock and cooldowns
+in Craft. The quest turn-in list remains separate.
+
+### Quick spell comparisons
+
 The quick **Optimise your spell priority** section tests every ordered selection of one to
 three different supported spells, including lower ranks. It runs separately
 for equipped gear, the leading bag alternative and the leading set with
