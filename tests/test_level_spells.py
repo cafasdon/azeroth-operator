@@ -37,6 +37,28 @@ def chain(ids=(915,), **options):
 
 
 class TrinketTests(unittest.TestCase):
+    auto=dict(worn={'13':1,'14':2},effects={
+        '1':dict(power=175,duration=15000,shared=15000,cooldown=90000),
+        '2':dict(power=130,duration=20000,shared=20000,cooldown=120000)})
+
+    def test_automatic_use_shared_timer_and_repeat(self):
+        run=simulate([915],autoUses=self.auto,seconds=95,mana=4000)
+        self.assertEqual([e['usePower'] for e in run['events']],
+                         [175]*5+[130]*8+[0]*22+[175]*3)
+        edge=simulate([915],autoUses=self.auto,seconds=15)
+        self.assertEqual(edge['events'][-1]['usePower'],130)
+
+    def test_automatic_rest_delays_use_but_preserves_active_effect(self):
+        run=chain(mana=500,gap=5,mainCount=4,autoUses=self.auto)
+        self.assertEqual([p['events'][0]['usePower'] for p in run['pulls']],[175,175,130,130])
+        run=chain(mana=500,gap=40,autoUses=self.auto)
+        self.assertEqual([p['events'][0]['usePower'] for p in run['pulls']],[175,130])
+
+    def test_automatic_reward_replaces_only_its_slot(self):
+        keys=js('castSequence','spellTalents',"""[[],[{slot:13,id:9}],[{slot:14,id:9}]]
+            .map(items=>trinketKey(d,items))""",self.auto)
+        self.assertEqual(keys,['1,2','2','1'])
+
     def test_finish_boundaries_and_reuse(self):
         run=simulate([915],useSource=13,useAt=2.5,useFor=2.5,useEvery=5,usePower=100)
         normal=simulate([915])['events'][0]['amount']

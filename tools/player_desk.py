@@ -135,6 +135,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['gear']=spell_gear.choices(snapshot,views)
         lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
+        lab['trinkets']=spell_gear.trinket_uses(snapshot,lab['rewards'])
         lab['crafted']=crafts.pop('crafted')
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
         if lab['bags']['options']:

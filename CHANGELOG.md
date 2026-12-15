@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim automatically schedules supported WoWSims Forever spell damage trinkets, including shared cooldowns across linked pulls.
+
 - Sim can test a timed spell power effect from one equipped trinket or quest reward. Gear and spell comparisons keep the bonus with its source.
 
 - Sim compares each captured ring or trinket reward in both eligible slots. Results identify the displaced item and show the change in caster stats.

@@ -25,6 +25,31 @@ class SpellGear(unittest.TestCase):
     def choices(self):
         return spell_gear.choices(self.snapshot, self.views)
 
+    def test_trinket_use_excludes_healing_stacks_and_wrong_level(self):
+        self.equipment['13']=dict(item_id=2)
+        effect=dict(buffId=3,buffName='Test',effectDurationMs=15000,
+                    scalingOptions={'0':dict(stats={'4':350,'5':50,'12':100})},
+                    onUse=dict(categoryId=1141,categoryCooldownMs=15000,cooldownMs=90000))
+        self.item.update(type=12,itemEffects=[effect])
+        def read():
+            return spell_gear.trinket_uses(self.snapshot,None)
+        self.assertEqual(read()['effects']['2']['power'],50)
+        self.assertTrue(read()['effects']['2']['piercing'])
+        self.equipment['14']=dict(item_id=2)
+        self.assertIsNone(read())
+        self.equipment['13']['guid']='same'
+        self.equipment['14']=dict(item_id=3,guid='same')
+        self.assertIsNone(read())
+        del self.equipment['14']
+        self.item['reqLvl']=23
+        self.assertIsNone(read())
+        self.item['reqLvl']=22
+        effect['stackProc']={}
+        self.assertIsNone(read())
+        del effect['stackProc']
+        del effect['scalingOptions']['0']['stats']['5']
+        self.assertIsNone(read())
+
     def reward(self,location):
         self.snapshot.update(client=dict(family='forever',variant='live',interface=16001),
                              character=dict(name='Fixture',realm='Test'),captured_at='now')

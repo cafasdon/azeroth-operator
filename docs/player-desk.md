@@ -156,7 +156,17 @@ limit-category conflicts with retained equipment. Unknown restrictions
 can still apply.
 
 Open **Trinket · timed spell power** in Sim when a saved trinket or
-eligible quest trinket is available. Select one source and enter the
+eligible quest trinket is available. **Auto** is the default when a
+supported item is present. The pinned WoWSims Forever catalogue supplies
+base spell damage, duration and cooldowns for Talisman of Ephemeral Power,
+Eye of Moam and The Restrained Essence of Sapphiron. Sim ignores spell
+piercing. Compare the values with the game tooltip for your variant.
+Auto activates ready items in slot order, respects their shared cooldown
+and waits until combat resumes if an item becomes ready during rest.
+The clock resets for independent fights. Select **Off** to compare without
+the effects.
+
+For a manual override, select one source and enter the
 flat spell power and duration from the tooltip. Enter a first use time
 and a repeat interval in seconds. Zero interval means one activation.
 Leave the bonus out of starting spell power. Choose the quest pool to

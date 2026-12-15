@@ -191,6 +191,48 @@ def reward_choices(snapshot,raw):
         return None
 
 
+def trinket_uses(snapshot, rewards):
+    """Pinned Forever base variants with a flat, shared-category use effect."""
+    sections = snapshot['sections']
+    worn = {slot: item['item_id'] for slot, item in sections.get('equipment', {}).items()
+            if slot in ('13', '14')}
+    ids = set(worn.values())
+    copies = Counter(i['guid'] for i, _ in locations(snapshot)[0].values() if i.get('guid'))
+    if len(ids) != len(worn) or any(
+            not _valid_baseline(int(slot), sections['equipment'][slot], copies) for slot in worn):
+        return None
+    ids.update(x['id'] for group in (rewards or {}).get('groups', [])
+               if group['slot'] in (13, 14) for x in group['options'])
+    if not ids:
+        return None
+    catalogue, _ = upgrade_finder.load(CATALOGUE)
+    effects = {}
+    for item in catalogue['items']:
+        if (item['id'] not in ids or item.get('type') != 12
+                or item.get('reqLvl', 0) > sections['stats']['level']
+                or set(item.get('scalingOptions', {})) != {'0'}
+                or len(item.get('itemEffects', [])) != 1):
+            continue
+        effect = item['itemEffects'][0]
+        if set(effect) != {'buffId', 'buffName', 'effectDurationMs', 'scalingOptions', 'onUse'}:
+            continue
+        use = effect['onUse']
+        scaling = effect['scalingOptions']
+        if set(scaling) != {'0'} or use.get('categoryId') != 1141:
+            continue
+        # common.proto: 4 heals, 5 damages, 12 pierces (not simulated).
+        stats = scaling['0'].get('stats', {})
+        power = stats.get('5', 0)
+        duration = effect['effectDurationMs']
+        shared = use.get('categoryCooldownMs', 0)
+        cooldown = use.get('cooldownMs', 0)
+        if not (set(stats) <= {'4', '5', '12'} and power > 0 and 0 < duration <= shared <= cooldown):
+            continue
+        effects[str(item['id'])] = dict(name=item['name'], power=power, duration=duration,
+                                        shared=shared, cooldown=cooldown, piercing='12' in stats)
+    return dict(worn=worn, effects=effects) if effects else None
+
+
 def crafted_choices(snapshot, recipes):
     """Find saved recipe outputs independently of the regular per-slot shortlist."""
     level = snapshot['sections']['stats']['level']

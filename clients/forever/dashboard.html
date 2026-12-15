@@ -431,9 +431,11 @@ function castSequence(priority,f,t,state=null){
  const use=f.trinketActive??(f.useSource>0);
  const firstUse=Math.round((f.useAt||0)*1000),duration=Math.round(f.useFor*1000);
  const interval=Math.round((f.useEvery||Infinity)*1000);
- const activeAt=finish=>{
+ const auto=f.autoUses?automaticUses(f,state,begin):null;
+ const powerAt=finish=>{
+  if(auto)return auto(finish,true);
   const elapsed=finish-firstUse;
-  return use&&elapsed>=0&&elapsed%interval<duration
+  return use&&elapsed>=0&&elapsed%interval<duration?f.usePower:0
  };
  const infused=(s,at)=>infusion&&(infusion.mask&s.school)&&at>=start&&at<start+infusion.duration;
  const choices=state?.choices??priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
@@ -444,8 +446,8 @@ function castSequence(priority,f,t,state=null){
   const crit=1+Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
   return {...s,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
    tick:hit*amount(s.dot)*crit*(m.periodic??1),
-   extraHit:hit*(s.direct?.coef||0)*crit*(m.direct??1)*(f.usePower||0),
-   extraTick:hit*(s.dot?.coef||0)*crit*(m.periodic??1)*(f.usePower||0),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
+   extraHit:hit*(s.direct?.coef||0)*crit*(m.direct??1),
+   extraTick:hit*(s.dot?.coef||0)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
  });
  while(time<end){
   let next=Infinity,spell;
@@ -464,8 +466,8 @@ function castSequence(priority,f,t,state=null){
    const s=spell,finish=time+s.cast,impact=finish+s.flight;
    const ticks=s.dot?Math.floor(Math.min(s.duration,end-impact)/s.period):0;
    const boosted=s.hasDirect&&infused(s,finish);
-   const active=activeAt(finish),tickPower=s.tick+(active?s.extraTick:0);
-   let amount=(s.direct+(active?s.extraHit:0))*(boosted?1+infusion.value/100:1),boostedTicks=0;
+   const usePower=powerAt(finish),tickPower=s.tick+usePower*s.extraTick;
+   let amount=(s.direct+usePower*s.extraHit)*(boosted?1+infusion.value/100:1),boostedTicks=0;
    if(s.name!=='Fireball'){
     if(infusion)for(let i=1;i<=ticks;i++)if(infused(s,impact+i*s.period))boostedTicks++;
     amount+=tickPower*(ticks+boostedTicks*(infusion?.value||0)/100);
@@ -473,7 +475,7 @@ function castSequence(priority,f,t,state=null){
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
    mana=recover(time,finish)-s.cost;
-   events.push({time,name:s.name,rank:s.rank,ticks,amount,boostedTicks,boosted:!!boosted,usePower:active?f.usePower:0});
+   events.push({time,name:s.name,rank:s.rank,ticks,amount,boostedTicks,boosted:!!boosted,usePower});
    if(s.name==='Fireball')burns.push({impact,s,tickPower,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
@@ -498,8 +500,32 @@ function castSequence(priority,f,t,state=null){
    parts[s.name]+=value;
   }
  }
+ // Advance through idle combat time. Only a cast at the endpoint can trigger a use there.
+ if(state&&auto)auto(end,false);
  if(state)Object.assign(state,{choices,locks,cooldowns,mana:Math.max(0,mana),lastEnd:end,nextPull:clock(end+f.gap*1000)});
  return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana),initial,begin}
+}
+function trinketKey(auto,items){
+ return [13,14].map(slot=>items.find(x=>x.slot===slot)?.id??auto.worn[slot])
+  .filter(id=>auto.effects[id]).join(',')
+}
+function automaticUses(f,state,begin){
+ // One shared category. Use the first ready item in slot order, only during combat.
+ const key=f.trinketActive??trinketKey(f.autoUses,[]);
+ if(!key)return ()=>0;
+ const clock=state?.trinkets??{shared:0,ready:key.split(',').map(id=>({at:0,...f.autoUses.effects[id]}))};
+ if(state)state.trinkets=clock;
+ return (until,inclusive)=>{
+  while(true){
+   const at=Math.max(begin,clock.shared,Math.min(...clock.ready.map(x=>x.at)));
+   if(at>until||(!inclusive&&at===until))break;
+   const item=clock.ready.find(x=>x.at<=at);
+   clock.last={end:at+item.duration,power:item.power};
+   item.at=at+item.cooldown;
+   clock.shared=at+item.shared;
+  }
+  return until<clock.last?.end?clock.last.power:0
+ }
 }
 function movementPlan(f){
  if(!f.motion||!(f.moveFor>0))return null;
@@ -672,7 +698,7 @@ function scoreSets(priority,f,t,sets,cache,required=null){
   const power=f.power+set.power,mp5=f.mp5+set.mp5;
   if(mana<=0||power<0||mp5<0){skipped+=set.count;continue}
   // Positive sources are equipped slots. Negative sources identify a quest choice.
-  const trinketActive=f.useSource>0?!set.items.some(x=>x.slot===f.useSource):
+  const trinketActive=f.autoUses?trinketKey(f.autoUses,set.items):f.useSource>0?!set.items.some(x=>x.slot===f.useSource):
    f.useSource<0&&set.items.some(x=>x.choice===-f.useSource);
   const key=[mana,power,mp5,trinketActive].join('/');
   if(!cache.has(key)){
@@ -1071,13 +1097,16 @@ function spellLab(){
  <p>Time from the start of each pull. The repeat interval runs from start to start. Overlapping moves mean continuous movement. The caster avoids casts that would be interrupted, uses available instant spells and stays in range. Existing damage over time continues.</p></details>
  ${fightEffects(lab.effects)}
  ${trinkets.size?`<details id="trinketUse"><summary>Trinket · timed spell power</summary>
- <p>Copy one flat spell power effect from the tooltip. Exclude it from your starting power. Select quest choices under Gear to compare for reward trials.</p>
- <label>Effect source <select style="max-width:100%" name="useSource">${opts([[0,'Off'],...trinkets],0)}</select></label>
- <div class="tools"><label>Extra spell power<input type="number" name="usePower" min="0" max="100000" value="0" required></label>
+ ${lab.trinkets?`<p class="gold">Auto · WoWSims Forever base items</p>
+ ${Object.entries(lab.trinkets.effects).map(([id,x])=>`<p>${esc(x.name)} #${id} · +${x.power} spell damage for ${x.duration/1000}s · ${x.cooldown/1000}s cooldown · ${x.shared/1000}s shared${x.piercing?' · piercing omitted':''}</p>`).join('')}
+ <p>Auto uses the first ready supported item in slot order during combat. Cooldowns continue through rest. Other effects are omitted.</p>`:''}
+ <p>Manual override · copy one flat spell power effect from the tooltip. Exclude it from your starting power. Select quest choices under Gear to compare for reward trials.</p>
+ <label>Effect source <select style="max-width:100%" name="useSource">${opts([...(lab.trinkets?[[100,'Auto · use ready trinkets']]:[]),[0,'Off'],...trinkets],lab.trinkets?100:0)}</select></label>
+ <fieldset id="manualUse" hidden disabled><div class="tools"><label>Extra spell power<input type="number" name="usePower" min="0" max="100000" value="0" required></label>
  <label>First use (s)<input type="number" name="useAt" min="0" max="3600" step="0.01" value="0" required></label>
  <label>Duration (s)<input type="number" name="useFor" min="0" max="3600" step="0.01" value="0" required></label>
  <label>Repeat every (s)<input type="number" name="useEvery" min="0" max="3600" step="0.01" value="0" required></label></div>
- <p>Zero repeat means one use. The schedule runs through rest between linked pulls. Separate fights reset it. Casts that finish during the effect keep the bonus for all ticks. Assumes instant use without a cast delay.</p></details>`:''}
+ <p>Zero repeat means one use. The schedule runs through rest between linked pulls. Separate fights reset it. Casts that finish during the effect keep the bonus for all ticks. Assumes instant use without a cast delay.</p></fieldset></details>`:''}
  <label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${talentSteps.length?`<option value="-2">Character plan · +${talentSteps.length} points</option>`:''}${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
  <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, melee or pets.</p>
@@ -1315,20 +1344,26 @@ function bindTalentAdvice(box,priority,f){
  }
  select.onchange=()=>{out.textContent=''}
 }
+function toggleTrinket(form){
+ const fields=form.querySelector('#manualUse');
+ if(fields)fields.hidden=fields.disabled=['0','100'].includes(form.elements.namedItem('useSource').value)
+}
 let lastSpellRun;
 function runSpells(form){
+ toggleTrinket(form);
  toggleMovement(form);
  toggleMix(form);
  const box=$('spellResult'),lab=data.lab,values=new FormData(form);
  lastSpellRun=new Map(values);
  // Disabled controls do not enter FormData. Keep them for tab restoration.
- for(const input of form.querySelectorAll('#mixFields [name],input[name^=move]'))lastSpellRun.set(input.name,input.value);
+ for(const input of form.querySelectorAll('#mixFields [name],#manualUse input,input[name^=move]'))lastSpellRun.set(input.name,input.value);
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
- if(f.useSource&&(!f.usePower||!f.useFor||f.useEvery&&f.useEvery<f.useFor)){
+ if(f.useSource===100&&lab.trinkets)f.autoUses=lab.trinkets;
+ else if(f.useSource&&(!f.usePower||!f.useFor||f.useEvery&&f.useEvery<f.useFor)){
   $('trinketUse').open=true;
   box.textContent='Enter positive trinket power and duration. Set repeat to zero or at least the duration.';return
  }
@@ -1379,10 +1414,10 @@ function runSpells(form){
  <h3>${!best.dps?'No damage · check movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
- ${f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
- ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus any manual trinket setting. Procs and set effects are excluded.</p>`:''}
+ ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus selected trinket effects. Procs and set effects are excluded.</p>`:''}
  ${talentAdvice(trial)}
  <section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
@@ -1460,6 +1495,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDefault();runSpells(e.target)}});
 document.addEventListener('input',e=>{
+ if(e.target.name==='useSource')toggleTrinket(e.target.form);
  if(e.target.name==='motion')toggleMovement(e.target.form);
  if(['multi','shortCount','longCount'].includes(e.target.name))toggleMix($('spellForm'));
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
@@ -1495,6 +1531,7 @@ document.addEventListener('click',e=>{
  set('pull',encounter);set('seconds',fight.duration_ms/1000);set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
  for(const key of ['buff','vulnerability','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
+ toggleTrinket(form);
  form.requestSubmit();
  $('rotation').scrollIntoView()
 });
