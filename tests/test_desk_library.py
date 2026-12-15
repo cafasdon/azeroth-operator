@@ -1,6 +1,7 @@
 import unittest
 from types import SimpleNamespace
 from tools.desk_library import build
+from tests.test_desk_models import js
 
 
 class GuideTests(unittest.TestCase):
@@ -46,6 +47,38 @@ class GuideTests(unittest.TestCase):
         self.assertNotIn('origin',report)
         self.assertTrue(report['records']['n3']['skipVendor'])
 
+    def test_quest_path_preserves_saved_state_and_branches(self):
+        def path():
+            return js('questPath','questSteps',"questPath('q2',d)",self.read()['records'])
+
+        self.assertEqual(path(),dict(path=['q2']))
+        self.sections['quests']={}
+        self.records['quest',5][0]['fields']['preQuestSingle']={'1':6}
+        self.add('quest',6,'First')
+        self.assertEqual(path(),dict(path=['q6','q5','q2']))
+        self.add('quest',7,'Other')
+        self.add('quest',8,'Extra')
+        self.records['quest',5][0]['fields']['preQuestGroup']={'1':7,'2':8}
+        self.assertEqual(path(),dict(path=['q5','q2'],group=['q7','q8'],options=['q6']))
+        self.sections['quests']['5']=dict(title='Earlier',ready_for_turn_in=True)
+        self.assertEqual(path(),dict(path=['q5','q2']))
+        self.assertEqual(self.read()['records']['q5']['state'],'Ready')
+        self.assertEqual(self.read()['readyQuests'],['q5'])
+        self.sections['quests']['5']['failed']=True
+        self.assertEqual(self.read()['records']['q5']['state'],'Failed')
+        self.assertNotIn('readyQuests',self.read())
+
+    def test_quest_path_stops_on_missing_or_circular_links(self):
+        self.sections['quests']={}
+        for earlier in (5,2,99,-2):
+            self.records['quest',5][0]['fields']['preQuestSingle']={'1':earlier}
+            result=js('questPath','questSteps',"questPath('q2',d)",self.read()['records'])
+            self.assertEqual(result['path'],['q5','q2'])
+            self.assertIn('warning',result)
+        records=self.read()['records']
+        self.assertTrue(records['n4']['skipContact'])
+        self.assertNotIn('skipContact',records['n3'])
+
     def test_sources_chains_and_stock(self):
         r=self.read()['records']
         self.assertEqual(r['i1']['links']['Buy from'],['n3'])
@@ -69,6 +102,7 @@ class GuideTests(unittest.TestCase):
         self.sections['bags']['0']['3']=dict(item_id=123,count=3)
         r=self.read()['records']
         self.assertNotIn('state',r['q2'])
+        self.assertIn('title',js('questPath','questSteps',"questPath('q2',d)",r)['warning'])
         self.assertNotIn('price',r['i1'])
         self.assertEqual(r['i123']['count'],3)
         self.assertFalse(self.read()['achievements']['available'])

@@ -132,6 +132,19 @@ shortlist and supported learned recipes together with eligible bag swaps.
 It ignores catalogue filters. Missing inventory can leave owned items
 unmatched. **Search gear and spells** also works on this pool.
 
+**Possible rewards** in Quests links each item to its Guide entry.
+Select **Track item** to see its quest path in Routes. The Guide lists
+possible rewards, which can include mutually exclusive choices. Confirm
+the reward and character restrictions in game.
+
+The path follows a single earlier quest at a time, up to 32 quests.
+It stops at a saved match, a group, alternatives or uncertain links.
+Open a branch by quest ID to inspect its earlier steps. Absence from
+the saved log does not prove that a quest is unfinished. A conflicting
+saved title stops the path. For a matched active quest, **Open quest help**
+shows saved counters and the objective trail. A ready quest shows the
+return contact. A failed quest shows where to check restart options.
+
 **Quests** joins the saved quest ID and title to the pinned Forever world.
 **Open objective trail** groups unfinished objectives by location. It
 uses one mapped lead per objective and keeps its tick list separate from

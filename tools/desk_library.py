@@ -60,6 +60,10 @@ def build(snapshot,world,areas,continents=None):
         entry=results[key]=dict(name=fields['name'])
         if kind in ('npc','object'):
             point=_pin(fields,areas,report['here'],'Guide',continents) if areas else None
+            if kind=='npc':
+                contact=fields.get('friendlyToFaction')
+                if isinstance(contact,dict) or contact in ('A','H') and (not opposite or contact==opposite):
+                    entry['skipContact']=True
             if point:
                 entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
                 if kind=='npc':
@@ -79,10 +83,19 @@ def build(snapshot,world,areas,continents=None):
         if kind=='quest':
             if fields.get('objectivesText'):
                 entry['text']=' '.join(fields['objectivesText'].values())
+            earlier=[qid for field in ('preQuestSingle','preQuestGroup')
+                     for qid in (fields.get(field) or {}).values()]
+            if any(type(qid) is not int or qid<=0 or qid==identity or ('quest',qid) not in world.records
+                   for qid in earlier):
+                entry['incompleteEarlier']=True
             saved=sections.get('quests',{}).get(str(identity))
             if saved and normal and normal==' '.join(saved.get('title','').casefold().split()):
                 entry['state']='Failed' if saved.get('failed') else (
                     'Ready' if saved.get('ready_for_turn_in') else 'In log')
+                if entry['state']=='Ready':
+                    report.setdefault('readyQuests',[]).append(key)
+            elif saved is not None:
+                entry['titleMismatch']=True
 
     for (kind,identity),(record,_,_) in world.records.items():
         if kind not in ('item','quest'):

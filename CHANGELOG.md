@@ -1,5 +1,7 @@
 # Changelog
 
+- Follow a possible quest reward from Quests, Guide or Routes to an earlier quest, saved objective or turn-in contact. Distinguish branches by quest ID.
+
 - Find mapped Guide leads in Gear and Sim. Group tracked item IDs into a TomTom hunt with alternate stops and a vendor filter.
 
 - Sim now tests a single move or repeated movement for each pull. Compare equipped and alternative gear with and without movement.
