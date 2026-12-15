@@ -1,0 +1,82 @@
+"""Independent examples for the spell modifier and one-point comparison paths."""
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools import level_spells, build_spell_talents
+from tests.test_desk_models import js
+from tests.test_level_spells import simulate
+
+SOURCE = Path(__file__).resolve().parents[1]/'local-data/forever/reference.zip'
+
+
+def spell(cls, key, ranks):
+    payload=dict(s=level_spells.reference()[cls][key],ranks=ranks,rules=level_spells.modifiers()[cls])
+    return js('talentEffects','spellTalents','modifiedSpell(d.s,talentEffects(d.ranks,d.rules))',payload)
+
+
+class SpellTalents(unittest.TestCase):
+    @unittest.skipUnless(SOURCE.is_file(),'local pinned source unavailable')
+    def test_pinned_curve_and_mask_regeneration(self):
+        self.assertEqual(build_spell_talents.build(SOURCE),
+                         level_spells.TABLE.with_name('spell-talents.json').read_bytes())
+
+    def test_reference_rejects_changed_bytes(self):
+        with patch.object(Path,'read_bytes',return_value=b'{}'), self.assertRaises(ValueError):
+            level_spells.modifiers()
+
+    def test_shaman_cost_stacking_and_critical_bonus(self):
+        ranks={'Shamanistic Focus':1,'Convection':5,'Elemental Alacrity':2}
+        self.assertAlmostEqual(spell('shaman','8052',ranks)['cost'],95*.55*.90)
+        bolt=spell('shaman','915',ranks)
+        self.assertEqual((bolt['cost'],bolt['cast']),(54,2170))
+        self.assertEqual(simulate([8052],crit=100,seconds=5,talent={'Elemental Fury':5})['total'],134)
+        result=simulate([8052],seconds=19,talent={'Call of Flame':3})
+        self.assertEqual(len(result['events']),1)
+        self.assertAlmostEqual(result['total'],(55+6*12)*1.15)
+
+    def test_mage_cooldown_range_and_crit(self):
+        fire=spell('mage','2136',{'Improved Fire Blast':2,'Flame Throwing':1,
+                                 'Critical Mass':2,'Incineration':3})
+        self.assertEqual((fire['shared'],fire['range'],fire['mod']['crit']),(6000,38,10))
+        frost=spell('mage','116',{'Improved Frostbolt':5,'Frost Channeling':2,'Arctic Reach':2})
+        self.assertEqual((frost['cast'],frost['cost'],frost['range']),(1000,22.5,36))
+
+    def test_exact_mana_after_two_reductions(self):
+        ranks={'Improved Wrath':2,'Moonglow':3,'Genesis':3}
+        snapshot={'sections':{'stats':{'level':60,'class':'DRUID'},
+                              'spellbook':{'entries':{'1':{'spell_id':9912}}}}}
+        payload=dict(spells=level_spells.profile(snapshot)['spells'], ranks=ranks,
+                     rules=level_spells.modifiers()['druid'],
+                     f=dict(seconds=2,distance=0,mana=72,mp5=0,power=0,buff=0,crit=0,miss=0,vulnerability=0))
+        result=js('castSequence','spellTalents','castSequence(d.spells,d.f,talentEffects(d.ranks,d.rules))',payload)
+        self.assertEqual((result['total'],result['mana']),(97,0))
+
+    def test_global_bonuses(self):
+        self.assertEqual(spell('mage','116',{'Arcane Instability':3})['mod']['crit'],3)
+        self.assertEqual(spell('druid','5176',{"Nature's Reach":2})['mod']['hit'],4)
+
+    def test_other_classes(self):
+        wrath=spell('druid','5176',{'Improved Wrath':5,'Moonglow':2})
+        self.assertEqual(wrath['cast'],1000)
+        self.assertAlmostEqual(wrath['cost'],4.15)
+        pain=spell('priest','589',{'Improved Shadow Word: Pain':2,'Shadow Focus':3})
+        self.assertEqual((pain['duration'],pain['mod']['hit']),(24000,3))
+        dot=spell('warlock','172',{'Improved Corruption':5,'Shadow Mastery':5})
+        self.assertEqual(dot['cast'],0)
+        self.assertAlmostEqual(dot['mod']['periodic'],1.21)
+
+    def test_reallocation_preserves_rows_and_prerequisites(self):
+        def node(name,row,rank,pre=None):
+            return dict(name=name,row=row,rank=rank,prerequisite=pre,max_rank=5)
+        nodes=[node('Required',0,5),node('Dependent',1,1,0),node('Target',0,0)]
+        def options(free):
+            return js('talentEffects','spellTalents','talentAlternatives(d.trees,d.free,{Target:[]})',
+                      dict(trees=[dict(nodes=nodes)],free=free))
+        self.assertEqual([x.get('from') for x in options(0)],['Dependent'])
+        self.assertEqual([x.get('from') for x in options(1)],[None])
+        nodes[1]['prerequisite']=None
+        nodes[2]['row']=1
+        self.assertEqual([x.get('from') for x in options(0)],['Dependent'])
+        nodes[2]['row']=2
+        self.assertEqual(options(0),[])

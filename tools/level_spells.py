@@ -8,6 +8,13 @@ TABLE = Path(__file__).resolve().parents[1]/'clients/forever/level-spells.json'
 DIGEST = '823dacc77a69ee46b9e0634fefa0eb131b46aa8a3379f088e81132c5a31941fa'
 
 
+def modifiers():
+    raw = TABLE.with_name('spell-talents.json').read_bytes()
+    if hashlib.sha256(raw).hexdigest() != '1280f0b6b21687de578ce4f53add37a331356e306338a15983aab537d312b446':
+        raise ValueError('Changed talent modifier reference')
+    return json.loads(raw)
+
+
 def reference():
     raw = TABLE.read_bytes()
     if hashlib.sha256(raw).hexdigest() != DIGEST:

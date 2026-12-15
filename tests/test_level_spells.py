@@ -16,11 +16,13 @@ def simulate(ids, *, talent=None, groups=None, **options):
         snapshot['sections']['stats']['class']='MAGE'
     by_id={s['id']:s for s in level_spells.profile(snapshot)['spells']}
     f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
-    t=dict(reverb=0,discount=0,damage=0,knowledge=0)
+    t={}
     t.update(talent or {})
     f.update(options)
     expr='castSequence(d.s,d.f,d.t)' if groups is None else 'compareSpells(d.s,d.f,d.t,d.groups)'
-    return js('castSequence','spellTalents',expr,dict(s=[by_id[i] for i in ids],f=f,t=t,groups=groups))
+    rules=level_spells.modifiers()[snapshot['sections']['stats']['class'].lower()]
+    return js('castSequence','spellTalents',expr.replace('d.t','talentEffects(d.t,d.rules)'),
+              dict(s=[by_id[i] for i in ids],f=f,t=t,rules=rules,groups=groups))
 
 
 class SpellTests(unittest.TestCase):
@@ -51,7 +53,7 @@ class SpellTests(unittest.TestCase):
     def test_shocks_and_ticks(self):
         self.assertEqual(simulate([8052,8045],seconds=12)['total'],55+4*12+71.5)
         self.assertEqual(simulate([8052],seconds=5)['total'],67)
-        self.assertEqual(simulate([8045],seconds=6,talent={'reverb':5})['total'],143)
+        self.assertEqual(simulate([8045],seconds=6,talent={'Reverberation':5})['total'],143)
         self.assertEqual(simulate([8052],miss=100)['total'],0)
         self.assertEqual(simulate([8052],seconds=5,crit=100)['total'],100.5)
 
@@ -65,12 +67,12 @@ class SpellTests(unittest.TestCase):
         self.assertAlmostEqual(simulate([133],seconds=4,miss=50)['total'],18.8+.25,places=5)
 
     def test_modifiers(self):
-        r=simulate([915],mana=54,buff=10,crit=100,miss=20,vulnerability=10,talent={'discount':5,'damage':5})
+        r=simulate([915],mana=54,buff=10,crit=100,miss=20,vulnerability=10,talent={'Convection':5,'Concussion':5})
         self.assertAlmostEqual(r['total'],(74+7.14)*1.5*.8*1.10*1.05,places=5)
 
     def test_equivalent_sets_and_baseline(self):
         item=dict(mana=15,intellect=1,power=0,mp5=0)
-        result=simulate([915],mana=89,groups=[[item,item],[item]],talent={'knowledge':2})
+        result=simulate([915],mana=89,groups=[[item,item],[item]],talent={'Ancestral Knowledge':2})
         self.assertEqual(result['count'],6)
         self.assertEqual(len(result['rows']),3)
         self.assertEqual(result['current']['dps'],7.4)

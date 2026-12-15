@@ -136,18 +136,17 @@ function castSequence(priority,f,t){
  const end=f.seconds*1000,locks={},ready={},parts={},events=[];
  let time=0,mana=f.mana,total=0;
  const burns=[];
- const choices=priority.filter(s=>s.range>=f.distance).map(s=>{
-  const shock=s.name.endsWith(' Shock'),bolt=s.name==='Lightning Bolt';
-  const amount=e=>e?e.base+e.coef*(f.power+f.buff):0;
-  const hit=(1-f.miss/100)*(1+f.vulnerability/100);
-  const direct=hit*amount(s.direct)*(1+f.crit/200)*(1+(bolt||s.name==='Earth Shock'?t.damage/100:0));
-  return {...s,hasDirect:!!s.direct,direct,tick:hit*amount(s.dot)*(1+f.crit/200),cost:s.cost*(1-t.discount/50),
-   shared:s.shared-(shock?t.reverb*200:0),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
+ const choices=priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
+  const m=s.mod,amount=e=>e?e.base+e.coef*(f.power+f.buff):0;
+  const hit=(1-Math.max(0,f.miss-(m.hit||0))/100)*(1+f.vulnerability/100);
+  const crit=1+Math.min(100,f.crit+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
+  return {...s,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
+   tick:hit*amount(s.dot)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
  });
  while(time<end){
   let next=Infinity,spell;
   for(const s of choices){
-   if(s.cost>f.mana)continue;
+   if(s.cost>f.mana+1e-8)continue;
    const wait=mana+1e-8>=s.cost?0:f.mp5?Math.ceil((s.cost-mana)*5000/f.mp5):Infinity;
    const at=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
    const impact=at+s.cast+s.flight;
@@ -253,10 +252,72 @@ function bestPriority(spells,row,f,t){
  test([]);
  return {count,dps,order}
 }
+function talentEffects(ranks,rules){
+ const mods={};
+ for(const [name,rank] of Object.entries(ranks)){
+  if(!rank)continue;
+  for(const {kind,ranks:values,spells} of rules[name]||[]){
+   const value=values[rank-1];
+   for(const spell of spells){
+    const m=mods[spell]??={};
+    if(['direct','periodic','cost','reach'].includes(kind))m[kind]=(m[kind]??1)*(1+value/100);
+    else m[kind]=(m[kind]||0)+value;
+   }
+  }
+ }
+ return {mods,ranks,knowledge:ranks['Ancestral Knowledge']||0}
+}
+function modifiedSpell(s,t){
+ const m=t.mods?.[s.name]||{};
+ return {...s,range:(s.range+(m.yards||0))*(m.reach??1),cast:Math.max(0,s.cast+(m.cast||0)),
+  shared:s.shared?Math.max(0,s.shared+(m.cooldown||0)):0,cost:s.cost*(m.cost??1),
+  duration:s.duration+(m.duration||0),mod:m}
+}
+function talentAlternatives(trees,free,rules){
+ const nodes=trees.flatMap(tree=>tree.nodes),options=[];
+ // Keep spells granted by talents. The hypothetical build cannot grant unobserved ranks.
+ const sources=free>0?[null]:nodes.filter(n=>n.rank&&!['Insect Swarm','Pyroblast'].includes(n.name));
+ for(const from of sources)for(const to of nodes){
+  if(to===from||!rules[to.name]||to.rank>=to.max_rank)continue;
+  const rank=n=>n.rank+(n===to?1:0)-(n===from?1:0);
+  const legal=trees.every(({nodes})=>nodes.every(n=>{
+   if(!rank(n))return true;
+   const prev=nodes[n.prerequisite];
+   if(prev&&rank(prev)<prev.max_rank)return false;
+   return nodes.reduce((sum,other)=>sum+(other.row<n.row?rank(other):0),0)>=5*n.row;
+  }));
+  if(legal)options.push({from:from?.name,to:to.name,ranks:Object.fromEntries(nodes.map(n=>[n.name,rank(n)]))});
+ }
+ return options
+}
 function spellTalents(){
  const ranks=Object.fromEntries((data.talents.trees||[]).flatMap(tree=>tree.nodes.filter(n=>n.rank).map(n=>[n.name,n.rank])));
- const r=data.lab.shaman?ranks:{};
- return {discount:r.Convection||0,damage:r.Concussion||0,reverb:r.Reverberation||0,knowledge:r['Ancestral Knowledge']||0,ranks}
+ return talentEffects(ranks,data.lab.modifiers)
+}
+function talentChanges(){
+ return talentAlternatives(data.talents.trees||[],data.talents.points_available,data.lab.modifiers)
+}
+const changeLabel=x=>(x.from?'−1 '+x.from:'Unspent point')+' → +1 '+x.to;
+function talentComparison(priority,f,saved,changes,selected){
+ const base=castSequence(priority,f,saved);
+ const results=changes.map((change,i)=>{
+  const candidate=talentEffects(change.ranks,data.lab.modifiers);
+  const trial=castSequence(priority,f,candidate);
+  return {i,label:changeLabel(change),delta:trial.dps-base.dps}
+ }).sort((a,b)=>b.delta-a.delta);
+ if(!results.length)return '';
+ return `<details><summary>One-point comparisons · ${results.length} options</summary>
+ <p>Equipped gear and chosen spell order · saved build ${fmt(base.dps)} DPS. Base stats stay fixed. Check omitted effects before a respec. A move can cost melee damage, healing or defence.</p>
+ <div class="list">${results.map(r=>`<div class="pair"><span>${esc(r.label)}</span><b class="${r.delta<0?'neg':'mint'}">${signed(r.delta)} DPS</b>
+ <button type="button" data-trial="${r.i}">${selected===r.i?'Selected':'Test with gear'}</button></div>`).join('')}</div></details>`
+}
+function spellDetails(priority,t){
+ return `<details><summary>Spell values after talents</summary>${priority.map(s=>{
+  const x=modifiedSpell(s,t),m=x.mod;
+  return `<p><b>${esc(s.name)} R${s.rank}</b> · ${fmt(x.cost)} mana · ${fmt(x.cast/1000)} s cast · ${fmt(x.range)} yd · ${fmt(Math.max(x.shared,x.cd)/1000)} s cooldown
+  ${s.dot?' · '+fmt(x.duration/1000)+' s duration':''}<br>
+  Direct ×${fmt(m.direct??1)} · periodic ×${fmt(m.periodic??1)} · hit +${fmt(m.hit||0)} pp · crit +${fmt(m.crit||0)} pp · crit bonus ×${fmt(1+(m.criticalBonus||0)/100)}</p>`
+ }).join('')}</details>`
 }
 function bagPanel(bags){
  if(!bags.observed)return '<p>No bag snapshot available. Save your character again to check owned upgrades.</p>';
@@ -303,18 +364,20 @@ function spellLab(){
  const order=[...top.filter(s=>s.dot&&s.name!=='Fireball'),...top.filter(s=>!s.dot&&s.shared),...top.filter(s=>(!s.dot||s.name==='Fireball')&&!s.shared)];
  const first=order[0],filler=top.find(s=>s!==first&&(!s.dot||s.name==='Fireball')&&!s.shared);
  const defaults=[first,filler,undefined];
- const select=(chosen,i)=>`<label class="grow">Priority ${i+1}<br><select name="pick${i}" style="width:100%"><option value="">Skip</option>${spells.map(s=>`<option value="${s.id}" ${s===chosen?'selected':''}>${esc(s.name)} R${s.rank} · ${s.cost} mana</option>`).join('')}</select></label>`;
+ const select=(chosen,i)=>`<label class="grow">Priority ${i+1}<br><select name="pick${i}" style="width:100%"><option value="">Skip</option>${spells.map(s=>`<option value="${s.id}" ${s===chosen?'selected':''}>${esc(s.name)} R${s.rank} · ${s.cost} base mana</option>`).join('')}</select></label>`;
  const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,10000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Buff · extra power',0,0,5000],['vulnerability','Debuff · damage taken (%)',0,0,100]];
- const tracked=['Convection','Concussion','Reverberation','Ancestral Knowledge'];
- const talents=Object.entries(spellTalents().ranks).map(([name,r])=>tag(name+' '+r+(lab.shaman&&tracked.includes(name)?' · modelled':' · omitted'))).join('');
+ const changes=talentChanges();
+ const tracked=[...Object.keys(lab.modifiers),'Ancestral Knowledge'];
+ const talents=Object.entries(spellTalents().ranks).map(([name,r])=>tag(name+' '+r+(tracked.includes(name)?' · included in part':' · omitted'))).join('');
  return `<section id="rotation"><div class="pair"><h2>Spell comparison</h2>${tag('Level '+L+' · single target')}</div>
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
  <form id="spellForm"><div class="tools">${defaults.map(select).join('')}</div>
  <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
  <details><summary>Fight, buffs and target debuffs</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <p>Use equipped totals before extra buffs. The debuff affects all schools throughout the fight. Saved helpful aura IDs are for reference only · ${lab.auras.map(x=>'#'+x).join(', ')||'none available'}.</p></details>
+ ${changes.length?`<label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>`:''}
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
- <p>${lab.shaman?'Convection reduces mana cost. Concussion affects Lightning Bolt and Earth Shock. Reverberation reduces the shared shock cooldown. Ancestral Knowledge adjusts intellect changes only. ':''}Fixed hit and crit chances. Direct and periodic crits add 50%. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Continuous mana recovery. No procs, resists, movement, melee or pets.</p>
+ <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Continuous mana recovery. No procs, resists, movement, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. Tied stat totals share one result.</p>
@@ -330,7 +393,8 @@ function runSpells(form){
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
- const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),t=spellTalents();
+ const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
+ const changes=talentChanges(),trial=changes[f.trial],t=trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const report=values.get('pool')==='bags'?owned:compareSpells(priority,f,t,poolGroups(bags,selected));
  if(!owned){box.textContent='The bag search exceeds 16,384 stat sets.';return}
@@ -349,6 +413,8 @@ function runSpells(form){
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${fmt(f.seconds)} seconds</div>
  <h3>${!best.dps?'No damage · check range, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+signed(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${rows.length} distinct stat totals · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
+ <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
  <div class="list">${show(current,'Baseline')}${gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>'}${rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')}</div>
  ${singleSwaps(bags,priority,f,t)}
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
@@ -358,6 +424,14 @@ function runSpells(form){
  ${rankAdvice(lab.spells,leaders,f,t)}`
 }
 document.addEventListener('click',e=>{
+ const trial=e.target.closest('button[data-trial]');
+ if(trial){
+  const form=$('spellForm');
+  form.elements.namedItem('trial').value=trial.dataset.trial;
+  form.requestSubmit();
+  $('spellResult').scrollIntoView({block:'start'});
+  return
+ }
  const priority=e.target.closest('button[data-rotation]')?.dataset.rotation;
  if(!priority)return;
  const form=$('spellForm'),ids=priority.split(',');

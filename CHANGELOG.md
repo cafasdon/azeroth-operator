@@ -1,5 +1,7 @@
 # Changelog
 
+- Apply 46 passive talents to the Forever desk spell model. Compare one-point changes at the saved level and test them against bag and catalogue sets.
+
 - Compare saved bag upgrades with potential gear in Sim. Check item exclusions, search learned spell ranks and rerun the gear comparison with a suggested priority.
 
 - Add level-specific spell and gear comparisons in the offline Forever desk. Compare 166 learned ranks across five classes with adjustable fight assumptions and selected Shaman talents.

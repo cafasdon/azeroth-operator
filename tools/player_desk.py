@@ -53,7 +53,7 @@ def talent_trees(snapshot):
             for tree,t in zip(rules['classes'][name],labels,strict=True)]
 
 
-async def build(source,selected,meter_raw=b'',spell_table=None):
+async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -101,6 +101,9 @@ async def build(source,selected,meter_raw=b'',spell_table=None):
     pins.update(points)
     lab=level_spells.profile(snapshot,spell_table)
     if lab.get('spells'):
+        if modifiers is None:
+            modifiers=level_spells.modifiers()
+        lab['modifiers']=modifiers.get(snapshot['sections']['stats']['class'].lower(),{})
         lab['gear']=spell_gear.choices(snapshot,views)
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
     return dict(lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
@@ -159,9 +162,10 @@ def main():
     key.update(TEMPLATE.read_bytes())
     try:
         spell_table=level_spells.reference()
+        modifiers=level_spells.modifiers()
         key.update(b'spells')
     except (ValueError,OSError):
-        spell_table={}
+        spell_table=modifiers={}
     addons=source.export.parents[4]/'Interface/AddOns'
     references=reference_state(addons)
     key.update(references)
@@ -175,7 +179,7 @@ def main():
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    page=html(asyncio.run(build(source,selected,meter_raw,spell_table)))
+    page=html(asyncio.run(build(source,selected,meter_raw,spell_table,modifiers)))
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
     if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:

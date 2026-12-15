@@ -199,17 +199,40 @@ cooldowns, and counts impacts and ticks through the end of the fight.
 It uses mean values with a fixed hit probability and conditional direct
 and periodic crit chance. Fireball refreshes on hit. Other periodic spells wait out the
 duration even on a miss. Static power buffs and damage taken modifiers
-are manual. Aura IDs do not prove uptime. The only automatic talent effects
-are Shaman Convection, Concussion on Lightning Bolt and Earth Shock,
-Reverberation and Ancestral Knowledge on intellect deltas. All other talents,
-ratings, school-specific effects, pets, melee, resists and procs are outside
-this model. Results are partial estimates, not measured DPS or global BiS.
+are manual. Aura IDs do not prove uptime. The simulator applies spell-specific
+passive effects from 46 talents across five classes. **Spell values after
+talents** shows mana, cast time, range, cooldown, duration and damage
+modifiers. The priority menus show base mana. Enter your miss and crit
+assumptions before modelled bonuses, including Nature's Reach and Arcane Instability. Ancestral Knowledge adjusts
+intellect deltas only. The model omits other character sheet changes,
+school-specific gear effects, pets, melee, resists and procs. Results are
+partial estimates, not measured DPS or global BiS.
+
+### Test talent changes at the saved level
+
+Open **One-point comparisons** after a run. The desktop uses an unspent
+point if available. Otherwise it tests a transfer between talents with
+the same total points. It checks row gates, prerequisites and maximum
+ranks, and keeps Pyroblast and Insect Swarm unlocks. Only destinations
+with supported passive spell modifiers enter this search. The displayed
+delta uses your equipped gear and chosen priority. Select **Test with gear**
+to rerun the full gear comparison for that allocation. Select **Saved
+build** to restore the baseline. The trial never changes your character.
+
+Do not treat the results as respec advice. A loss in an omitted talent
+can affect melee damage, survival or healing. The comparison holds base
+stats and the captured spellbook fixed. Activated cooldowns, general stat
+changes and proc effects from partially supported talents are omitted.
 
 Reproduce the 166 ranks from the same pinned, MIT-licensed
 [WoWSims Forever source](https://github.com/wowsims/forever/tree/9dc32ac8ca0d8d1b76337861d38b93c0f884af11/sim)
 as the talent data with
 `python -m tools.build_level_spells --source-zip local-data/forever/reference.zip --check clients/forever/level-spells.json`.
 The desktop checks the table digest and exact learned spell IDs.
+Regenerate passive effects with
+`python -m tools.build_spell_talents --source-zip local-data/forever/reference.zip --output clients/forever/spell-talents.json`.
+The generator matches class masks and effect indices to the rank curves
+in the same ZIP. The desktop checks the separate modifier digest.
 The native level-60 simulator retains its existing separate checks.
 
 ## Compare measured fights
