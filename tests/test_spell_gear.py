@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +24,43 @@ class SpellGear(unittest.TestCase):
 
     def choices(self):
         return spell_gear.choices(self.snapshot, self.views)
+
+    def reward(self,location):
+        self.snapshot.update(client=dict(family='forever',variant='live',interface=16001),
+                             character=dict(name='Fixture',realm='Test'),captured_at='now')
+        self.snapshot['sections']['quests']={'8':dict(item_choices={'2':dict(item_id=2)})}
+        item=dict(id=2,name='Reward',location='INVTYPE_'+location,level=22,
+                  mana=0,intellect=5,power=10,damage=0,mp5=2)
+        data=dict(quest=8,choices={'2':item},captured='now',client=self.snapshot['client'],
+                  character=self.snapshot['character'])
+        raw=b'AzerothOperatorRewardsData = "'+json.dumps(data).encode().hex().encode()+b'"'
+        result=spell_gear.reward_choices(self.snapshot,raw)
+        self.assertEqual(result['count'],1)
+        return [g['options'][0] for g in result['groups']]
+
+    def test_both_ring_slots_use_their_own_baseline(self):
+        self.equipment['11']=dict(item_id=10,equip_location='INVTYPE_FINGER',
+                                  native_stats={'ITEM_MOD_INTELLECT_SHORT':8})
+        self.equipment['12']=dict(item_id=11,equip_location='INVTYPE_FINGER',
+                                  native_stats={'ITEM_MOD_SPELL_POWER_SHORT':6})
+        rows=self.reward('FINGER')
+        self.assertEqual([(r['slot'],r['replaces'],r['mana'],r['power'],r['choice']) for r in rows],
+                         [(11,10,-45,10,2),(12,11,75,4,2)])
+        del self.equipment['11']['native_stats']
+        self.assertEqual(self.reward('FINGER'),rows[1:])
+        self.equipment['11']['item_id']=2
+        self.assertEqual(self.reward('FINGER'),[])
+
+    def test_trinket_limit_category_and_empty_destination(self):
+        self.equipment['13']=dict(item_id=10,native_stats={'ITEM_MOD_MANA_REGENERATION_SHORT':3})
+        first,second=self.reward('TRINKET')
+        self.assertEqual((first['mp5'],second['mp5'],second['replaces']),(-1,2,None))
+        self.item['limitCategory']=17
+        self.loader.return_value[0]['items'].append(dict(id=10,limitCategory=17))
+        self.assertEqual(self.reward('TRINKET'),[first])
+        self.item['reqLvl']=23
+        self.assertEqual(self.reward('TRINKET'),[])
+        self.assertEqual(self.reward('WEAPON'),[])
 
     def test_signed_deltas_and_no_healing_power(self):
         self.assertEqual(self.choices(), [dict(slot=1, current='Item #1', options=[

@@ -151,6 +151,8 @@ def reward_choices(snapshot,raw):
         check(type(rows) is dict and 1<=len(rows)<=32 and rows.keys()<=choices.keys())
         equipment=sections['equipment']
         copies=Counter(i['guid'] for i,_ in locations(snapshot)[0].values() if i.get('guid'))
+        catalogue,_=upgrade_finder.load(CATALOGUE)
+        items={i['id']:i for i in catalogue['items']}
         groups=[]
         for k,row in sorted(rows.items(),key=lambda pair:int(pair[0])):
             check(type(row) is dict and set(row)=={'id','name','level','location','mana','power','damage','mp5','intellect'})
@@ -161,19 +163,29 @@ def reward_choices(snapshot,raw):
             for stat in ('mana','power','damage','mp5','intellect'):
                 check(type(row[stat]) in (int,float) and -100000<=row[stat]<=100000)
             slots=targets.get(row['location'].removeprefix('INVTYPE_'),())
-            if (not row['location'].startswith('INVTYPE_') or len(slots)!=1 or slots[0] not in SLOTS
+            if (not row['location'].startswith('INVTYPE_') or not slots
+                    or not all(s in SLOTS+(11,12,13,14) for s in slots)
                     or integer(row['level'],0,4294967295)>sections['stats']['level']):
                 continue
-            slot=slots[0]
-            old=equipment.get(str(slot))
-            if old and (old['item_id']==item or not _valid_baseline(slot,old,copies) or 'native_stats' not in old):
+            candidate=items.get(item,{})
+            category=candidate.get('limitCategory')
+            if candidate.get('reqLvl',0)>sections['stats']['level']:
                 continue
-            stats=old['native_stats'] if old else {}
-            mana,power,mp5=_observed(stats)
-            option=dict(id=item,name=row['name'],slot=slot,choice=int(k),
-                        mana=row['mana']+15*row['intellect']-mana,power=row['power']+row['damage']-power,
-                        intellect=row['intellect']-stats.get('ITEM_MOD_INTELLECT_SHORT',0),mp5=row['mp5']-mp5)
-            groups.append(dict(slot=slot,options=[option]))
+            # Each destination is a separate one-upgrade trial, never a second reward.
+            for slot in slots:
+                if any(other['item_id']==item or
+                       (category and int(s)!=slot and items.get(other['item_id'],{}).get('limitCategory')==category)
+                       for s,other in equipment.items()):
+                    continue
+                old=equipment.get(str(slot))
+                if old and (not _valid_baseline(slot,old,copies) or 'native_stats' not in old):
+                    continue
+                stats=old['native_stats'] if old else {}
+                mana,power,mp5=_observed(stats)
+                option=dict(id=item,name=row['name'],slot=slot,choice=int(k),replaces=old['item_id'] if old else None,
+                            mana=row['mana']+15*row['intellect']-mana,power=row['power']+row['damage']-power,
+                            intellect=row['intellect']-stats.get('ITEM_MOD_INTELLECT_SHORT',0),mp5=row['mp5']-mp5)
+                groups.append(dict(slot=slot,options=[option]))
         return dict(id=qid,count=len(choices),groups=groups)
     except (ValueError,KeyError,TypeError,RecursionError):
         return None

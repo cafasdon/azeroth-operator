@@ -98,6 +98,25 @@ class AcquisitionTests(unittest.TestCase):
         self.assertIsNone(self.plan(invalid,checked=[0]))
         self.assertEqual(self.plan(invalid,checked=[1])['steps'][0]['index'],0)
 
+    def test_trail_keeps_quest_source_without_guide(self):
+        result=js('trailRecipes','bindJointSearch',"""(()=>{
+            globalThis.data={views:{},crafts:{recipes:[]},lab:{rewards:{id:126}}};
+            globalThis.gearTrail={steps:[{item:d}],priority:[],checked:new Set(),effort:[]};
+            Object.assign(globalThis,{book:{},names:{11:'Ring 1'},L:22,
+                esc:String,signed:String,btn:()=>'',tag:String,opts:()=>'',recipeActions:()=>''});
+            return gearChecklist()
+        })()""",self.item(11,name='Test Band',choice=2,replaces=1319))
+        self.assertIn('Quest #126 · choice 2',result)
+        self.assertIn('Ring 1 · Replaces Item #1319',result)
+        self.assertNotIn('Source unknown',result)
+
+    def test_ten_bag_swaps_and_one_ring_reward(self):
+        items=[self.item(i,power=1,bag=0) for i in (1,2,3,15,5,9,10,6,7,8)]
+        items.append(self.item(11,power=1,choice=2))
+        steps=self.plan(items)['steps']
+        self.assertEqual(sorted(step['index'] for step in steps),list(range(11)))
+        self.assertIsNone(self.plan(items+[self.item(12,power=1)]))
+
     def test_invalid_prefix_does_not_hide_valid_path(self):
         first=self.item(1,power=-4,mana=60)
         second=self.item(2,power=5)

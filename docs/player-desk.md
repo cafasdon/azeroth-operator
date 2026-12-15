@@ -141,9 +141,20 @@ The Sim menu also lists the quest by ID, even without a Guide match.
 The optional store is separate from fight measurements and the shared export.
 
 Each trial adds at most one reward to compatible bag swaps. The comparison
-uses the current spell order, talents and encounter. It covers single-slot
-armour, neck and cloak choices with readable base stats and a known
-baseline. Rings, trinkets and hand slots stay outside the search.
+uses the current spell order, talents and encounter. It covers armour,
+necklaces, cloaks, rings and trinkets with readable base stats and a known
+baseline. Main-hand and off-hand items stay outside the search.
+
+Sim checks both ring or trinket slots separately. For example, one ring
+can yield two comparisons but still counts as one reward. Expand each
+result to see the displaced item and the change in mana, spell power
+and regeneration. Track the set in Routes to keep the quest ID, choice
+number and destination visible without a Guide entry.
+A missing stat record on an occupied slot excludes
+that placement. The desk skips already equipped reward IDs and known
+limit-category conflicts with retained equipment. Unknown restrictions
+can still apply. A trinket with an on-use effect can look weaker than
+it is because the estimate uses only passive base stats.
 Check class, armour, unique restrictions and effects before choosing.
 The model estimates spell damage only. No choice is made in the game.
 
