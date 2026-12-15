@@ -713,7 +713,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
   const sets=combinations(poolGroups(bags.filter(x=>x.slot!==g.slot),[]));
   if(!sets)return null;
   for(const item of g.options){
-   if(bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
+   if(!item.choice&&bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
    const trial=scoreSets(priority,f,t,sets,cache,item);
    if(!trial)return null;
    keepProfiles(profiles,trial.rows);
@@ -1055,7 +1055,7 @@ function spellLab(){
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. One new item keeps each target visible even when stats match.</p>
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
  ${bagPanel(lab.bags)}
- <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option><option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option>${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option><option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
@@ -1087,9 +1087,9 @@ function upgradeBoard(report,owned,inventory){
  <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('With one new item',first,'#f7ce86'):''}</div>
  ${known?'':'<p>Save your bags to compare against owned alternatives.</p>'}
  ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag entries excluded. Check In your bags before you farm.</p>':''}
- <h3>${targets.length} catalogue targets · DPS change from ${baseline}</h3>
+ <h3>${targets.length} alternatives · DPS change from ${baseline}</h3>
  <div class="list">${targets.map(({item,slot,winner,delta},i)=>`<details ${i===0?'open':''}><summary>${esc(item.name)} · ${names[slot]} · ${winner?difference(delta)+' DPS':'Check stats'}</summary>
- <p>#${item.id} ${excluded.has(item.id)?'· Matching bag item excluded. Check your copy.':''}</p>
+ <p>${item.choice?'Quest choice '+item.choice+' · ':''}#${item.id} ${excluded.has(item.id)?'· Matching bag item excluded. Check your copy.':''}</p>
  ${winner?`<p>${fmt(winner.dps)} DPS · ${difference(winner.dps-current.dps)} vs equipped${known?' · '+difference(delta)+' vs best owned':''}</p>
  <p>${winner.set.items.slice(1).map(x=>esc(x.name)+' · bag '+x.bag+', slot '+x.index).join('<br>')||'Keep all other slots equipped.'}</p>
  ${delta>0?'':delta===0?'No extra spell damage.':'Less spell damage than '+baseline+'.'}`:'No valid stat totals. Check starting mana, power and MP5.'}
@@ -1315,7 +1315,8 @@ function runSpells(form){
  const mapped=pool==='mapped'?selected.map(g=>({...g,options:g.options.filter(item=>mappedLead(item))})):null;
  const watched=pool==='tracked'?trackedOptions(trackedIds,lab,inventory):null;
  if(watched&&!watched.length){box.textContent='No unmatched tracked items in the current caster shortlist or supported saved recipes. Check Routes for matches.';return}
- const report=pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
+ const rewards=pool==='rewards'?lab.rewards:null;
+ const report=rewards?oneUpgrade(priority,f,t,bags,rewards.groups,owned):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
  if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices or switch to bags only.';return}
  const {current,rows,count,skipped}=report,best=rows[0];
@@ -1336,6 +1337,7 @@ function runSpells(form){
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
+ ${rewards?`<p class="gold">Quest #${rewards.id} · ${rewards.groups.length} of ${rewards.count} item choices tested separately with compatible bag slots. Check class, armour and unique restrictions in game. Cached base stats only. No proc or set effects.</p>`:''}
  ${talentAdvice(trial)}
  <section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
@@ -1588,10 +1590,14 @@ function rewardPaths(record){
 }
 function rewardChoices(key){
  const items=book[key]?.links?.['Possible rewards'];
- if(!items?.length)return '';
- return `<details><summary>Possible rewards · ${items.length}</summary>
+ const captured=data.lab?.rewards;
+ const saved=captured&&'q'+captured.id===key;
+ const action=saved&&captured.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'';
+ if(!items?.length&&!saved)return '';
+ return `<details><summary>Possible rewards · ${items?.length||0} in Guide</summary>
+ ${action|| (saved?'<p>No supported gear choices in this capture.</p>':'<p>For spell comparisons, select this quest in the game log, inspect the choices, click Capture now and reload the interface. The Rewards store must be enabled.</p>')}
  <p>Check the choices at turn-in. Tracking an item does not select a reward.</p>
- ${items.map(k=>`<div class="pair">${lookup(k,book[k].name+' #'+k.slice(1))} ${targetButton(Number(k.slice(1)))}</div>`).join('')}</details>`
+ ${(items||[]).map(k=>`<div class="pair">${lookup(k,book[k].name+' #'+k.slice(1))} ${targetButton(Number(k.slice(1)))}</div>`).join('')}</details>`
 }
 function questRecovery(q){
  if(!q.matched)return '';
@@ -1615,10 +1621,13 @@ function questRecovery(q){
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
  const rows=data.quests;
+ const capture=data.lab?.rewards;
+ const separate=capture&&!rows.some(q=>q.matched&&q.id===capture.id)&&!library.readyQuests?.includes('q'+capture.id);
  const trip=data.trip?.steps||[];
  return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ ${separate?`<article><h3>Saved quest #${capture.id}</h3><p>No matching Guide entry.</p>${capture.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'No supported gear choices.'}</article>`:''}
  ${trip.length?`<p>${btn('Open objective trail · '+trip.length+' stops','tripOpen','go')}</p>`:''}
  ${(library.readyQuests||[]).map(k=>`<details><summary>Ready · ${esc(book[k].name)}</summary>${questSteps(k)}${rewardChoices(k)}</details>`).join('')}
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
@@ -2051,9 +2060,9 @@ document.addEventListener('click',e=>{
   if(act.startsWith('huntAvoid'))skippedTargets.add(act.slice('huntAvoid'.length));
   render();$('targetRoute')?.scrollIntoView();return
  }
- if(act==='watchSim'){
+ if(act==='watchSim'||act==='rewardSim'){
   tab=3;render();const form=$('spellForm');
-  form.elements.namedItem('pool').value='tracked';form.requestSubmit();
+  form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
  if(act==='watchOpen'){tab=2;render();$('tracked')?.scrollIntoView();return}

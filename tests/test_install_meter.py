@@ -51,6 +51,32 @@ class MeterTests(unittest.TestCase):
             self.assertEqual(store.stat().st_mtime_ns, before.st_mtime_ns)
             self.assertEqual(store.stat().st_ino, before.st_ino)
 
+    @unittest.skipUnless(os.name == "nt", "Windows no-replace rename")
+    def test_rewards_store_is_separate(self):
+        absent = self.cli("--rewards", "--verify")
+        self.assertEqual(absent.returncode, 1)
+        self.assertIn("Rewards store is absent", absent.stderr)
+        self.assertEqual(list(self.addons.iterdir()), [])
+        result = self.cli("--rewards")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "installed")
+        rewards = self.addons / "AzerothOperatorRewards"
+        self.assertEqual(list(self.addons.iterdir()), [rewards])
+        store = rewards / "Store.lua"
+        self.assertEqual(store.read_text().strip(), "AzerothOperatorRewardsReady = true")
+        self.assertEqual((rewards / "AzerothOperatorRewards.toc").read_text().splitlines(), [
+            "## Interface: 16001", "## Title: Azeroth Operator Rewards",
+            "## Version: 0.69.0-dev", "## SavedVariables: AzerothOperatorRewardsData",
+            "", "Store.lua"])
+        self.assertEqual(install(self.client)["status"], "installed")
+        for verify in (True, False):
+            self.assertEqual(install(self.client, verify, rewards=True)["status"], "verified")
+        store.write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "Installed rewards store differs"):
+            install(self.client, rewards=True)
+        self.assertEqual(store.read_bytes(), b"keep")
+        self.assertEqual(install(self.client, verify=True)["status"], "verified")
+
     def test_wrong_product_and_missing_addons(self):
         self.flavor.write_text("Product Flavor!STRING:0\nwow\n")
         with self.assertRaisesRegex(ValueError, "Product"):

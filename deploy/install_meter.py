@@ -1,4 +1,4 @@
-"""Install or verify the optional Forever meter store without replacing files."""
+"""Install or verify the optional Forever meter or rewards store without replacing files."""
 import argparse
 import json
 import os
@@ -9,16 +9,15 @@ import tempfile
 from tools.inspect_client import inspect
 from tools.sync_exports import absolute, ordinary
 
-NAME = "AzerothOperatorMeter"
-SOURCE = Path(__file__).absolute().parents[1] / "addon" / "meter"
-FILES = (NAME + ".toc", "Store.lua")
+SOURCE = Path(__file__).absolute().parents[1] / "addon"
 
 
-def contents(folder):
-    if not ordinary(folder).is_dir() or {p.name for p in folder.iterdir()} != set(FILES):
-        raise ValueError(f"Expected exactly {FILES} in {folder}")
+def contents(folder, addon):
+    files = (addon + ".toc", "Store.lua")
+    if not ordinary(folder).is_dir() or {p.name for p in folder.iterdir()} != set(files):
+        raise ValueError(f"Expected exactly {files} in {folder}")
     payload = {}
-    for name in FILES:
+    for name in files:
         path = ordinary(folder / name)
         info = path.stat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 4096:
@@ -27,7 +26,7 @@ def contents(folder):
     return payload
 
 
-def install(client, verify=False):
+def install(client, verify=False, rewards=False):
     client = ordinary(absolute(client))
     identity = inspect(client, "forever", "live")
     if identity["status"] != "identified" or identity["product"] != "wowf":
@@ -35,27 +34,29 @@ def install(client, verify=False):
     addons = ordinary(client / "Interface" / "AddOns")
     if not addons.is_dir():
         raise ValueError("Expected an existing Interface/AddOns directory")
-    target = ordinary(addons / NAME)
-    payload = contents(SOURCE)
+    store = "rewards" if rewards else "meter"
+    addon = "AzerothOperator" + store.capitalize()
+    target = ordinary(addons / addon)
+    payload = contents(SOURCE / store, addon)
     created = False
     if not target.exists():
         if verify:
-            raise ValueError("Meter is absent")
+            raise ValueError(f"{store.capitalize()} store is absent")
         if os.name != "nt":
             raise ValueError("Installation needs Windows no-replace rename")
-        with tempfile.TemporaryDirectory(dir=addons, prefix=".meter-") as temporary:
-            stage = ordinary(Path(temporary)) / NAME
+        with tempfile.TemporaryDirectory(dir=addons, prefix=f".{store}-") as temporary:
+            stage = ordinary(Path(temporary)) / addon
             stage.mkdir()
             for name, data in payload.items():
                 with (stage / name).open("xb") as handle:
                     handle.write(data)
-            if contents(stage) != payload:
-                raise ValueError("Staged meter differs from source")
+            if contents(stage, addon) != payload:
+                raise ValueError(f"Staged {store} store differs from source")
             # Windows rename fails even if a concurrent installer creates an empty target.
             stage.rename(ordinary(target))
             created = True
-    if contents(target) != payload:
-        raise ValueError("Installed meter differs from source. Inspect the files before retrying.")
+    if contents(target, addon) != payload:
+        raise ValueError(f"Installed {store} store differs from source. Inspect the files before retrying.")
     return {"status": "installed" if created else "verified", "build": identity["build"],
             "verified_files": len(payload), "live_qualified": False}
 
@@ -64,8 +65,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client", required=True)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--rewards", action="store_true", help="Select the separate rewards store")
     args = parser.parse_args()
     try:
-        print(json.dumps(install(args.client, args.verify)))
+        print(json.dumps(install(args.client, args.verify, rewards=args.rewards)))
     except (ValueError, OSError) as error:
-        parser.exit(1, f"Meter check failed: {error}\n")
+        label = "Rewards" if args.rewards else "Meter"
+        parser.exit(1, f"{label} check failed: {error}\n")

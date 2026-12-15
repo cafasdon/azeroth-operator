@@ -308,6 +308,22 @@ class SpellTests(unittest.TestCase):
         self.assertEqual(changed['rows'][0]['set']['items'],[power])
         self.assertAlmostEqual(changed['rows'][0]['dps'],13*(74+7.14)/46)
 
+    def test_reward_choices_never_stack_across_slots(self):
+        f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+        def item(slot, **kw):
+            return dict(dict(id=slot,slot=slot,power=0,mana=0,mp5=0,intellect=0),**kw)
+        rewards=[item(1,choice=1,mana=60),item(8,choice=2,power=8)]
+        bags=[item(8,bag=0,id=3,power=4)]
+        data=dict(s=level_spells.profile(save(915))['spells'],f=f,bags=bags,
+                  gear=[dict(slot=x['slot'],options=[x]) for x in rewards])
+        result=js('castSequence','spellTalents','''(()=>{
+            const t=talentEffects({},{});
+            const owned=compareSpells(d.s,d.f,t,poolGroups(d.bags,[]));
+            const report=oneUpgrade(d.s,d.f,t,d.bags,d.gear,owned);
+            return [...report.profiles.values()].map(r=>r.set.items.map(i=>i.id))
+        })()''',data)
+        self.assertCountEqual(result,[[1],[1,3],[8]])
+
     def test_duration_winner_can_need_a_different_bag_swap_for_same_target(self):
         f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0,
                mix=[dict(seconds=3,count=1),dict(seconds=10,count=1)])

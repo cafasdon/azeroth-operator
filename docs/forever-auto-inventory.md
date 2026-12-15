@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.68.0-dev · interface 16001
+16 December 2026 · 0.69.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -92,6 +92,14 @@ The comparison skips hand slots and withholds a score for missing data.
 If the cache is cold, inspect the item tooltip and try again. Fixed rewards
 and currency choices stay outside this review. The button clears any
 unapplied bag selection and never claims a reward or equips an item.
+
+For a desktop spell comparison, enable **Azeroth Operator Rewards** as
+well. Restart the client after its first installation. Select the quest
+and inspect each choice so the game can cache the items. Click **Capture
+now** while that quest is selected, then reload the interface or log out.
+The optional store holds only the latest capture. A subsequent capture
+without choices clears it. The separate store leaves the standard export
+format unchanged. Use **Quests → Possible rewards** in the desktop app.
 
 Select **Balanced**, **Melee**, **Caster** or **Survival** with the goal
 button. **Scan bags** ranks single changes with the corresponding player

@@ -77,7 +77,7 @@ def tracked_inventory(snapshot, account_key):
     return result
 
 
-async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None):
+async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b''):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -134,6 +134,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['modifiers']=modifiers.get(snapshot['sections']['stats']['class'].lower(),{})
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['gear']=spell_gear.choices(snapshot,views)
+        lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
         lab['crafted']=crafts.pop('crafted')
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
         if lab['bags']['options']:
@@ -191,6 +192,8 @@ def main():
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
+    rewards_raw=spell_gear.read_rewards(source.export)
+    key.update(hashlib.sha256(rewards_raw).digest())
     key.update(hashlib.sha256(meter_raw).digest())
     key.update(TEMPLATE.read_bytes())
     try:
@@ -217,7 +220,9 @@ def main():
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    page=html(asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras)))
+    page=html(asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw)))
+    if spell_gear.read_rewards(source.export)!=rewards_raw:
+        raise ValueError("Quest choices changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
     if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:

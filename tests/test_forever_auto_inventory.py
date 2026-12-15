@@ -22,7 +22,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.68.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.69.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -55,6 +55,21 @@ class InventoryRefresh(unittest.TestCase):
             parsed = subprocess.run([str(binary),'decode-export',str(export)],capture_output=True,timeout=10)
             self.assertEqual(parsed.returncode,0,parsed.stderr)
             snapshot = json.loads(parsed.stdout)
+            from tools.spell_gear import read_rewards, reward_choices
+            saved=stage/'reward-export.lua'
+            reward=subprocess.run([str(binary),'decode-export',str(saved)],capture_output=True,timeout=10)
+            self.assertEqual(reward.returncode,0,reward.stderr)
+            capture=json.loads(reward.stdout)
+            raw=read_rewards(saved)
+            report=reward_choices(capture,raw)
+            self.assertIsNotNone(report)
+            self.assertEqual([(g['options'][0]['choice'],g['options'][0]['power'],g['options'][0]['mana'])
+                              for g in report['groups']],[(1,8,0),(2,0,60)])
+            self.assertIsNone(reward_choices(snapshot,raw))
+            self.assertIsNone(reward_choices(capture,raw+b'print(1)'))
+            self.assertEqual(report['groups'][0]['options'][0]['mp5'],1.5)
+            capture['sections']['quests']['126']['item_choices']=None
+            self.assertIsNone(reward_choices(capture,raw))
             self.assertEqual(snapshot['character'],{'name':'Synthetic','realm':'Offline'})
             self.assertEqual(snapshot['sections']['equipment']['16']['item_id'],701)
             self.assertEqual(snapshot['sections']['bags']['0']['1']['count'],6)

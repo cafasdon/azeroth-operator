@@ -132,6 +132,21 @@ shortlist and supported learned recipes together with eligible bag swaps.
 It ignores catalogue filters. Missing inventory can leave owned items
 unmatched. **Search gear and spells** also works on this pool.
 
+**Compare quest choices in Sim** uses the selected quest's captured item
+choices. Install the separate local store with
+`python -m deploy.install_meter --client "<Forever client directory>" --rewards`.
+See [the capture steps](forever-auto-inventory.md#gear-review).
+The desk checks character, client, capture time, quest and item IDs.
+The Sim menu also lists the quest by ID, even without a Guide match.
+The optional store is separate from fight measurements and the shared export.
+
+Each trial adds at most one reward to compatible bag swaps. The comparison
+uses the current spell order, talents and encounter. It covers single-slot
+armour, neck and cloak choices with readable base stats and a known
+baseline. Rings, trinkets and hand slots stay outside the search.
+Check class, armour, unique restrictions and effects before choosing.
+The model estimates spell damage only. No choice is made in the game.
+
 **Possible rewards** in Quests links each item to its Guide entry.
 Select **Track item** to see its quest path in Routes. The Guide lists
 possible rewards, which can include mutually exclusive choices. Confirm

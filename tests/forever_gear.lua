@@ -92,7 +92,31 @@ do
     end
     rewards:click()
     assert(labels[3].text:find("2 scored",1,true) and labels[5].text:find("Choice 2: Boots",1,true))
+    local oldQuests,oldStats=AO.collectors.quests,C_Item.GetItemStats
+    AO.collectors.quests=function()
+        return {["126"]={title="Test",level=22,item_choices={
+            ["1"]={item_id=601,quantity=1},["2"]={item_id=600,quantity=1}}}}
+    end
+    C_Item.GetItemStats=function(link)
+        return {ITEM_MOD_MANA_REGENERATION_SHORT=link=="item:601" and 1.5 or 0,
+                ITEM_MOD_INTELLECT_SHORT=link=="item:600" and 5 or 1,
+                ITEM_MOD_SPELL_POWER_SHORT=link=="item:601" and 8 or 0}
+    end
+    AzerothOperatorRewardsReady=true
+    manual:click()
+    assert(AzerothOperatorRewardsData,labels[3].text)
+    local function writeReward(file,key,value)
+        local handle=assert(io.open(file,"wb"))
+        handle:write(key..' = "'..value..'"\n')
+        handle:close()
+    end
+    writeReward("reward-export.lua","AzerothOperatorExport",AzerothOperatorExport)
+    writeReward("AzerothOperatorRewards.lua","AzerothOperatorRewardsData",AzerothOperatorRewardsData)
     selected=nil
+    manual:click()
+    assert(not AzerothOperatorRewardsData)
+    AzerothOperatorRewardsReady=nil
+    AO.collectors.quests,C_Item.GetItemStats=oldQuests,oldStats
     rewards:click()
     assert(labels[3].text:find("Select a quest") and not apply.enabled and effects==0)
     selected=126

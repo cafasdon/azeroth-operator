@@ -1,10 +1,13 @@
 """Independent caster swaps against the exact saved equipment at this level."""
 from collections import Counter
+import json
 from pathlib import Path
+import re
 
 from tools import upgrade_finder
 from tools.level_gear import SLOTS as targets
 from tools.owned_build_optimizer import locations
+from tools.sync_exports import ordinary
 
 
 CATALOGUE = Path(__file__).resolve().parents[1] / 'local-data/forever/catalogue.json'
@@ -110,6 +113,70 @@ def choices(snapshot, views):
         if options:
             rows.append(dict(slot=slot, current=label, options=options))
     return rows
+
+
+def read_rewards(export):
+    try:
+        path=ordinary(export.with_name('AzerothOperatorRewards.lua'))
+        if not path.is_file() or path.stat().st_nlink!=1:
+            return b''
+        with path.open('rb') as stream:
+            return stream.read(66561)
+    except (OSError,ValueError):
+        return b''
+
+
+def reward_choices(snapshot,raw):
+    """Only static caster deltas from the same selected quest and capture."""
+    from tools.fight_meter import check, integer, mapping
+    if not raw or not raw.strip():
+        return None
+    try:
+        check(len(raw)<=66560)
+        match=re.fullmatch(r'\s*AzerothOperatorRewardsData\s*=\s*"([a-f0-9]{2,65536})"\s*',raw.decode('utf-8-sig'))
+        check(match)
+        data=json.loads(bytes.fromhex(match[1]).decode(),object_pairs_hook=mapping)
+        check(type(data) is dict and set(data)=={'quest','captured','character','client','choices'})
+        check(data['character']==snapshot['character'] and data['client']==snapshot['client']
+              and data['captured']==snapshot['captured_at'])
+        client=snapshot['client']
+        check((client['family'],client['variant'],client['interface'])==('forever','live',16001))
+        sections=snapshot['sections']
+        qid=integer(data['quest'],1,4294967295)
+        quest=sections['quests'][str(qid)]
+        check(not quest.get('failed'))
+        choices=quest['item_choices']
+        check(type(choices) is dict)
+        rows=data['choices']
+        check(type(rows) is dict and 1<=len(rows)<=32 and rows.keys()<=choices.keys())
+        equipment=sections['equipment']
+        copies=Counter(i['guid'] for i,_ in locations(snapshot)[0].values() if i.get('guid'))
+        groups=[]
+        for k,row in sorted(rows.items(),key=lambda pair:int(pair[0])):
+            check(type(row) is dict and set(row)=={'id','name','level','location','mana','power','damage','mp5','intellect'})
+            item=integer(row['id'],1,4294967295)
+            check(item==choices[k]['item_id'])
+            check(type(row['name']) is str and 0<len(row['name'])<=256)
+            check(type(row['location']) is str)
+            for stat in ('mana','power','damage','mp5','intellect'):
+                check(type(row[stat]) in (int,float) and -100000<=row[stat]<=100000)
+            slots=targets.get(row['location'].removeprefix('INVTYPE_'),())
+            if (not row['location'].startswith('INVTYPE_') or len(slots)!=1 or slots[0] not in SLOTS
+                    or integer(row['level'],0,4294967295)>sections['stats']['level']):
+                continue
+            slot=slots[0]
+            old=equipment.get(str(slot))
+            if old and (old['item_id']==item or not _valid_baseline(slot,old,copies) or 'native_stats' not in old):
+                continue
+            stats=old['native_stats'] if old else {}
+            mana,power,mp5=_observed(stats)
+            option=dict(id=item,name=row['name'],slot=slot,choice=int(k),
+                        mana=row['mana']+15*row['intellect']-mana,power=row['power']+row['damage']-power,
+                        intellect=row['intellect']-stats.get('ITEM_MOD_INTELLECT_SHORT',0),mp5=row['mp5']-mp5)
+            groups.append(dict(slot=slot,options=[option]))
+        return dict(id=qid,count=len(choices),groups=groups)
+    except (ValueError,KeyError,TypeError,RecursionError):
+        return None
 
 
 def crafted_choices(snapshot, recipes):

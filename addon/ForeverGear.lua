@@ -201,6 +201,31 @@ local function rewardScore(item,worn,goal)
     return ("%s  %+.2f pts"):format(names[destination],best),best
 end
 
+-- Kept separate from the shared export so older readers can still import it.
+function AO.RewardSnapshot(snapshot,json,hex)
+    local id,items=AO.SelectedGearChoices()
+    if not id or #items==0 then return end
+    local quest=snapshot.sections.quests[tostring(id)]
+    if not quest or quest.failed or not quest.item_choices then return end
+    local rows={}
+    for _,item in ipairs(items) do
+        local key=tostring(item.index)
+        local saved=quest.item_choices[key]
+        if not saved or saved.item_id~=item.item_id then return end
+        if item.required_level and item.equip_location and item.native_stats and item.name then
+            local s=item.native_stats
+            rows[key]={id=item.item_id,name=item.name,level=item.required_level,location=item.equip_location,
+                intellect=s.ITEM_MOD_INTELLECT_SHORT or 0,mana=s.ITEM_MOD_MANA_SHORT or 0,
+                power=s.ITEM_MOD_SPELL_POWER_SHORT or 0,damage=s.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or 0,
+                mp5=s.ITEM_MOD_MANA_REGENERATION_SHORT or 0}
+        end
+    end
+    if not next(rows) then return end
+    local payload=json({quest=id,character=snapshot.character,client=snapshot.client,
+        captured=snapshot.captured_at,choices=rows})
+    if #payload<=32768 then return (payload:gsub(".",hex)) end
+end
+
 function AO.GearPanel(panel,button,label)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")

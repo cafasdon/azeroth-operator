@@ -128,6 +128,10 @@ local function capture(includeWallet, beforePublish)
     assert(#payload <= 4 * 1024 * 1024, "Export too large")
     if beforePublish and beforePublish(snapshot, encoded) == false then return nil end
     AzerothOperatorExport = payload:gsub('.', hexByte)
+    if AO.family=="forever" and AzerothOperatorRewardsReady==true then
+        local ok,result=pcall(AO.RewardSnapshot,snapshot,json,hexByte)
+        AzerothOperatorRewardsData=ok and result or nil
+    end
     lastCapture = snapshot.captured_at
     capturedBanks = sections.character_bank and (sections.account_bank and "Both" or "Character")
         or (sections.account_bank and "Account" or "None")

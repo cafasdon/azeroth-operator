@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: Azeroth Operator Rewards
+## Version: 0.69.0-dev
+## SavedVariables: AzerothOperatorRewardsData
+
+Store.lua
