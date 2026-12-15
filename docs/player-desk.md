@@ -1,12 +1,18 @@
 # Forever player desk and companion scope
 
-15 December 2026
+16 December 2026
 
 The player desk is a private offline HTML document. It has no web server or
 remote assets. The account, game path and snapshot location stay outside
 the UI. Treat the generated file as private character data. Only the source
 template belongs in Git. Open the generated file in a browser. The embedded
 chat preview is a snapshot and does not poll the computer.
+
+The illustrated menu uses local SVG artwork. Select the icon or its text
+to open a section. A red tab with a gold diamond marks the current page.
+Narrow screens show two rows of four tabs. The Forever addon uses a
+matching title bar with native game buttons. Drag the frame to move it
+and hover over a button to read its tooltip.
 
 ## Play loop
 

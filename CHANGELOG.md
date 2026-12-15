@@ -1,5 +1,7 @@
 # Changelog
 
+- Give the Forever player desk eight illustrated menu tabs, a parchment route panel and a red and gold active tab. The 0.63.0-dev addon adds a brass frame and a red title bar around its native controls.
+
 - Simulate consecutive caster pulls with mana recovery, cooldowns and one timed buff across fights. Inspect cast times, mana and DPS with or without rests.
 
 - Compare one caster set across short pulls and long fights. See the best set for each duration, cast counts and remaining mana.

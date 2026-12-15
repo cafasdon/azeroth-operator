@@ -280,12 +280,39 @@ if AO.family == "forever" then
         panel:Hide()
         local extra = AO.GearPanel and 130 or 0
         local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 36 or 0)
-        panel:SetSize(334, 328 + extra + guideSpace)
+        local width, height = 334, 336 + extra + guideSpace
+        panel:SetSize(width, height)
         panel:SetPoint("CENTER")
         panel:SetFrameStrata("DIALOG")
         local background = panel:CreateTexture(nil, "BACKGROUND")
         background:SetAllPoints()
-        background:SetColorTexture(0.04, 0.07, 0.12, 0.98)
+        background:SetColorTexture(0.105, 0.081, 0.067, 0.98)
+        -- Paint the frame behind native controls without adding mouse targets.
+        local function plate(x, y, w, h, red, green, blue)
+            local piece = panel:CreateTexture(nil, "BORDER")
+            piece:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -y)
+            piece:SetSize(w, h)
+            piece:SetColorTexture(red, green, blue, 1)
+        end
+        local function rim(inset, size, r, g, b)
+            for _, x in ipairs({inset, width - inset - size}) do
+                plate(x, inset, size, height - inset * 2, r, g, b)
+            end
+            for _, y in ipairs({inset, height - inset - size}) do
+                plate(inset, y, width - inset * 2, size, r, g, b)
+            end
+        end
+        rim(0, 2, 0.18, 0.12, 0.06)
+        rim(2, 2, 0.83, 0.63, 0.32)
+        rim(4, 3, 0.39, 0.26, 0.13)
+        rim(8, 1, 0.64, 0.45, 0.24)
+        plate(9, 9, width - 18, 26, 0.34, 0.06, 0.06)
+        plate(9, 35, width - 18, 1, 0.87, 0.67, 0.35)
+        plate(19, 75, width - 38, 1, 0.46, 0.34, 0.18)
+        for _, x in ipairs({16, width - 26}) do
+            plate(x, 17, 10, 10, 0.88, 0.64, 0.26)
+            plate(x + 2, 19, 6, 6, 0.16, 0.34, 0.52)
+        end
         local function movable(widget)
             widget:SetMovable(true)
             widget:SetClampedToScreen(true)

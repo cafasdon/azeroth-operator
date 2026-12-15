@@ -42,7 +42,7 @@ local function tick() assert(#timers==1); table.remove(timers,1)() end
 for _,file in ipairs({"Adapter.lua","Collectors.lua"}) do
     assert(loadfile(file))("AzerothOperator", AO)
 end
-local buttons, labels = {}, {}
+local buttons, labels, plates = {}, {}, {}
 local function noop() end
 local function widget()
     local frame={scripts={},enabled=true,shown=true}
@@ -53,7 +53,13 @@ local function widget()
     function frame:SetScript(kind, fn) self.scripts[kind]=fn end
     function frame:RegisterEvent(event) events[event]=self.scripts.OnEvent end
     function frame:UnregisterAllEvents() events={} end
-    function frame:CreateTexture() return widget() end
+    function frame:SetSize(w,h) self.w,self.h=w,h end
+    function frame:SetPoint(_,_,_,x,y) self.x,self.y=x,y end
+    function frame:CreateTexture(_,layer)
+        local texture=widget()
+        if layer=="BORDER" then plates[#plates+1]=texture end
+        return texture
+    end
     function frame:CreateFontString() local f=widget(); labels[#labels+1]=f; return f end
     function frame:SetText(value) self.text=value end
     function frame:SetEnabled(value) self.enabled=value end
@@ -77,6 +83,10 @@ AO.NextTurnIn=nil
 assert(loadfile("Core.lua"))("AzerothOperator", AO)
 local refresh,manual,includeWallet,route,paste,close,launcher=unpack(buttons)
 assert(launcher and launcher.text=="Azeroth" and not panel.shown and not paste.enabled and not route.enabled)
+assert(#plates>0)
+for _,piece in ipairs(plates) do
+    assert(piece.x>=0 and piece.y<=0 and piece.x+piece.w<=panel.w and piece.h-piece.y<=panel.h)
+end
 launcher.scripts.OnEnter(launcher); assert(GameTooltip.shown and GameTooltip.hint:find("Drag"))
 launcher.scripts.OnLeave(); assert(not GameTooltip.shown)
 launcher.scripts.OnDragStart(launcher); assert(launcher.moving)
