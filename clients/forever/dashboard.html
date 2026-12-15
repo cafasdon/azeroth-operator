@@ -64,12 +64,26 @@ function today(v){
  <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')}</article></div>
+ <section class="tools">${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
  <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
 }
 function controls(v){
 return `<div class="tools"><label>Goal<select id="goal">${opts(Object.keys(data.views).map(k=>[k,k[0].toUpperCase()+k.slice(1)]),preset)}</select></label><label>Plan for<select id="level">${opts(Object.keys(data.views[preset].levels).map(l=>[l,'Level '+l+(+l===L?' · saved':' · preview')]),target)}</select></label></div>`;
+}
+function outfit(v){
+ const o=v.outfit;if(o?.status!=='planned')return '<section>No compatible set available.</section>';
+ const changes=o.slots.filter(r=>r.changed);
+ return `<section><div class="pair"><h2>Target outfit · level ${v.target_level}</h2><strong class="mint">${signed(o.gain)} pts</strong></div>
+ <p>Saved · ${fmt(o.equipped_score)} points</p>${bar(100*o.equipped_score/Math.max(1,o.score),'var(--gold)')}
+ <p>Target · ${fmt(o.score)} points · ${changes.length} changes</p>${bar(o.score>0?100:0)}
+ <small>${esc(o.exclusions.join(' '))} Filters below only affect individual comparisons.</small>
+ <details><summary>See all slots and sources</summary><div class="grid">${o.slots.map(r=>{
+ const row=v.slots.find(s=>s.slot===r.slot),item=r.changed?row.choices.find(c=>c.item_id===r.item_id):row.equipped;
+ return `<article><div class="pair"><span class="label">${names[r.slot]}</span>${tag(r.changed?signed(r.gain)+' pts':'Keep')}</div>
+ <h3 class="${r.changed?'mint':''}">${esc(item?.name||(r.item_id?'Item '+r.item_id:'Empty'))}</h3>
+ ${r.changed?`<p>${esc(item?.sources.map(src).join(' / ')||'Clear for two hands')}</p>${r.item_id?btn('Compare slot','compare'+r.slot):btn('Compare main hand','compare16')}`:''}</article>`}).join('')}</div></details></section>`;
 }
 function gear(v){
  const pinButtons=c=>c.sources.map(s=>{
@@ -94,7 +108,7 @@ function gear(v){
  <p>${owned.changes?.length?owned.changes.map(r=>names[r.target_slot]+' → '+(r.after?'#'+r.after.item_id+' · '+esc(r.after.storage)+' '+esc(r.after.container??'')+' / '+esc(r.after.slot):'clear')).join(', '):owned.status==='ranked'?'Keep the scored gear you own. No higher-scoring swap found.':'Owned comparison unavailable.'}</p>
  ${controls(v)}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
  <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. No set, proc, training, availability or full build guarantee.</small></details></section>
- <section><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
+ ${outfit(v)}<section id="choices"><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
  <label>Source<select id="method">${opts([['','All sources'],['drop','Drops'],['crafted','Crafting'],['quest','Quests'],['soldBy','Vendors'],['pvp','PvP'],['rep','Reputation'],['unknown','Unknown']],method)}</select></label>
  <label class="grow">Filter shortlist<input id="query" placeholder="Item, ID, boss, zone…" value="${esc(query)}"></label></div>
  <small>Top five per slot before filters · ${fmt(v.catalogue_size)} reference items · gold shows current score</small>
@@ -125,6 +139,44 @@ function sim(v){
  <hr><div class="list">${[rows[0],...rows.slice(1).sort((a,b)=>b.mean_dps-a.mean_dps)].map((r,i)=>`<div><div class="pair"><b>${esc(r.name)} ${i?'':tag('Equipped')}</b><strong class="${i?'sky':'gold'}">${fmt(r.mean_dps)} DPS</strong></div>${bar(100*r.mean_dps/hi,i?'var(--sky)':'var(--gold)')}
  <small>${r.swings} swings · expected ${fmt(r.expected_dps)}${i?' · change '+signed(r.delta_dps)+' · paired standard error '+fmt(r.paired_standard_error):''}</small></div>`).join('')}</div>`:'<p>Two compatible catalogue weapons are necessary.</p>'}</section>`;
 }
+let basket=new Map();
+function journal(){
+ if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
+ const rows=data.quests;
+ return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
+ <p>Choose a quest. Counters come from the saved log. Targets include possible alternatives and completed steps.</p>
+ <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
+ ${rows.map((q,i)=>`<details ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>
+ ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required?bar(100*o.fulfilled/o.required):''}`).join('')}
+ <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
+ ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
+ <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)}</h3>
+ ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
+ ${q.targets.some(t=>t.kind==='item')?'<p>Stuck? Check free bag slots and the item counter after you loot. A listed source can take several attempts.</p>':''}</details>`).join('')}</section>`;
+}
+function workshop(){
+ const c=data.crafts,stock=new Map();
+ for(const r of c.recipes)if(basket.has(r.id))for(const m of r.materials){
+  const total=(stock.get(m.id)?.total||0)+m.need*basket.get(r.id);
+  stock.set(m.id,{...m,total});
+ }
+ const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?'In bags':'Need '+(n-m.have))}</div>
+ <small>${fmt(m.have)} in bags · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
+ <p>${esc(m.sources.join(' / ')||'No source recorded')}</p></article>`;
+ return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
+ <p>${esc(c.limits.join(' '))}</p>
+ ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
+ ${btn('Add to list','addrecipe')}</div>`:''}
+ ${basket.size?`<h3 class="gold">Shopping list</h3><p>Shared materials count once across the batch. Quantities are crafts.</p>
+ ${c.recipes.filter(r=>basket.has(r.id)).map(r=>`<div class="pair"><b>${esc(r.name)} × ${basket.get(r.id)}</b><div>${btn('−1','less'+r.id)} ${btn('+1','more'+r.id)}</div></div>`).join('')}
+ <div class="grid">${[...stock.values()].map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
+ <section><h2>Recipes · ${c.recipes.length}</h2>
+ ${c.recipes.map(r=>`<details><summary>${esc(r.name)} ${tag(r.ready?'Ready':r.ready===false?'Blocked':'Check in game')} ${r.can_skill_up?tag('Skill chance'):''}</summary>
+ <p>Materials for ${fmt(r.crafts_from_bags)} crafts · Game reported ${fmt(r.reported_craftable_count)}${r.cooldown?.remaining_seconds?' · Cooldown '+fmt(r.cooldown.remaining_seconds)+'s':''}</p>
+ <div class="grid">${r.materials.map(m=>material(m,m.need)).join('')}</div>${btn('Add to list','more'+r.id)}</details>`).join('')}</section>
+ <section><h2>What can I use this for?</h2>${c.uses.map(m=>`<details><summary>${esc(m.name)} · ${fmt(m.have)} in bags</summary><p>${esc(m.recipes.join(' · '))}</p></details>`).join('')}</section>`;
+}
 function character(){
  const t=data.talents;
  return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
@@ -137,10 +189,10 @@ function character(){
 function render(){
  const v=data.views[preset].levels[target];
  $('head').innerHTML=`<span class="emblem">${L}</span><div class="grow"><h1>Azeroth</h1><span style="font-size:12px">${esc(p.class_token)} · Saved ${esc(data.captured_at.slice(0,10))}</span></div><span style="font-size:12px">FOREVER &nbsp; / &nbsp; PLAYER DESK</span>`;
- $('nav').innerHTML=['Today','Gear','Routes','Sim','Character'].map((t,i)=>btn(t,'tab'+i,i===tab?'on':'')).join('');
+ $('nav').innerHTML=['Today','Gear','Routes','Sim','Character','Quests','Craft'].map((t,i)=>btn(t,'tab'+i,i===tab?'on':'')).join('');
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
- $('view').innerHTML=notice+(missing&&tab!==0?'':[today,gear,route,sim,character][tab](v));
+ $('view').innerHTML=notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop][tab](v));
  $('foot').textContent='Offline snapshot · '+data.captured_at+' · Reload this page after a new save. No live actions.';
 }
 async function copy(text){
@@ -151,6 +203,14 @@ async function copy(text){
 document.addEventListener('click',e=>{
  const act=e.target.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
+ if(act==='clearlist')basket.clear();
+ if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
+  const id=act==='addrecipe'?Number($('recipe').value):n;
+  const count=(basket.get(id)||0)+(act.startsWith('less')?-1:1);
+  if(count>0)basket.set(id,count);else basket.delete(id);
+  render();$('recipe').value=id;$('recipe').scrollIntoView({block:'center'});return
+ }
+ if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
  if(act.startsWith('vendor')){
   const pin=data.pins[act.slice(6)];
   let feedback=e.target.nextElementSibling;
@@ -172,7 +232,7 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
- const el=e.target;if(el.tagName!=='SELECT')return;
+ const el=e.target;if(el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.id==='goal')preset=el.value;if(el.id==='level')target=Number(el.value);
  if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
 });

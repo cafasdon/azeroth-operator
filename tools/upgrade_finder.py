@@ -84,11 +84,16 @@ def find(snapshot, path, options, weights):
     armour=max([1]+[v.get('armorType',0) for s,v in worn.items() if s in (1,3,5,6,7,8,9,10)])
     def score(values):
         return round(sum(values.get(k,0)*n for k,n in weights.items()),5)
+    def restrictions(item):
+        return dict(unique=bool(item.get('unique')),limit_category=item.get('limitCategory',0),
+                    two_hand=item.get('handType')==4)
     def current(slot):
         row=equipped.get(slot)
         if not row:
             return dict(score=0,empty=True)
-        return dict(item_id=row['item_id'],name=worn[slot].get('name'),empty=False,
+        flags=restrictions(worn[slot])
+        if row.get('equip_location')=='INVTYPE_2HWEAPON': flags['two_hand']=True
+        return dict(item_id=row['item_id'],name=worn[slot].get('name'),empty=False,**flags,
                     score=score(row['native_stats']) if 'native_stats' in row else None)
     def sources(item):
         rows=[]
@@ -153,7 +158,7 @@ def find(snapshot, path, options, weights):
             old=[current(s)['score'] for s in displaced]
             delta=None if None in old else round(grade-sum(old),5)
             if current(slot).get('item_id')==i['id']: delta=0
-            slots[slot].append(dict(item_id=i['id'],name=i['name'],level=i['reqLvl'],quality=i['quality'],
+            slots[slot].append(dict(item_id=i['id'],name=i['name'],level=i['reqLvl'],quality=i['quality'],**restrictions(i),
                 score=grade,delta=delta,stats=values,displaced=displaced,sources=sources(i)[:3],
                 effects_unscored=bool(i.get('itemEffects') or i.get('setId')),future=i['reqLvl']>stats['level']))
             accepted=True
@@ -170,7 +175,17 @@ def find(snapshot, path, options, weights):
             simulation=(companion_sim.simulate([start]+others[:12],options['scenario']) if start and others else
                         dict(status='unavailable',reason='need_catalogued_physical_main_hand_and_alternative'))
             for row in simulation.get('results',[]): row['name']=items[row['item_id']]['name']
-    return dict(status='compared',target_level=level,weights=weights,slots=result,simulation=simulation,
+    from tools.target_outfit import plan
+    view=dict(status='compared',target_level=level,weights=weights,slots=result,simulation=simulation,
         excluded=dict(counts),unmatched_items=missing,armour_ceiling=armour,catalogue_size=len(items),
         catalogue_sha256=gear.CATALOGUE_SHA256,source_availability_verified=False,
         scope='Independent slot alternatives against saved gear. Base stats only. Training, effects, sets, availability and BiS unverified.')
+
+    outfit=plan(view)
+    if outfit['status']=='planned':
+        # Item data already travels with the alternatives. Send only the selection.
+        del outfit['changes']
+        outfit['slots']=[dict(slot=r['slot'],item_id=r['target'].get('item_id'),
+                              changed=r['changed'],gain=r['gain']) for r in outfit['slots']]
+    view['outfit']=outfit
+    return view

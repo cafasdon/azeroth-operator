@@ -5,6 +5,12 @@ from tools import player_desk as desk
 
 
 class PlayerDeskTests(unittest.TestCase):
+    def test_reference_change_invalidates_report(self):
+        with patch('tools.forever_world.check_cache',side_effect=[True,ValueError(),True]), \
+                patch.object(desk.companion_routes,'_areas',side_effect=[{}, {}, OSError()]):
+            self.assertEqual([desk.reference_state(Path('addons')) for _ in range(3)],
+                             [bytes([1,1]),bytes([0,1]),bytes([1,0])])
+
     def test_payload_does_not_escape(self):
         page=desk.html(dict(title='</script><script>alert(1)</script>'))
         self.assertEqual(page.count('</script>'),1)

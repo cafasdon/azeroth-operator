@@ -48,7 +48,18 @@ async def build(source,selected):
     xp=snapshot['sections'].get('experience',{})
     pins=companion_routes.gear_pins([v for group in views.values() for v in group['levels'].values()],
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
-    return dict(captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    from tools import quest_guide, desk_crafts
+    try:
+        world=companion_routes.World(LOCAL/'world-reference/forever-world.jsonl')
+    except (OSError,ValueError):
+        world=None
+    try:
+        areas=companion_routes._areas(source.export.parents[4]/'Interface/AddOns/QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua')
+    except (OSError,ValueError):
+        areas={}
+    quests,points=quest_guide.guide(snapshot,world,areas)
+    pins.update(points)
+    return dict(quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
@@ -69,6 +80,20 @@ def write(data):
             pending.unlink(missing_ok=True)
 
 
+def reference_state(addons):
+    from tools.forever_world import check_cache
+    checks = (lambda: check_cache(LOCAL/'world-reference/forever-world.jsonl'),
+              lambda: companion_routes._areas(addons/'QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua'))
+    state = bytearray()
+    for check in checks:
+        try:
+            check()
+            state.append(1)
+        except (OSError,ValueError):
+            state.append(0)
+    return bytes(state)
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--sync',action='store_true')
@@ -82,9 +107,12 @@ def main():
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
     for name in ('player_desk','upgrade_finder','companion_profile','companion_routes','companion_sim',
-                 'level_gear','level_talents','owned_build_optimizer'):
+                 'quest_guide','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     key.update(TEMPLATE.read_bytes())
+    addons=source.export.parents[4]/'Interface/AddOns'
+    references=reference_state(addons)
+    key.update(references)
     marker='<!-- saved:'+key.hexdigest()+' -->'
     if args.sync and ordinary(OUTPUT).exists():
         refresh_owned._private(OUTPUT)
@@ -94,7 +122,7 @@ def main():
                 print('unchanged')
                 return
     page=html(asyncio.run(build(source,selected)))
-    if source.select()['snapshot_id']!=selected['snapshot_id']:
+    if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:
         raise ValueError('Capture changed')
     write(page.replace('<!doctype html>','<!doctype html>'+marker,1))
     print('updated')

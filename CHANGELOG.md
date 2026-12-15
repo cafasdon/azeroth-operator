@@ -1,5 +1,7 @@
 # Changelog
 
+- Add shortlist outfit selection, saved quest help with TomTom reference points and a batch material list for the last saved profession.
+
 - Add the private Forever player desk, a 17-area saved profile, a catalogue
   upgrade finder, level previews and paired physical swing comparisons.
   Link quest contacts and corroborated vendor and drop locations to TomTom.

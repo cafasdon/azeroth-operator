@@ -30,6 +30,29 @@ chat preview is a snapshot and does not poll the computer.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## Plan a session
+
+**Gear → Target outfit** selects one compatible combination across all 17
+shortlists. The score uses fixed weights. It keeps unscored slots, accounts
+for an empty off hand with a two-handed choice, and checks known unique and
+category limits. An extra copy of a non-unique item can be necessary. Gear
+sources, training and effects need confirmation. Filters below the outfit
+only narrow the individual comparisons. The same selection is in
+`upgrades.outfit` for a full companion comparison. It never equips items.
+
+**Quests** joins the saved quest ID and title to the pinned Forever world.
+Progress counters stay separate from possible targets. A reference pin uses
+a listed point near the centre of the spawn group, with preference for the
+saved map. Check the in-game log for the active step. The guide omits pins
+on failed quests, title conflicts and unavailable map references.
+
+**Craft** uses the last saved profession. Add recipe quantities to a session
+list to share bag stock across all crafts. The list resets on page reload.
+Shortfalls exclude bank stock. The recipe details show individual counts,
+skill opportunities, material uses and source leads. Known opposing vendors
+are omitted. The game decides if tools, stations and other conditions permit
+a craft.
+
 ## Why these views
 
 [Ask Mr. Robot](https://forums.askmrrobot.com/t/gear-upgrade-finder/18203)
@@ -127,5 +150,5 @@ replay, HTML escaping, file permissions, paired simulation, contact conflict
 handling and source links. The independent installed check matched all four
 files for Forever 0.58.0-dev. Archive SHA-256
 `6b9fc66a8046f846279ab08c2b6abbe68962b18d2532066599f54d4f2bc19e32`.
-The browser checks exercised all five views with networking disabled.
+The browser checks exercised all seven views with networking disabled.
 No live game qualification or universal coverage claim follows.
