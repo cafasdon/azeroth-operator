@@ -53,6 +53,25 @@ def talent_trees(snapshot):
             for tree,t in zip(rules['classes'][name],labels,strict=True)]
 
 
+def tracked_inventory(snapshot, account_key):
+    """Scope browser targets without publishing the owner or item links."""
+    client, actor = snapshot['client'], snapshot['character']
+    identity = [account_key, client['family'], client['variant'],
+                actor['realm'].casefold(), actor['name'].casefold(), snapshot['sections']['stats']['class']]
+    scope = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
+    result = dict(scope=scope)
+    sections = snapshot['sections']
+    if 'equipment' in sections:
+        result['equipped'] = [dict(slot=int(slot), id=item['item_id'])
+                              for slot, item in sections['equipment'].items()]
+    result['containers'] = [dict(bag=int(slot), id=bag['equipped_item']['item_id'])
+                            for slot, bag in sections.get('bag_capacity', {}).items() if 'equipped_item' in bag]
+    if 'bags' in sections:
+        result['bags'] = [dict(bag=int(bag), slot=int(slot), id=item['item_id'])
+                          for bag, slots in sections['bags'].items() for slot, item in slots.items()]
+    return result
+
+
 async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
@@ -114,7 +133,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
         if lab['bags']['options']:
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
-    return dict(trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
@@ -162,6 +181,7 @@ def main():
         refresh_owned.refresh(CONFIG)
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
+    key.update(source.config['account_key'].encode())
     for name in ('player_desk','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())

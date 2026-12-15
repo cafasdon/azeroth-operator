@@ -75,6 +75,29 @@ sources, training and effects need confirmation. Filters below the outfit
 only narrow the individual comparisons. The same selection is in
 `upgrades.outfit` for a full companion comparison. It never equips items.
 
+**Track item** in Gear or the item guide adds an item to **Routes → Tracked
+items**. **Save item targets** on a gear trail adds all its items, including
+bag swaps. It keeps the other targets. Use **Stop tracking** to remove an ID.
+Clearing the gear trail leaves these targets in place.
+
+The browser stores up to 128 item IDs under a character-specific key. It
+uses an opaque digest of the account key, client family and variant, realm,
+character name and class. The list survives level and build changes. Use
+the same browser profile and file location. A browser that blocks storage
+keeps changes in the open tab only. Private windows or cleared browser data
+can lose targets. A rename or realm change can start a separate list.
+
+After the desktop task processes a new export, reload the page. **Today**
+shows the number found. Routes checks equipped items, equipped bags and bag
+contents. A match means the same item ID, regardless of quantity, random
+variant or usability. The bank is outside this check. No equipment changes
+or simulated DPS values carry over from a previous export.
+
+**Compare tracked gear** tests unmatched IDs from the current caster
+shortlist and supported learned recipes together with eligible bag swaps.
+It ignores catalogue filters. Missing inventory can leave owned items
+unmatched. **Search gear and spells** also works on this pool.
+
 **Quests** joins the saved quest ID and title to the pinned Forever world.
 **Open objective trail** groups unfinished objectives by location. It
 uses one mapped lead per objective and keeps its tick list separate from

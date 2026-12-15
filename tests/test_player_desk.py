@@ -2,6 +2,47 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from tools import player_desk as desk
+from tests.test_desk_models import js
+
+
+class TrackedItemsTests(unittest.TestCase):
+    def test_actor_scope_survives_level_and_build_changes(self):
+        snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live',build=1),
+                      sections=dict(stats={'class':'MAGE','level':12},
+                                    equipment={'1':dict(item_id=9,guid='private')},
+                                    bag_capacity={'1':dict(equipped_item=dict(item_id=11,inventory_slot=20))},
+                                    bags={'0':{'3':dict(item_id=10,link='private')}}))
+        inv=desk.tracked_inventory(snapshot,'owner')
+        self.assertEqual(inv['equipped'],[dict(slot=1,id=9)])
+        self.assertEqual(inv['containers'],[dict(bag=1,id=11)])
+        self.assertEqual(inv['bags'],[dict(bag=0,slot=3,id=10)])
+        self.assertNotIn('private',str(inv))
+        snapshot['sections']['stats']['level']=13
+        snapshot['client']['build']=2
+        del snapshot['sections']['bags']
+        changed=desk.tracked_inventory(snapshot,'owner')
+        self.assertNotIn('bags',changed)
+        self.assertEqual(inv['scope'],changed['scope'])
+        self.assertNotEqual(inv['scope'],desk.tracked_inventory(snapshot,'other')['scope'])
+        snapshot['character']['realm']='Away'
+        self.assertNotEqual(inv['scope'],desk.tracked_inventory(snapshot,'owner')['scope'])
+
+    def test_storage_accepts_bounded_item_ids_only(self):
+        result=js('readTargets','loadTargets','d.map(readTargets)',
+                  ['[1,1,2,0,-5,3.2,4294967295,4294967296,true,null,"9"]','bad','{}',str(list(range(129)))])
+        self.assertEqual(result,[[1,2,4294967295],[],[],[]])
+
+    def test_observations_and_pool(self):
+        result=js('readTargets','loadTargets','''(()=>{
+            globalThis.names=['','Head'];
+            const inv={containers:[{bag:2,id:7}],equipped:[{id:1,slot:1}],bags:[{id:2,bag:0,slot:4}]};
+            const gear=[{slot:1,options:[{id:1},{id:2},{id:3},{id:4}]}];
+            const crafted=[{slot:1,options:[{id:3},{id:5}]}];
+            return [targetStatus(7,inv).label,targetStatus(1,inv).label,targetStatus(2,inv).label,targetStatus(3,{}).label,
+                    trackedOptions([1,2,3,5],{gear,crafted},inv)]
+        })()''',{})
+        self.assertEqual(result,['Equipped bag 2','Equipped · Head','Bag 0 · slot 4','Inventory incomplete',
+                                 [dict(slot=1,options=[dict(id=3),dict(id=5)])]])
 
 
 class PlayerDeskTests(unittest.TestCase):
