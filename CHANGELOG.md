@@ -1,5 +1,10 @@
 # Changelog
 
+- Optimise saved gear and additional talent ranks from levels 1 to 60.
+  The owned MCP now scores observed stats without a simulation model.
+  Standalone gear generation checks the supplied level. Native DPS still
+  needs a level-60 character and a model.
+
 - Keep blocked owned searches in the bounded process cache. A caller can
   retrieve the original reasons at offset zero after a fresh source check.
 

@@ -18,7 +18,8 @@ PROBE_SHA256 = '209297881300e029cc726b1734c56c0d84efdfdf205e56e27682eeea6378300f
 CATALOGUE_SHA256 = '5ca68229623b8bc1f9a085ed3b5f564ab82ff66055503749e324d640ac04640e'
 ERROR = 'Invalid or oversized offline gear build request'
 FLAGS = dict(native_legality_verified=False,simulation_model_verified=False,ownership_verified=False,
-             active_character_verified=False,game_execution=False,skill_ranks_verified=False,weapon_training_verified=False)
+             active_character_verified=False,game_execution=False,skill_ranks_verified=False,weapon_training_verified=False,
+             armor_training_verified=False,enchant_level_verified=False)
 
 
 def item_spec(value):
@@ -48,7 +49,8 @@ def prepare(context,inventory,catalogue_path):
             or spec not in adapter.SPEC_CLASSES or adapter.CLASS_IDS[adapter.SPEC_CLASSES[spec]]!=actor
             or type(race) is not str or race not in enums['Race']
             or enums['Race'][race] not in rules['classes'][str(actor)]['races']
-            or str(enums['Race'][race]) not in rules['race_factions'] or type(context['level']) is not int or context['level']!=60
+            or str(enums['Race'][race]) not in rules['race_factions']
+            or type(context['level']) is not int or not 1<=context['level']<=60
             or type(professions) is not list or len(professions)>2
             or any(type(p) is not str or p not in enums['Profession'] or not enums['Profession'][p] for p in professions)
             or len(set(professions))!=len(professions)):
@@ -121,7 +123,9 @@ def evaluate(context,equipment,rules,items,enchants,copies,probe_path,deadline):
         if item is None:
             reason('unknown_item',slot); continue
         requirements(item,slot)
-        if item.get('reqLvl',0)>context['level']:
+        if 'reqLvl' not in item and context['level']<60:
+            unresolved.append(dict(code='unknown_required_level',slot=slot))
+        elif item.get('reqLvl',0)>context['level']:
             reason('level_required',slot)
         restriction = item.get('factionRestriction',0)
         if restriction not in (0,1,2) or restriction and restriction!=faction:
@@ -163,7 +167,7 @@ def evaluate(context,equipment,rules,items,enchants,copies,probe_path,deadline):
     main,off = (equipment['items'][s] for s in (14,15))
     if off and main and items.get(main['id'],{}).get('handType')==4:
         reason('two_hand_conflict',15)
-    if not violations and any(i.get('enchant') or i.get('randomSuffix') for i in equipment['items']):
+    if not violations and not unresolved and any(i.get('enchant') or i.get('randomSuffix') for i in equipment['items']):
         failure = conversion(equipment,probe_path,deadline)
         if failure:
             unresolved.append(dict(code=failure))
@@ -238,7 +242,7 @@ def schemas():
         return dict(type='object',properties=properties,required=required,additionalProperties=False)
     spec = obj({k:dict(type='integer',minimum=1 if k=='id' else 0,maximum=2**31-1) for k in ('id','enchant','randomSuffix')},[])
     gear = obj(dict(items=dict(type='array',minItems=17,maxItems=17,items=spec),preserveSlots=dict(const=True)),['items','preserveSlots'])
-    context = obj(dict(class_id=dict(type='integer'),specialization=dict(type='string'),race=dict(type='string'),level=dict(const=60),
+    context = obj(dict(class_id=dict(type='integer'),specialization=dict(type='string'),race=dict(type='string'),level=dict(type='integer',minimum=1,maximum=60),
                        professions=dict(type='array',maxItems=2,uniqueItems=True,items=dict(type='string'))),['class_id','specialization','race','level','professions'])
     common = dict(context=context,inventory=dict(type='array',maxItems=2048,items=obj(dict(item=spec,count=dict(type='integer',minimum=1,maximum=2**31-1)),['item','count'])))
     domain = obj(dict(slot=dict(type='integer',minimum=0,maximum=16),items=dict(type='array',minItems=1,maxItems=128,items=spec)),['slot','items'])
@@ -254,7 +258,7 @@ def serve(catalogue_path,probe_path):
     server = Server('Azeroth Offline Gear Build Generator')
     @server.list_tools()
     async def list_tools():
-        return [Tool(name=name,inputSchema=schema,description='Offline reference constraints over declared inventory. No game action or native legality claim.',
+        return [Tool(name=name,inputSchema=schema,description='Offline gear constraints for levels 1-60. Below 60, missing item level requirements remain unresolved. No training, enchant level, native legality or DPS checks.',
                      annotations=ToolAnnotations(readOnlyHint=True,destructiveHint=False,idempotentHint=True,openWorldHint=False)) for name,schema in schemas().items()]
     @server.call_tool(validate_input=False)
     async def call_tool(name,arguments):

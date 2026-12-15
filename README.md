@@ -7,7 +7,10 @@ it. Saved identity and inventory remain distinct from current live state.
 
 The [owned build adapter](docs/ADR-113-owned-build-optimisation.md) connects that
 capture's gear and full talent allocation to bounded joint model experiments.
-Unsupported native levels remain explicit plan-only limits.
+For levels 1–60, [observed gear and talent optimisation](docs/ADR-114-level-optimisation.md)
+uses saved item stats and the character's actual talent budget. Call
+`prepare_owned_build_search` with no model for this result. The native DPS
+engine still uses level 60.
 
 The [owned optimiser MCP](docs/owned-build-mcp-activation-2026-11-16.md) exposes
 saved character lists, owned search preparation and native windows. Its default

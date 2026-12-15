@@ -1,6 +1,7 @@
 """Real stdio owner optimiser routes, strict arguments and saved launcher settings."""
 import asyncio
 from copy import deepcopy
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,36 @@ def private_file(path):
 
 
 class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_weighted_levelling_via_stdio(self):
+        from tests.test_level_talents import capture
+        value=self.fixture.value
+        value['captured_at']=(datetime.fromisoformat(value['captured_at'])+timedelta(seconds=1)).isoformat().replace('+00:00','Z')
+        sections=capture(15,purchased={134234:4})['sections']
+        sections['stats'].update(race='Orc',client_version='synthetic')
+        token='ITEM_MOD_AGILITY_SHORT'
+        def boots(item_id,agi):
+            return dict(item_id=item_id,link=f'item:{item_id}',required_level=15,
+                        equip_location='INVTYPE_FEET',native_stats={token:agi})
+        value['sections']=dict(sections,equipment={'8':boots(1,2)},bags={'0':{'1':dict(boots(2,4),count=1)}})
+        self.fixture.ingest(value)
+        self.fixture.save_export(value)
+        entry=self.entry
+        async with stdio_client(StdioServerParameters(command=entry['command'],args=entry['args'],cwd=entry['cwd'],
+                                 env={**os.environ,**entry['env']})) as (read,write),ClientSession(read,write) as session:
+            await session.initialize()
+            args=dict(stat_weights={token:3},talent_weights={'134234':2,'134230':10})
+            reply=await session.call_tool('prepare_owned_build_search',args)
+            self.assertFalse(reply.isError)
+            result=json.loads(reply.content[0].text)
+            self.assertEqual(result['gear']['gain'],6)
+            self.assertEqual(result['talents']['added_definition_ids'],[134234,134230])
+            self.assertEqual(result['talents']['score_gain'],12)
+            self.assertFalse(result['simulation_performed'])
+            self.assertNotIn('item:',reply.content[0].text)
+            for bad in (dict(args,model={}),dict(args,offset='1'),dict(args,gear_choices=[]),
+                        dict(stat_weights={token:True}),dict(talent_weights={'9999999':1})):
+                self.assertTrue((await session.call_tool('prepare_owned_build_search',bad)).isError)
+
     def assert_plan_replay(self,original,replay):
         expected=deepcopy(original)
         expected['selection']['age_seconds']=replay['selection']['age_seconds']
@@ -113,13 +144,22 @@ class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(default['selection']['selection_basis'],'saved_active_export')
             self.assertEqual(explicit['selection']['selection_basis'],'explicit_saved_character')
             self.assertFalse(default['game_execution']);self.assertFalse(default['active_character_verified'])
-            self.assertEqual(default['status'],'plan_only');self.assertIn('unsupported_character_level',default['blocked_reasons'])
+            self.assertEqual(default['status'],'optimised')
+            self.assertEqual(default['gear'],explicit['gear'])
+            self.assertEqual(default['gear']['status'],'ranked')
+            self.assertGreaterEqual(default['gear']['gain'],0)
+            self.assertTrue(default['objective_evaluated'])
+            self.assertFalse(default['simulation_performed'])
+            self.assertIn('missing_simulation_model',default['native_simulation_blockers'])
+            weighted=await session.call_tool('prepare_owned_build_search',dict(stat_weights={'RESISTANCE0_NAME':1}))
+            self.assertFalse(weighted.isError)
+            self.assertNotEqual(json.loads(weighted.content[0].text)['search_id'],default['search_id'])
             replay=await session.call_tool('evaluate_owned_build_window',dict(expected_search_id=default['search_id']))
             self.assertFalse(replay.isError)
             self.assert_plan_replay(default,json.loads(replay.content[0].text))
             if os.environ.get('AZEROTH_OWNED_MCP_EVIDENCE'):
                 Path(os.environ['AZEROTH_OWNED_MCP_EVIDENCE']).write_bytes((json.dumps(dict(all_three_tools_discovered=True,
-                    actual_saved_default_and_explicit_same_capture=True,unsupported_level_preserved=True,
+                    actual_saved_default_and_explicit_same_capture=True,observed_objective_evaluated=True,
                     live_game_test=False,private_payload_published=False))+'\n').encode())
 
 

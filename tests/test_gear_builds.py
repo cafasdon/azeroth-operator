@@ -80,11 +80,27 @@ class GearBuildTests(unittest.TestCase):
         mage['professions']=['Tailoring']
         self.assertTrue(gear.validate_gear_build(mage,equipment(**{'4':dict(id=14152)}),inventory(dict(id=14152)),**PATHS)['valid'])
         self.assertIn('unknown_item',self.codes(context(),equipment(**{'10':dict(id=2147483647)}),[]))
-        for change in (dict(level=59),dict(class_id=True),dict(specialization='mage'),dict(race='RaceBloodElf'),dict(professions=['Unknown']),dict(race=6),dict(professions=[4]),dict(professions=['Engineering','Blacksmithing','Tailoring'])):
+        for change in (dict(level=0),dict(level=61),dict(level=True),dict(level=22.0),dict(class_id=True),dict(specialization='mage'),dict(race='RaceBloodElf'),dict(professions=['Unknown']),dict(race=6),dict(professions=[4]),dict(professions=['Engineering','Blacksmithing','Tailoring'])):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 gear.validate_gear_build(context(**change),equipment(),[],**PATHS)
         missing = context(); missing.pop('race')
         with self.assertRaises(ValueError): gear.validate_gear_build(missing,equipment(),[],**PATHS)
+
+    def test_level_boundaries_and_unknown_requirements(self):
+        gloves,ring,unknown = dict(id=4253),dict(id=271808),dict(id=4549)
+        request_value = dict(base_equipment=equipment(),inventory=inventory(gloves,ring,unknown),
+                             choices=[dict(slot=6,items=[{},gloves]),dict(slot=10,items=[ring,unknown])])
+        for level in (1,21,22,59,60):
+            with self.subTest(level=level):
+                result = gear.generate_gear_builds(context(level=level),**request_value,**PATHS)
+                self.assertEqual(result['accepted_count'],(1 if level<22 else 2)*(2 if level==60 else 1))
+                self.assertEqual(result['rejection_reasons'],{'level_required':2} if level<22 else {})
+                self.assertEqual(result['unresolved_reasons'],{} if level==60 else {'unknown_required_level':2})
+                self.assertEqual(result['declared_matrix_complete'],level==60)
+                self.assertFalse(result['armor_training_verified'])
+                self.assertFalse(result['enchant_level_verified'])
+        with self.assertRaises(ValueError):
+            gear.generate_gear_builds(context(level=59),**request_value,expected_search_id=result['search_id'],**PATHS)
 
     def test_modifiers_fail_closed_and_exact_variants(self):
         altered = dict(id=866,randomSuffix=12718)
@@ -134,6 +150,13 @@ class GearBuildTests(unittest.TestCase):
                 async with ClientSession(read,write) as session:
                     await session.initialize(); tools = await session.list_tools()
                     self.assertEqual({t.name for t in tools.tools},{'validate_gear_build','generate_gear_builds'})
+                    for tool in tools.tools:
+                        level = tool.inputSchema['properties']['context']['properties']['level']
+                        self.assertEqual(level,dict(type='integer',minimum=1,maximum=60))
+                    gloves = dict(id=4253)
+                    lower = dict(context=context(level=22),equipment=equipment(**{'6':gloves}),inventory=inventory(gloves))
+                    checked = await session.call_tool('validate_gear_build',lower)
+                    self.assertFalse(checked.isError); self.assertTrue(json.loads(checked.content[0].text)['valid'])
                     reply = await session.call_tool('generate_gear_builds',request())
                     self.assertFalse(reply.isError); self.assertEqual(json.loads(reply.content[0].text),expected)
                     bad = await session.call_tool('generate_gear_builds',request()|dict(catalogue_path='PRIVATE'))

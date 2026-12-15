@@ -2,6 +2,10 @@
 
 Date: 16 November 2026
 
+Update, 15 December 2026. [ADR 114](ADR-114-level-optimisation.md) adds
+an observed-stat objective when the caller omits the model and choice domains.
+The native simulation limits below still apply to explicit models.
+
 The [owner source](ADR-112-owned-build-source.md) supplies the selected saved
 capture to `tools.owned_build_optimizer`. Its configured reader reviews baseline
 equipment and resolved physical variants through the existing offline Rust MCP.

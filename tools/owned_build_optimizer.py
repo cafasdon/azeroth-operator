@@ -7,6 +7,7 @@ from copy import deepcopy
 from tools import build_search as wire, gear_builds as gear, talent_builds as talents
 from tools import joint_build_optimizer as joint, positional_equipment as layout
 from tools import run_forever_sim as adapter
+from tools import level_gear, level_talents
 from tools.owned_build_source import OwnedBuildSource, read_json, saved_call
 from tools.sync_exports import absolute, ordinary
 
@@ -124,10 +125,19 @@ class OwnedBuildOptimizer:
             raise ValueError(ERROR)
         return [dict(item=variants[k], count=copies[k]) for k in sorted(copies)], slots, dict(reasons)
 
-    async def prepare(self, character=None, model=None, gear_choices=None, talent_choices=None, offset='0', limit=16):
+    async def prepare(self, character=None, model=None, gear_choices=None, talent_choices=None, offset='0', limit=16,
+                      stat_weights=None, talent_weights=None):
         window(offset, limit)
         arguments = bounded(dict(character=character, model=model, gear_choices=gear_choices, talent_choices=talent_choices))
         character, model, gear_choices, talent_choices = (arguments[k] for k in arguments)
+        observed = model is None and gear_choices is None and talent_choices is None
+        if observed:
+            if offset != '0':
+                raise ValueError(ERROR)
+            arguments.update(bounded(dict(stat_weights=stat_weights, talent_weights=talent_weights,
+                                          objective='observed_stats_v1', rules=talents.RULES_SHA256)))
+        elif stat_weights is not None or talent_weights is not None:
+            raise ValueError(ERROR)
         selected = deepcopy(self.source.select(character))
         binding = self._binding(selected)
         snapshot = selected['snapshot']
@@ -152,6 +162,18 @@ class OwnedBuildOptimizer:
                       excluded_storage=['account_bank', 'mail_attachments', 'historical_banks', 'other_characters'],
                       observed_item_locations=len(raw), simulation_performed=False, objective_evaluated=False,
                       total_decimal='0', accepted_reference_constraints_verified=False, **FLAGS)
+        if observed and type(stats.get('level')) is int and 1 <= stats['level'] <= 60 and len(raw) <= 2048:
+            ranked = (level_gear.optimise(raw, stats['level'], stat_weights) if 'equipment' not in missing
+                      else dict(status='missing_equipment'))
+            allocation = level_talents.optimise(snapshot, talent_weights)
+            report.update(gear=ranked, talents=allocation, objective='weighted_observations',
+                          native_simulation_blockers=list(reasons))
+            if ranked['status'] == 'ranked' or 'score_gain' in allocation:
+                report.update(status='optimised', plan_only=False, objective_evaluated=True,
+                              blocked_reasons=[], total_decimal='1')
+            else:
+                report['blocked_reasons'] = [ranked['status'], 'no_weighted_talent_result']
+            return self._remember(report, None, selected, character, binding)
         if reasons:
             return self._remember(report, None, selected, character, binding)
         wire.exact(model, ('raid', 'encounter', 'simOptions', 'type'))
@@ -264,7 +286,7 @@ def main():
     try:
         source = OwnedBuildSource(read_json(args.source, 64*1024))
         request = read_json(args.input, wire.MAX_INPUT_BYTES)
-        if type(request) is not dict or set(request)-{'character', 'model', 'gear_choices', 'talent_choices', 'offset', 'limit'}:
+        if type(request) is not dict or set(request)-{'character', 'model', 'gear_choices', 'talent_choices', 'offset', 'limit', 'stat_weights', 'talent_weights'}:
             raise ValueError(ERROR)
         optimizer = OwnedBuildOptimizer(source, args.catalogue, args.probe, args.engine)
         print(wire.encoded(asyncio.run(optimizer.prepare(**request))))

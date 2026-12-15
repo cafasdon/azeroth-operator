@@ -7,7 +7,7 @@ import os
 import stat
 from jsonschema import validate as validate_schema
 
-from tools import build_search as wire, gear_builds, talent_builds
+from tools import build_search as wire, gear_builds, talent_builds, level_gear
 from tools.owned_build_optimizer import OwnedBuildOptimizer, bounded, STORAGE
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.simulation_cache import SimulationCache, private_windows_path
@@ -17,7 +17,8 @@ ERROR = 'Owned build tool unavailable, busy, changed or invalid'
 LIST, PREPARE, EVALUATE = ('list_owned_build_characters', 'prepare_owned_build_search', 'evaluate_owned_build_window')
 DESCRIPTION = ('Local saved captures only; no live character, current ownership, native legality or global optimum claim. '
                'Default selection is the configured saved export character; explicit name and realm override it. '
-               'Saved age is returned. Native scoring supports level 60 DPS only and needs an explicit model; other cases stay plan-only. ')
+               'Without a model or explicit choice domains, optimise observed stats at levels 1-60. '
+               'Stat points are not DPS. Native DPS requires level 60 and an explicit model. ')
 
 
 def schemas():
@@ -30,6 +31,14 @@ def schemas():
     return {LIST: obj(dict(offset=dict(type='integer', minimum=0, maximum=1024, default=0),
                           limit=dict(type='integer', minimum=1, maximum=64, default=20))),
             PREPARE: obj(shared | dict(model=dict(anyOf=[dict(type='object'), dict(type='null')]),
+                stat_weights=dict(type='object', minProperties=1, maxProperties=32,
+                    propertyNames=dict(pattern='^'+level_gear.TOKEN+'$', maxLength=96),
+                    additionalProperties=dict(type='integer', minimum=1, maximum=10000),
+                    description='Replace default stat weights. Use native tokens such as ITEM_MOD_AGILITY_SHORT.'),
+                talent_weights=dict(type='object', minProperties=1, maxProperties=64,
+                    propertyNames=dict(pattern='^[1-9][0-9]{0,9}$'),
+                    additionalProperties=dict(type='integer', minimum=1, maximum=10000),
+                    description='Points per additional rank by talent definition ID. Keep spent points.'),
                 gear_choices=dict(anyOf=[gear_builds.schemas()['generate_gear_builds']['properties']['choices'], dict(type='null')]),
                 talent_choices=dict(anyOf=[talent_builds.schemas()['generate_talent_builds']['properties']['choices'], dict(type='null')]))),
             EVALUATE: obj(shared | dict(expected_search_id=dict(type='string', pattern='^[0-9a-f]{64}(?![\\s\\S])')),
@@ -103,7 +112,7 @@ def serve(optimizer):
     async def list_tools():
         return [Tool(name=name, inputSchema=schema, description=DESCRIPTION + {
             LIST: 'List saved characters and captured storage counts, without historical or shared banks.',
-            PREPARE: 'Prepare a bounded owned gear and talent matrix; no model or raw inventory is returned.',
+            PREPARE: 'Use offset zero for observed stats and optional talent weights. Supply a model for native windows.',
             EVALUATE: 'Evaluate a remembered search window; repeat the same explicit selector if used at preparation.'}[name],
             annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
             for name, schema in schemas().items()]

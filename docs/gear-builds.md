@@ -2,7 +2,7 @@
 
 `tools.gear_builds` validates complete equipment and generates combinations from
 slot domains. It uses the pinned public catalogue and class/race/slot rules.
-It supports the current level-60 model. It does not query a game, read private
+It accepts levels 1–60. It does not query a game, read private
 account databases, select the active character or prove native equip eligibility.
 
 ## Explicit context, variants and slots
@@ -11,7 +11,10 @@ Context contains exactly `class_id`, `specialization`, `race`, `level` and
 `professions`. The class ID is numeric. Specialisation is the exact native key,
 for example `hunter`. Race and up to two distinct professions use native enum
 names, for example `RaceOrc` and `Engineering`. The class/race pair must occur
-in the pinned tables; level must be 60. Missing/unknown context rejects.
+in the pinned tables. The level must be an integer from 1 to 60. Below 60,
+items without a catalogue level requirement remain unresolved. The reference
+does not prove armour training or enchant level eligibility. Missing or
+unknown context rejects.
 
 Equipment is exactly `{items:[17 item specifications],preserveSlots:true}`.
 The positions use the native engine layout: head, neck, shoulder, back, chest,
