@@ -342,6 +342,8 @@ if AO.family == "forever" then
         rim(8, 1, 0.64, 0.45, 0.24)
         plate(9, 9, width - 18, 26, 0.34, 0.06, 0.06)
         plate(9, 35, width - 18, 1, 0.87, 0.67, 0.35)
+        -- Recess the status below the title. The text also identifies each state.
+        plate(18, 37, width - 36, 38, 0.045, 0.035, 0.027)
         plate(19, 75, width - 38, 1, 0.46, 0.34, 0.18)
         for _, x in ipairs({16, width - 26}) do
             plate(x, 17, 10, 10, 0.88, 0.64, 0.26)
@@ -458,9 +460,10 @@ if AO.family == "forever" then
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
         if planRow then planRow(-394-guideSpace) end
+        local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
-            status:SetText("Refresh: " .. state .. "   Banks: " .. capturedBanks .. "\nLast capture: " .. (lastCapture or "None this session"))
+            status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
             route:SetEnabled(type(AO.NextTurnIn) == "function")
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")

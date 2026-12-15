@@ -107,6 +107,50 @@ h1:before,h1:after{display:none}
 @media(max-width:820px){header{padding:13px}header time{font-size:12px}header small{letter-spacing:1px}header .seal svg{display:none}}
 #view button:not(:disabled):not(:hover){background:linear-gradient(#9a3828,#732019 49%,#52110e 51%,#751e16);border-color:#b6945e;box-shadow:inset 0 0 0 1px #260500,inset 0 0 4px #260500,0 2px 2px #0008}
 #view button.go:not(:disabled):not(:hover),#view button.on:not(:disabled):not(:hover){border-color:#ffda73;color:#fff3bd;background:linear-gradient(#d35028,#932012 49%,#6c0f08 51%,#972819)}
+/* Spellbook chapter strips. Keep native details and form keyboard behaviour. */
+#view summary{
+ list-style:none;position:relative;margin:5px 0;padding:7px 14px 7px 38px;
+ border-block:1px solid #866039;border-left:3px ridge #c79855;
+ background:linear-gradient(90deg,#100e0c 0 30px,transparent 31px),
+ linear-gradient(95deg,#67422370,transparent 85%),linear-gradient(#392e23,#1c1613 52%,#241e19);
+ box-shadow:inset 0 1px #fbdc9c1a,0 2px 2px #0006;overflow-wrap:anywhere
+}
+summary::-webkit-details-marker{display:none}
+#view summary:before{
+ content:"+";position:absolute;left:5px;top:50%;transform:translateY(-50%);
+ width:17px;height:17px;text-align:center;font:bold 18px/16px Georgia,serif;
+ border:2px ridge #e2bb78;border-radius:3px;color:#ffe59e;
+ background:linear-gradient(#962c18,#4b0909);box-shadow:0 0 0 1px #100a06
+}
+#view details[open]>summary:before{content:"−"}
+#view details[open]>summary{background:linear-gradient(90deg,#130e0c 30px,#6b2115 31px,#361713 62%,#211819);border-color:#cf9a52}
+#view summary:hover,#view summary:focus-visible{box-shadow:inset 0 0 13px #ffac365c;border-color:#ffdd80}
+#view label:has(>select){color:#ebcb94}
+#view select{font-family:"Trebuchet MS",sans-serif;min-height:34px;border:2px ridge #bc9055;
+ background:linear-gradient(#15110e,#231b15);box-shadow:0 0 0 1px #100905,inset 0 2px 6px #000}
+#view select:hover,#view select:focus-visible{border-color:#ffe18d;color:#fff2c6}
+@supports (appearance:base-select){
+ #view select:not([multiple]):not([size]),#view select::picker(select){appearance:base-select}
+ #view select::picker-icon{
+  content:"";align-self:center;flex:none;width:19px;height:19px;
+  border:2px ridge #e1b675;border-radius:50%;box-shadow:0 1px 3px #000;
+  background:conic-gradient(from 315deg at 50% 72%,#ffe797 90deg,transparent 0) center 60%/11px 10px no-repeat,
+  radial-gradient(#a8351e,#4c0a07)
+ }
+ #view select:open::picker-icon{transform:rotate(180deg)}
+ #view select::picker(select){
+  max-width:calc(100vw - 18px);max-height:min(50vh,370px);padding:5px;
+  border:3px ridge #c59960;border-radius:4px;box-shadow:inset 0 0 0 2px #17100b,0 5px 15px #000b;
+  background:linear-gradient(120deg,#2d241e,#110e0e);scrollbar-color:#a87a41 #21150d
+ }
+ #view option{white-space:normal;overflow-wrap:anywhere;padding:7px 10px;color:#f7e6c8;background:transparent}
+ #view option:checked{background:linear-gradient(90deg,#772115,#3a110a);color:#ffdc72}
+ #view option::checkmark{content:"◆";color:#ffdd6f}
+ #view option:is(:hover,:focus-visible){background:linear-gradient(90deg,#895625,#513113);color:white}
+ #view option:disabled{color:#b3aaa0}
+}
+#view input:is([type=checkbox],[type=radio]){accent-color:#ae3922;width:16px;height:16px;vertical-align:middle}
+@media(forced-colors:active){#view select::picker-icon{content:"▼";height:auto;width:auto;border:0}}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>

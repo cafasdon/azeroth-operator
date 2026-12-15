@@ -111,7 +111,7 @@ launcher.scripts.OnEnter(launcher); assert(GameTooltip.shown and GameTooltip.hin
 launcher.scripts.OnLeave(); assert(not GameTooltip.shown)
 launcher.scripts.OnDragStart(launcher); assert(launcher.moving)
 launcher.scripts.OnDragStop(launcher); assert(not launcher.moving)
-launcher:click(); assert(panel.shown and labels[2].text:find("Off"))
+launcher:click(); assert(panel.shown and labels[2].text:find("|cffaaaaaaOff|r",1,true))
 close:click(); assert(not panel.shown)
 local calls,imports=0,0
 AO.NextTurnIn=function() calls=calls+1; return "Ready | guard" end
@@ -128,7 +128,7 @@ local toggle=SlashCmdList.AZEROTHOPERATORINVENTORY
 toggle("status"); assert(not next(events) and not AzerothOperatorExport and reads==0)
 combat=true; toggle("on"); assert(not next(events) and reads==0)
 combat=false; refresh:click(); assert(AzerothOperatorExport,notice)
-assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("On"))
+assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("|cff80ff60On|r",1,true))
 refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
@@ -164,12 +164,12 @@ C_Container.GetContainerItemInfo=function(bag,slot)
 end
 bankShown=true
 for i=1,5 do fire("BANKFRAME_OPENED") end
-assert(labels[2].text:find("Pending") and #timers==1)
+assert(labels[2].text:find("|cffffd100Pending|r",1,true) and #timers==1)
 tick()
 assert(AzerothOperatorExport~=initial and labels[2].text:find("Banks: Character"))
 local bankExport=AzerothOperatorExport
 fire("BANKFRAME_OPENED"); bankShown=false; tick()
-assert(AzerothOperatorExport==bankExport and labels[2].text:find("Incomplete"))
+assert(AzerothOperatorExport==bankExport and labels[2].text:find("|cffff6060Incomplete|r",1,true))
 bankShown,bankLocked,accountVisible,accountEmpty=true,true,true,true
 fire("BANKFRAME_OPENED"); tick()
 assert(AzerothOperatorExport==bankExport)
@@ -215,7 +215,7 @@ refresh:click()
 initial=AzerothOperatorExport
 quantity=3; equipped=701
 for i=1,12 do fire("BAG_UPDATE_DELAYED"); fire("PLAYER_EQUIPMENT_CHANGED") end
-assert(labels[2].text:find("Pending"))
+assert(labels[2].text:find("|cffffd100Pending|r",1,true))
 assert(initial==AzerothOperatorExport)
 local oldReads=reads
 combat=true; tick(); fire("BAG_UPDATE_DELAYED")
@@ -234,7 +234,7 @@ end
 name="Synthetic"
 fire("PLAYER_EQUIPMENT_CHANGED"); refresh:click(); tick()
 assert(AzerothOperatorExport==latest and not next(events))
-toggle("on"); manual:click(); assert(not next(events) and wallet==0 and labels[2].text:find("Off"))
+toggle("on"); manual:click(); assert(not next(events) and wallet==0 and labels[2].text:find("|cffaaaaaaOff|r",1,true))
 toggle("on"); fire("BAG_UPDATE_DELAYED")
 includeWallet:click()
 local explicit=AzerothOperatorExport

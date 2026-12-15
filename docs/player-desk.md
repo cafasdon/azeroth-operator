@@ -15,6 +15,11 @@ Narrow screens show two rows of four tabs. The Forever addon uses a
 matching title bar, native action icons and quickslot frames. Drag the frame to move it
 and hover over a button to read its tooltip.
 
+Open a chapter with its gold plus sign or click the title. A red strip
+marks an open chapter. Browsers with customisable selects show a gold
+diamond beside the current choice. Other browsers use the system picker.
+Use the arrow keys to move, Enter to choose or Escape to cancel.
+
 ## Play loop
 
 1. Click the movable **Azeroth** button in Forever. Choose **Start inventory

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.67.0-dev adds a colour-coded refresh strip. The player desk uses spellbook chapter bars and framed drop-down menus.
+
 - Forever 0.66.0-dev captures bank visits during optional inventory refresh. Show which banks were captured and keep the previous bank export on unchanged bag notifications.
 
 - Show recorded bank locations in Guide and Routes. Plan withdrawals in Craft before the desk calculates component batches and supply stops. Shared bank gear stays separate from owned items.

@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.66.0-dev · interface 16001
+16 December 2026 · 0.67.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -12,7 +12,9 @@ bank also requests a capture. Keep it open until **Pending** clears. Each
 success replaces the single export in memory. There is no inventory history
 inside the addon. Save a special snapshot before starting another capture.
 
-The menu shows the last capture time and pending or incomplete status.
+The strip below the title shows the last capture time and refresh state.
+Grey means **Off**, green means **On**, gold means **Pending** and red
+means **Incomplete**. The state name stays visible in each colour.
 **Stop inventory refresh** keeps the last capture. **Capture now** and
 **Include wallet** stop refresh and take a single snapshot. Refresh remains
 off even if a manual capture fails.
