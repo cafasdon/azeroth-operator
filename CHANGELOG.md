@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare saved caster recipes against worn gear and eligible bag swaps. Plan the materials for a result, make missing components and copy the shopping list.
+
 - Copy the best owned caster swaps from Sim to the 0.64.0-dev Forever menu. Match each saved copy against current equipment before a player-reviewed swap.
 
 - Give the Forever player desk eight illustrated menu tabs, a parchment route panel and a red and gold active tab. The 0.63.0-dev addon adds a brass frame and a red title bar around its native controls.

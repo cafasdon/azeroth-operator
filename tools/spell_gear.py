@@ -112,6 +112,17 @@ def choices(snapshot, views):
     return rows
 
 
+def crafted_choices(snapshot, recipes):
+    """Find saved recipe outputs independently of the regular per-slot shortlist."""
+    level = snapshot['sections']['stats']['level']
+    ids = sorted({r['output_item_id'] for r in recipes if r.get('learned') is True
+                  and type(r.get('output_item_id')) is int and 0 < r['output_item_id'] <= 2147483647})
+    if not ids:
+        return []
+    view = upgrade_finder.recipe_outputs(snapshot, CATALOGUE, ids)
+    return choices(snapshot, {'caster': {'levels': {level: view}}})
+
+
 def bag_choices(snapshot, raw):
     """Check each saved physical copy against the same rules as potential gear."""
     sections = snapshot['sections']

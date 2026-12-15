@@ -58,6 +58,17 @@ def find(snapshot, path, options, weights, *, replay_pool=False):
         scenario=options['scenario']
         if any(type(v) is not int for v in scenario.values()) or scenario['miss_percent']+scenario['crit_percent']>100:
             raise ValueError('Invalid scenario')
+    return _rank(snapshot,path,options,weights,replay_pool=replay_pool)
+
+
+def recipe_outputs(snapshot,path,ids):
+    """Local saved schematic outputs only, without the public shortlist or outfit optimiser."""
+    if not ids or len(ids)>4096 or any(type(i) is not int or not 1<=i<=2147483647 for i in ids):
+        raise ValueError('Invalid saved outputs')
+    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],recipe_only=True)
+
+
+def _rank(snapshot,path,options,weights,*,replay_pool=False,recipe_only=False):
     data,rules=load(path)
     sections=snapshot['sections']
     stats=sections['stats']
@@ -192,6 +203,8 @@ def find(snapshot, path, options, weights, *, replay_pool=False):
         catalogue_sha256=gear.CATALOGUE_SHA256,source_availability_verified=False,
         scope='Independent slot alternatives against saved gear. Base stats only. Training, effects, sets, availability and BiS unverified.')
 
+    if recipe_only:
+        return view
     outfit=plan(view)
     if outfit['status']=='planned':
         # Item data already travels with the alternatives. Send only the selection.

@@ -92,6 +92,24 @@ skill opportunities, material uses and source leads. Known opposing vendors
 are omitted. The game decides if tools, stations and other conditions permit
 a craft.
 
+Select **Compare crafted gear** to test the supported outputs of learned
+recipes in **Sim → Saved recipes + bags**. This search uses the saved
+level and the current spell settings. It checks each output with compatible
+bag swaps, even when the regular Gear shortlist omits it. The comparison
+needs a matching catalogue entry, a supported slot and a change in the
+modelled spell stats. An item in the results can still lack materials.
+
+**Plan materials** adds one craft if the recipe is absent from the list.
+Use **+1** for more. **Make missing parts** first reserves existing bag
+stock, then works out the extra crafts for components. The planner uses
+the minimum recorded yield and shows the steps in production order.
+It leaves cycles, ambiguous recipes, unknown yields and unknown stock
+for manual review. Only the displayed recipes participate. Requested
+crafts are final products and do not supply other requested crafts.
+**Copy missing materials** copies the outstanding quantities with item
+IDs. Switch to **Use direct materials** to buy or gather the components
+instead. Neither option crafts items or spends gold.
+
 ## Why these views
 
 [Ask Mr. Robot](https://forums.askmrrobot.com/t/gear-upgrade-finder/18203)

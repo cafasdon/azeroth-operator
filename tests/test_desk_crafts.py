@@ -4,6 +4,46 @@ from copy import deepcopy
 
 from tools.desk_crafts import guide
 from tools.forever_world import World
+from tests.test_desk_models import js
+
+
+class MaterialPlanTests(unittest.TestCase):
+    def plan(self, recipes, orders, expand=True):
+        return js('materialPlan','workshop','''(()=>{
+            const p=materialPlan(d.recipes,new Map(d.orders),d.expand);
+            return {steps:p.steps.map(x=>[x.recipe.id,x.count]),stock:Object.fromEntries(p.stock)}
+        })()''', dict(recipes=recipes,orders=orders,expand=expand))
+
+    def recipe(self,key,output,materials,yield_min=1):
+        return dict(id=key,output_item_id=output,yield_min=yield_min,learned=True,
+                    materials=[dict(id=i,need=n,have=h) for i,n,h in materials])
+
+    def test_shared_stock_and_nested_production(self):
+        recipes=[self.recipe(1,101,[(10,2,1),(11,1,0)]),self.recipe(2,102,[(10,1,1)]),
+                 self.recipe(3,10,[(12,3,2)],2),self.recipe(4,11,[(10,2,1)])]
+        orders=[[1,2],[2,1]]
+        result=self.plan(recipes,orders)
+        # Demand 4 + 1 + 4. One already owned, four batches yield eight.
+        self.assertEqual(result['steps'],[[3,4],[4,2]])
+        self.assertEqual(result['stock']['10']['made'],8)
+        self.assertEqual(result['stock']['12']['total'],12)
+        direct=self.plan(recipes,orders,False)
+        self.assertFalse(direct['steps'])
+        self.assertEqual(direct['stock']['10']['total'],5)
+
+    def test_ambiguous_unknown_and_cyclic_stay_manual(self):
+        base=self.recipe(1,101,[(10,3,0)])
+        maker=self.recipe(2,10,[(12,1,0)])
+        for alternatives in ([maker,dict(maker,id=3)], [dict(maker,yield_min=None)], [dict(maker,ambiguous_output=True)],
+                             [maker,self.recipe(3,12,[(10,2,0)])],[dict(maker,learned=None)]):
+            self.assertFalse(self.plan([base,*alternatives],[[1,1]])['steps'])
+        base['materials'][0]['have']=None
+        self.assertFalse(self.plan([base,maker],[[1,1]])['steps'])
+
+    def test_cycle_does_not_block_a_separate_component(self):
+        recipes=[self.recipe(1,101,[(10,1,1),(11,1,0)]),self.recipe(2,10,[(11,1,0),(12,1,0)]),
+                 self.recipe(3,12,[(10,1,1)]),self.recipe(4,11,[(13,2,0)])]
+        self.assertEqual(self.plan(recipes,[[1,1]])['steps'],[[4,1]])
 
 
 class DeskCraftsTest(unittest.TestCase):
@@ -88,12 +128,30 @@ class DeskCraftsTest(unittest.TestCase):
         self.assertEqual(self.run_guide()['recipes'], [])
         self.assertEqual(guide({'sections': {}}, self.world)['status'], 'no_schematics')
 
+    def test_filtered_known_output_beats_display_limit(self):
+        self.mat['coverage']='reported_known_spell_schematics'
+        self.mat['entries'].update({str(i):self.row for i in range(100,148)})
+        self.mat['entries']['99']=dict(self.row,reagents={'3':4},output_item_id=42)
+        self.view['entries']['11']['learned']=False
+        def compare(rows):
+            self.assertEqual(len(rows),49)
+            self.assertTrue(all(r['learned'] for r in rows))
+            return [dict(slot=1,options=[dict(id=42)])]
+        result=guide({'sections':self.sections},self.world,compare=compare)
+        self.assertEqual(result['recipes'][0]['id'],99)
+        self.assertEqual(len(result['recipes']),48)
+        self.assertEqual(result['crafted'][0]['options'],[dict(id=42)])
+
     def test_prioritises_ready_skill_up_and_bounds_whole_recipes(self):
+        self.view['entries']['11']['learned']=True
+        self.view['entries']['99']=dict(learned=True)
         self.mat['entries'].update({str(i): self.row for i in range(100, 300)})
         self.mat['entries']['99'] = dict(self.row, reagents={'3': 2})
         result = self.run_guide()
         self.assertEqual(result['recipes'][0]['name'], 'Coat')
         self.assertTrue(result['truncated'])
+        self.assertTrue(result['recipes'][0]['ambiguous_output'])
+        self.assertNotIn(99,[r['id'] for r in result['recipes']])
         self.assertEqual(len(result['recipes']), 48)
         self.assertTrue(all(len(r['materials']) == 2 for r in result['recipes']))
         self.assertEqual(len(result['uses'][0]['recipes']), 12)

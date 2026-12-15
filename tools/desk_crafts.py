@@ -24,7 +24,7 @@ def _sources(world, fields, opposite):
     return [group[i] for i in range(3) for group in leads if i < len(group)][:3]
 
 
-def guide(snapshot, world):
+def guide(snapshot, world, *, compare=None):
     sections = snapshot['sections']
     opposite = {'Horde':'A','Alliance':'H'}.get(sections.get('stats',{}).get('faction'))
     materials = sections.get('profession_recipe_materials', {})
@@ -54,6 +54,11 @@ def guide(snapshot, world):
 
     plans = []
     skipped = 0
+    # The profession UI can be filtered. The fixed schematic collector independently
+    # checks that each recipe is learned, even when the UI omits it.
+    known = True if materials.get('coverage') == 'reported_known_spell_schematics' else None
+    outputs = Counter(row.get('output_item_id') for key, row in materials.get('entries', {}).items()
+                      if view.get('entries', {}).get(key, {}).get('learned',known) is True)
     for key, row in materials.get('entries', {}).items():
         observed = view.get('entries', {}).get(key, {})
         if row['status'] != 'fixed_items' or observed.get('learned') is False:
@@ -78,6 +83,9 @@ def guide(snapshot, world):
         if not name and world and ('item', output) in world.records:
             name = world.summary(('item', output))['name']
         recipe = dict(id=int(key), name=name or f'Recipe #{key}', output_item_id=output,
+                      learned=observed.get('learned',known),
+                      ambiguous_output=bool(output and outputs[output] > 1),
+                      yield_min=(row.get('base_output_quantity') or {}).get('minimum'),
                       can_skill_up=observed.get('can_skill_up'),
                       relative_difficulty=observed.get('relative_difficulty'),
                       skill_ups_reported=observed.get('skill_ups_reported'),
@@ -88,11 +96,13 @@ def guide(snapshot, world):
         plans.append((priority, recipe, reagents))
 
     recipes, uses = [], []
+    gear = compare([recipe for _,recipe,_ in plans]) if compare else []
+    preferred = {x['id'] for group in gear for x in group['options']}
     consumers = defaultdict(list)
     budget = 256
-    for _, recipe, reagents in sorted(plans):
+    for _, recipe, reagents in sorted(plans,key=lambda p:(p[1]['output_item_id'] not in preferred,p[0])):
         if len(recipes) == 48 or len(reagents) > budget:
-            break
+            continue
         budget -= len(reagents)
         for key, need in reagents.items():
             item = int(key)
@@ -103,6 +113,12 @@ def guide(snapshot, world):
                                             missing=missing, sources=leads))
             consumers[item].append(recipe['name'])
         recipes.append(recipe)
+    shown = {r['output_item_id'] for r in recipes if r['learned']}
+    crafted = []
+    for group in gear:
+        options = [x for x in group['options'] if x['id'] in shown]
+        if options:
+            crafted.append(dict(group,options=options))
     truncated = len(recipes) < len(plans) or len(consumers) > 96
     for item in sorted(consumers, key=lambda i: (-stock[i], item_info(i)[0], i))[:96]:
         names = consumers[item]
@@ -117,8 +133,12 @@ def guide(snapshot, world):
         limits.append(f'{skipped} recipes lack fixed materials or have conflicting learned status.')
     if not recipes:
         limits.append('Open a profession in game and save a fresh snapshot to see its recipes.')
-    if truncated:
-        limits.append('Only the first ranked recipes and their most common materials are shown.')
+    if len(recipes)<len(plans):
+        limits.append(f'Showing {len(recipes)} of {len(plans)} recipes. Supported gear takes priority.')
+    if preferred-shown:
+        limits.append(f'{len(preferred-shown)} supported gear outputs exceed the display limit and are omitted from Sim.')
+    if len(consumers)>96 or any(len(names)>12 for names in consumers.values()):
+        limits.append('Some material uses are omitted.')
     return dict(status='ready' if recipes else 'no_schematics', profession_id=profession,
                 profession_name=profession_name, rank=view.get('rank_observation'),
-                recipes=recipes, uses=uses, truncated=truncated, limits=limits)
+                recipes=recipes, uses=uses, truncated=truncated, limits=limits, crafted=crafted)
