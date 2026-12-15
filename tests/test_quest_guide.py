@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from tools.quest_guide import guide
+from tools.quest_guide import guide, itinerary
 
 
 class Journal(unittest.TestCase):
@@ -19,6 +19,65 @@ class Journal(unittest.TestCase):
 
     def read(self):
         return guide(self.snapshot,self.world,{7:(33,'Away'),8:(44,'Here')})
+
+    def test_route_requires_known_open_quest_and_objective(self):
+        counter = self.quest['objectives']['1']
+        counter.update(finished=False)
+        def route():
+            return itinerary(self.snapshot,*self.read())['steps']
+        self.assertFalse(route())
+        self.quest.update(ready_for_turn_in=False)
+        step, = route()
+        self.assertEqual(step['quests'][0]['remaining'],1)
+        self.assertIn('/tway #44',step['command'])
+        counter.update(fulfilled=3)
+        self.assertFalse(route())
+        for count in (0,1):
+            counter.update(required=0,fulfilled=count)
+            self.assertFalse(route())
+        counter.update(required=3)
+        counter.update(finished=True)
+        self.assertFalse(route())
+        counter.update(finished=False,fulfilled=1)
+        self.quest.update(failed=True)
+        self.assertFalse(route())
+
+    def test_mixed_counters_cannot_be_bound_by_position(self):
+        self.quest.update(ready_for_turn_in=False)
+        self.fields['objectives']['3']['2']={'1':4}
+        self.world.records['item',4]=({'fields':dict(name='Hide',npcDrops={'1':3})},)
+        self.quest['objectives']['1'].update(finished=False)
+        self.quest['objectives']['2']=dict(kind='item',finished=True)
+        rows,pins=self.read()
+        self.assertEqual([t['state'] for t in rows[0]['targets']],['check','check'])
+        self.assertFalse(itinerary(self.snapshot,rows,pins)['steps'])
+        self.quest['objectives']['2']['finished']=False
+        self.assertEqual(len(self.read()[1]),1)
+        step,=itinerary(self.snapshot,*self.read())['steps']
+        self.assertEqual(len(step['quests']),2)
+        self.assertIsNone(step['quests'][0]['remaining'])
+
+    def test_alternative_mobs_are_one_stop(self):
+        self.quest.update(ready_for_turn_in=False,objectives={'1':dict(kind='monster',finished=False)})
+        self.fields['objectives']={'5':{'1':{'1':{'1':4,'2':3}}}}
+        self.world.records['npc',4]=({'fields':dict(name='Bear',spawns={'7':self.mob['spawns']['7']})},)
+        step,=itinerary(self.snapshot,*self.read())['steps']
+        self.assertEqual(step['label'],'Boar')
+        self.assertEqual(step['quests'][0]['target'],'Bear or Boar')
+
+    def test_open_target_precedes_completed_pins_and_export_fits(self):
+        quests=self.snapshot['sections']['quests']
+        for i in range(2,145):
+            quests[str(i)]=dict(title='Find things',ready_for_turn_in=False,
+                                objectives={'1':dict(kind='monster',finished=i<=70)})
+            task=dict(name='Find things',objectives={'1':{'1':{'1':i+200}}})
+            self.world.records['quest',i]=({'fields':task},None,'find things')
+            self.world.records['npc',i+200]=({'fields':dict(self.mob,name=('1.1 '+str(i)).ljust(80,'x'))},)
+        entries,pins=self.read()
+        self.assertEqual(len(pins),120)
+        trip=itinerary(self.snapshot,entries,pins)
+        self.assertTrue(0<len(trip['steps'])<=64)
+        self.assertEqual(len(trip['steps'])+trip['extra'],74)
 
     def test_item_and_current_zone(self):
         rows,pins=self.read()

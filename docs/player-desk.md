@@ -69,7 +69,12 @@ only narrow the individual comparisons. The same selection is in
 `upgrades.outfit` for a full companion comparison. It never equips items.
 
 **Quests** joins the saved quest ID and title to the pinned Forever world.
-Progress counters stay separate from possible targets. A reference pin uses
+**Open objective trail** groups unfinished objectives by location. It
+uses one mapped lead per objective and keeps its tick list separate from
+turn-ins. Copy one TomTom stop or the remaining route. Ticks reset when
+the page reloads. Only a single matching counter in a category supplies
+a remaining count. Mixed completion or mismatched counts in the same
+category need a manual check. A reference pin uses
 a listed point near the centre of the spawn group, with preference for the
 saved map. Check the in-game log for the active step. The guide omits pins
 on failed quests, title conflicts and unavailable map references.

@@ -114,19 +114,23 @@ function gear(v){
  <small>Top five per slot before filters · ${fmt(v.catalogue_size)} reference items · gold shows current score</small>
  <div class="list">${list||'<p>No matches in this shortlist.</p>'}</div></section>`;
 }
-function route(){
+let tripIndex=0;
+const tripDone=new Set();
+function route(){return trailPanel(stops,done,stop,false)}
+function trailPanel(stops,done,stop,objectives){
  const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
  const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
- return `<section><div class="pair"><h2>Turn-in trail</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
- <p>${R.ready_count} ready · ${R.unresolved.length} unresolved · ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
+ return `<section><div class="pair"><h2>${objectives?'Objective trail':'Turn-in trail'}</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
+ <p>${objectives?'One lead per mapped objective · '+(data.trip.extra?data.trip.extra+' stops beyond the route limit · ':''):R.ready_count+' ready · '+R.unresolved.length+' unresolved · '} ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
  <div class="row">${btn('Copy remaining pins','all','go')}${btn('Reset','reset')}<span id="message" role="status"></span></div>
- <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. For one ready quest, click <b>Next turn-in</b>. Copy one stop at a time to keep this order. Nothing moves automatically.</p>
+ <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} Copy one stop at a time to keep this order. Nothing moves automatically.</p>
  <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
  <div class="grid route"><article><div class="label">Itinerary</div><div class="list">
  ${stops.map((q,i)=>`<div class="point"><button class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-label="View stop ${i+1}">${done.has(i)?'✓':i+1}</button>
- <div><h3>${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title)).join('')}</div></div>
+ <div><h3>${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title+(objectives?' · '+t.target+(t.remaining?' × '+t.remaining:''):''))).join('')}</div></div>
  ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`).join('')}</div></article>
- <article><div class="label">Stop ${stop+1} · ${esc(s.continent)}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
+ <article><div class="label">Stop ${stop+1} · ${esc(s.continent||'Zone map')}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
+ ${objectives?s.quests.filter((q,i,a)=>a.findIndex(t=>t.id===q.id)===i).map(q=>btn(q.title+' · Help','helpQuest'+q.id)).join(' '):''}
  <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}</svg></div>
@@ -674,20 +678,42 @@ document.addEventListener('submit',e=>{
  customFight=f;render()
 });
 let basket=new Map();
+function questRecovery(q){
+ if(!q.matched)return '';
+ const links=book['q'+q.id]?.links||{};
+ const refs=(keys=[])=>keys.map(k=>lookup(k,book[k].name+(book[k].state?' · '+book[k].state:''))).join(' ');
+ const items=[...new Set([...(links['Quest item']||[]),...(links['Required items']||[])])];
+ const earlier=links['Earlier quests - group'],alternatives=links['Earlier quests - alternatives'];
+ const allDone=q.progress.length&&q.progress.every(o=>o.finished);
+ return `<article><div class="label">If you are stuck</div>
+ ${allDone&&!q.failed?'<p>All saved objectives are complete. Check the quest log for a hand-in or an extra step.</p>'+refs(links['Return to']):''}
+ ${items.map(k=>`<p>${lookup(k,book[k].name)} · ${!library.bags?'Bag contents unknown':book[k].count?book[k].count+' in bags':'Missing from saved bags'}</p>`).join('')}
+ ${items.length?'<p>Check whether the quest asks you to use one of these items at the target. If an item is missing, check its sources or revisit the quest giver.</p>':''}
+ ${!q.failed&&q.targets.some(t=>t.kind==='item'&&t.state!=='done')?`<p>${prof.bag_capacity?.free_slots===0?'Your saved bags are full. Free a slot before you loot.':'Check the item counter after you loot. A listed source can take several attempts.'}</p>`:''}
+ ${!q.failed&&q.targets.some(t=>t.state==='check')?'<p>The saved counters do not identify each target. Check the remaining objective in game before you travel.</p>':''}
+ ${links['Start at']?`<p>Quest giver · ${refs(links['Start at'])}</p>`:''}
+ ${earlier||alternatives?`<details><summary>Earlier quests · completion unknown</summary>
+ ${earlier?'<p>Group listed by the guide</p>'+refs(earlier):''}
+ ${alternatives?'<p>Possible alternatives</p>'+refs(alternatives):''}</details>`:''}
+ </article>`
+}
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
  const rows=data.quests;
+ const trip=data.trip?.steps||[];
  return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
- <p>Choose a quest. Counters come from the saved log. Targets include possible alternatives and completed steps.</p>
+ <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ ${trip.length?`<p>${btn('Open objective trail · '+trip.length+' stops','tripOpen','go')}</p>`:''}
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
- ${rows.map((q,i)=>`<details ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>${q.matched?lookup('q'+q.id,'Quest chain and contacts'):''}
- ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required?bar(100*o.fulfilled/o.required):''}`).join('')}
+ ${rows.map((q,i)=>`<details id="quest${q.id}" ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>${q.matched?lookup('q'+q.id,'Quest chain and contacts'):''}
+ ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
- <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)}</h3>
+ <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)} ${tag(t.state==='done'?'Done':t.state==='open'?(t.remaining?t.remaining+' left':'Open'):'Check in log')}</h3>
+ ${t.ids.map(id=>lookup(({item:'i',npc:'n',object:'o'})[t.kind]+id,'Guide #'+id)).join(' ')}
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
- ${q.targets.some(t=>t.kind==='item')?'<p>Stuck? Check free bag slots and the item counter after you loot. A listed source can take several attempts.</p>':''}</details>`).join('')}</section>`;
+ ${questRecovery(q)}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
 function workshop(){
  const c=data.crafts,stock=new Map();
@@ -893,6 +919,26 @@ document.addEventListener('click',e=>{
   if(navigator.clipboard)navigator.clipboard.writeText(pin.command).then(()=>e.target.textContent='Copied · Open TomTom Paste').catch(()=>feedback.select());
   else feedback.select();
   return
+ }
+ if(act==='tripOpen'){$('objectiveTrail').scrollIntoView();return}
+ if(act.startsWith('helpQuest')){
+  const el=$('quest'+n);el.open=true;el.scrollIntoView();return
+ }
+ if(tab===5&&e.target.closest('#objectiveTrail')){
+  const trip=data.trip.steps;
+  if(act.startsWith('copy'))return copy(trip[n].command);
+  if(act==='all'){
+   const text=trip.filter((_,i)=>!tripDone.has(i)).map(s=>s.command).join('\n');
+   if(text)return copy(text);
+   $('message').textContent='All stops checked off';return
+  }
+  if(act.startsWith('pick'))tripIndex=n;
+  if(act==='reset'){tripDone.clear();tripIndex=0}
+  if(act.startsWith('done')){
+   if(tripDone.delete(n))tripIndex=n;
+   else {tripDone.add(n);tripIndex=Math.max(0,trip.findIndex((_,i)=>!tripDone.has(i)))}
+  }
+  $('objectiveTrail').innerHTML=trailPanel(trip,tripDone,tripIndex,true);return
  }
  if(act.startsWith('copy')){stop=n;return copy(stops[n].command)}
  if(act==='all'){const text=stops.filter((_,i)=>!done.has(i)).map(s=>s.command).join('\n');if(text)return copy(text);$('message').textContent='All stops checked off';return}

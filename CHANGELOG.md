@@ -1,5 +1,7 @@
 # Changelog
 
+- Add an objective trail for unfinished Forever quests, with item leads, recovery help and a separate TomTom checklist.
+
 - Add the 0.62.0-dev Forever spell meter. Compare landed spell hits with expected damage and use recorded spell ranks, duration and school bonuses in gear simulations.
 
 - Detect saved buffs and compare 30 named effect choices in Sim. Inspect individual damage changes, school bonuses, timed Power Infusion and periodic mana recovery.

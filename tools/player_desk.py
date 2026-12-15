@@ -98,6 +98,8 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     except (OSError,ValueError):
         areas={}
     quests,points=quest_guide.guide(snapshot,world,areas)
+    continents=companion_routes._continents(LOCAL/'world-reference/forever-world.jsonl',areas)
+    trip=quest_guide.itinerary(snapshot,quests,points,continents)
     pins.update(points)
     lab=level_spells.profile(snapshot,spell_table)
     if lab.get('spells'):
@@ -107,7 +109,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['gear']=spell_gear.choices(snapshot,views)
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
-    return dict(lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    return dict(trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
