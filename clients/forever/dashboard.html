@@ -373,6 +373,7 @@ function castSequence(priority,f,t,state=null){
  const locks=state?.locks??{},cooldowns=state?.cooldowns??{},ready={...cooldowns},parts={},events=[];
  let time=begin,mana=state?.mana??f.mana,total=0;
  const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
+ const movement=movementPlan(f);
  const credit=f.manaTiming===1;
  const perTick=f.mp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
  const recover=(from,to)=>{
@@ -407,7 +408,7 @@ function castSequence(priority,f,t,state=null){
    const wait=mana+1e-8>=s.cost?0:credit?
     (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana-1e-8)*5000/f.mp5):Infinity;
    if(wait>0&&!credit)for(const x of regen)next=Math.min(next,(Math.floor(time/x.period)+1)*x.period);
-   const at=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
+   const at=castOpening(Math.max(time+wait,ready[s.name]||0,locks[s.category]||0),s.cast,begin,movement);
    const impact=at+s.cast+s.flight;
    if(impact>end||(!s.hasDirect&&s.dot&&impact+s.period>end))continue;
    if(at===time){spell=s;break}
@@ -452,6 +453,24 @@ function castSequence(priority,f,t,state=null){
  }
  if(state)Object.assign(state,{choices,locks,cooldowns,mana:Math.max(0,mana),lastEnd:end,nextPull:clock(end+f.gap*1000)});
  return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana),initial,begin}
+}
+function movementPlan(f){
+ if(!f.motion||!(f.moveFor>0))return null;
+ const first=Math.round(f.moveAt*1000),length=Math.round(f.moveFor*1000);
+ const every=f.motion===2?Math.round(f.moveEvery*1000):Infinity;
+ // Merged windows leave no stationary gap after the first move.
+ return {first,length:every<=length?Infinity:length,every:every<=length?Infinity:every}
+}
+function castOpening(at,cast,begin,move){
+ if(!cast||!move||!Number.isFinite(at))return at;
+ const {first,length,every}=move;
+ const start=begin+first;
+ if(at+cast<=start)return at;
+ if(cast>every-length)return Infinity;
+ if(every===Infinity)return Math.max(at,start+length);
+ const period=start+Math.max(0,Math.floor((at-start)/every))*every;
+ if(at<period+length)return period+length;
+ return at+cast<=period+every?at:period+every+length
 }
 function measuredSpells(fight,spells,t){
  const rows=[],ignored={};
@@ -888,6 +907,27 @@ document.addEventListener('click',e=>{
  for(const key of Object.keys(auraNames))form.elements.namedItem('aura_'+key).value=mode==='saved'?(data.lab.effects.selected[key]||0):0;
  form.requestSubmit()
 });
+function movementPanel(priority,f,t,leaders){
+ const move=movementPlan(f);
+ if(!move)return '';
+ const end=f.seconds*1000,bands=[];
+ let moving=0;
+ for(let start=move.first;start<end;start+=move.every){
+  const width=Math.min(end-start,move.length);
+  moving+=width;
+  bands.push(`<rect x="${start}" y="0" width="${width}" height="20" fill="#aa4325"/>`)
+ }
+ const still=leaders.map(([,r])=>fightScore(priority,{...f,motion:0,mana:r.mana,power:r.power,mp5:r.mp5},t).dps);
+ const scale=Math.max(1,...still,...leaders.map(([,r])=>r.dps));
+ return `<article id="movementResult"><h3>Movement · ${fmt(moving/1000)} s of ${fmt(f.seconds)} s in the main fight</h3>
+ <svg role="img" aria-label="Movement windows in the main fight" viewBox="0 0 ${end} 20" preserveAspectRatio="none" style="width:100%;height:18px;background:#294557;border:1px solid var(--edge)">${bands.join('')}</svg>
+ <small>Blue · stand still. Red · instant spells only. Each pull starts the pattern again.</small>
+ <p>Same gear and spell order with and without movement${f.multi?' across all fights':''}. Gains compare each set with equipped gear in the same fight. Check target item IDs and availability before you travel.</p>
+ ${leaders.map(([label,r],i)=>`<b>${label} · ${r.set.items.map(x=>esc(x.name)+' #'+x.id).join(' + ')||'Current gear'}</b>
+ <div class="sky">Still · ${fmt(still[i])} DPS${i?' · '+difference(still[i]-still[0]):''}</div>${bar(100*still[i]/scale,'var(--sky)')}
+ <div class="gold">Planned movement · ${fmt(r.dps)} DPS${i?' · '+difference(r.dps-leaders[0][1].dps):''}</div>${bar(100*r.dps/scale,'var(--gold)')}`).join('')}
+ </article>`
+}
 function mixControls(){
  const count=(key,value,min=0)=>`<label>Fights <select name="${key}">${opts(Array.from({length:21-min},(_,i)=>[i+min,i+min]),value)}</select></label>`;
  return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option><option value="2">Consecutive pulls</option></select></label>
@@ -902,6 +942,12 @@ function mixControls(){
  <label>Extra mana per rest second<br><input type="number" name="restMana" min="0" max="5000" value="0" step="any" required></label></div>
  <p>Start full once. Mana, cooldowns and periodic mana gains continue through rests. Each pull has a new target. Power Infusion runs once from the first pull's clock.</p>
  <small>Enter extra recovery only if you expect it during every rest. No automatic drinking or spirit recovery.</small></fieldset></fieldset>`
+}
+function toggleMovement(form){
+ const field=name=>form.elements.namedItem(name);
+ const mode=field('motion').value;
+ field('moveAt').disabled=field('moveFor').disabled=mode==='0';
+ field('moveEvery').disabled=mode!=='2'
 }
 function toggleMix(form){
  const field=name=>form.elements.namedItem(name);
@@ -958,10 +1004,16 @@ function spellLab(){
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
  ${mixControls()}
+ <details><summary>Movement and instant spells</summary>
+ <div class="tools"><label>Movement <select name="motion"><option value="0">Stand still</option><option value="1">Move once</option><option value="2">Move repeatedly</option></select></label>
+ <label>First move (s)<input name="moveAt" disabled type="number" min="0" max="300" step="0.1" value="5" required></label>
+ <label>Move for (s)<input name="moveFor" disabled type="number" min="0.1" max="300" step="0.1" value="3" required></label>
+ <label>Repeat every (s)<input name="moveEvery" disabled type="number" min="1" max="300" step="0.1" value="10" required></label></div>
+ <p>Time from the start of each pull. The repeat interval runs from start to start. Overlapping moves mean continuous movement. The caster avoids casts that would be interrupted, uses available instant spells and stays in range. Existing damage over time continues.</p></details>
  ${fightEffects(lab.effects)}
  <label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${talentSteps.length?`<option value="-2">Character plan · +${talentSteps.length} points</option>`:''}${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
- <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, movement, melee or pets.</p>
+ <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. One new item keeps each target visible even when stats match.</p>
@@ -1187,11 +1239,12 @@ function bindTalentAdvice(box,priority,f){
 }
 let lastSpellRun;
 function runSpells(form){
+ toggleMovement(form);
  toggleMix(form);
  const box=$('spellResult'),lab=data.lab,values=new FormData(form);
  lastSpellRun=new Map(values);
  // Disabled controls do not enter FormData. Keep them for tab restoration.
- for(const input of $('mixFields').querySelectorAll('[name]'))lastSpellRun.set(input.name,input.value);
+ for(const input of form.querySelectorAll('#mixFields [name],input[name^=move]'))lastSpellRun.set(input.name,input.value);
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
@@ -1239,9 +1292,10 @@ function runSpells(form){
  const setup={...f,mana:best.mana,power:best.power,mp5:best.mp5};
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
- <h3>${!best.dps?'No damage · check range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
+ <h3>${!best.dps?'No damage · check movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ ${movementPanel(priority,f,t,leaders)}
  ${talentAdvice(trial)}
  <section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
@@ -1319,6 +1373,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDefault();runSpells(e.target)}});
 document.addEventListener('input',e=>{
+ if(e.target.name==='motion')toggleMovement(e.target.form);
  if(['multi','shortCount','longCount'].includes(e.target.name))toggleMix($('spellForm'));
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;

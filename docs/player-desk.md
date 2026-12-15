@@ -260,6 +260,26 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+### Test a fight with movement
+
+Open **Movement and instant spells** in Sim. **Stand still** is the default.
+Choose **Move once** or **Move repeatedly**. For example, start at 5 seconds,
+move for 3 seconds and repeat every 10 seconds. Each pull starts its own
+pattern. A 60-second pull then has six moves and 18 seconds in motion.
+
+The caster anticipates movement. A cast can finish just as a move starts
+or start as it ends. During a move the caster can use instant spells.
+Projectiles and periodic effects continue. The model keeps the target in
+range and does not simulate unexpected interruptions or lost line of sight.
+When moves overlap, movement continues until the pull ends.
+
+**Compare sets** uses the selected pattern for gear, talent and spell
+searches. The timeline shows the main fight. The bars compare the same
+selected sets with and without movement across the whole fight plan.
+Each gain uses equipped gear under the corresponding conditions. The
+stationary bars do not repeat the full gear search. Choose **Stand still**
+and run **Compare sets** again to find the best stationary set.
+
 ### Compare fight durations
 
 In **Sim → Spell comparison**, select **Compare durations** in **Fight

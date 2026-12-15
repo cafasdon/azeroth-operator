@@ -167,6 +167,53 @@ class JointSearchTests(unittest.TestCase):
             self.assertEqual(result['best'][2],result['expected'])
 
 
+class MovementTests(unittest.TestCase):
+    def test_only_active_movement_fields_can_block_submission(self):
+        disabled=js('toggleMovement','toggleMix',"""(()=>{
+            const fields={motion:{},moveAt:{},moveFor:{},moveEvery:{value:''}};
+            return ['2','1','0','2'].map(value=>{
+                fields.motion.value=value;
+                toggleMovement({elements:{namedItem:k=>fields[k]}});
+                return [fields.moveAt.disabled,fields.moveFor.disabled,fields.moveEvery.disabled]
+            })
+        })()""",{})
+        self.assertEqual(disabled,[[False,False,False],[False,False,True],
+                                   [True,True,True],[False,False,False]])
+
+    def test_finish_on_boundary_and_fill_with_instant_spells(self):
+        plan=dict(motion=2,moveAt=2.5,moveFor=2.5,moveEvery=5)
+        result=simulate([915,8045],**plan)
+        self.assertEqual([(e['name'],e['time']) for e in result['events']],[
+            ('Lightning Bolt',0),('Earth Shock',2500),
+            ('Lightning Bolt',5000),('Earth Shock',8500)])
+        # Bolt has a 2.5 s cast. Already launched projectiles still land.
+        self.assertEqual(simulate([915],distance=10,**plan)['total'],148)
+        self.assertEqual(simulate([915],motion=1,moveAt=2.4,moveFor=3)['events'][0]['time'],5400)
+
+    def test_short_gaps_continuous_movement_and_periodic_ticks(self):
+        plan=dict(motion=2,moveAt=0,moveFor=2,moveEvery=4)
+        self.assertEqual(simulate([915],**plan)['events'],[])
+        self.assertEqual(simulate([915,8052],**plan)['total'],simulate([8052])['total'])
+        plan.update(moveAt=2.5,moveFor=5)
+        self.assertEqual(simulate([915],**plan)['total'],74)
+
+    def test_movement_resets_per_pull_and_mana_still_recovers(self):
+        plan=dict(motion=1,moveAt=0,moveFor=1)
+        pulls=chain(seconds=4,gap=1,mana=120,**plan)['pulls']
+        self.assertEqual([p['events'][0]['time'] for p in pulls],[1000,6000])
+        result=simulate([915],motion=1,moveAt=2.5,moveFor=5,mp5=60,mana=60)
+        self.assertEqual([e['time'] for e in result['events']],[0,7500])
+
+    def test_movement_can_change_best_gear(self):
+        power=AcquisitionTests.item(1,power=8)
+        mana=AcquisitionTests.item(2,mana=60)
+        def winner(**plan):
+            report=simulate([915],groups=[[power,mana]],mana=60,**plan)
+            return report['rows'][0]['set']['items'][0]['id']
+        self.assertEqual(winner(),2)
+        self.assertEqual(winner(motion=1,moveAt=2.5,moveFor=7.5),1)
+
+
 class PullTests(unittest.TestCase):
     def test_recovery_only_between_pulls_and_capped(self):
         empty=chain()

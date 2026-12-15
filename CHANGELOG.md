@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim now tests a single move or repeated movement for each pull. Compare equipped and alternative gear with and without movement.
+
 - Restore desktop refresh with a dedicated decoder. Reject positional item arrays and report unavailable vendor totals for malformed inventory sections.
 
 - Compare up to five further talent points with equipped spell damage, then test the selected Character plan against gear alternatives.
