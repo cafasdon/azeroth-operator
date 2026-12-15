@@ -1,0 +1,131 @@
+# Forever player desk and companion scope
+
+15 December 2026
+
+The player desk is a private offline HTML document. It has no web server or
+remote assets. The account, game path and snapshot location stay outside
+the UI. Treat the generated file as private character data. Only the source
+template belongs in Git. Open the generated file in a browser. The embedded
+chat preview is a snapshot and does not poll the computer.
+
+## Play loop
+
+1. Click the movable **Azeroth** button in Forever. Choose **Start inventory
+   refresh** for this session, or **Capture now** for one export. Hover over
+   the controls for help. [In-game behaviour](forever-auto-inventory.md).
+2. Click **Next turn-in** for one TomTom direction from the current quest log.
+   A second click after hand-in examines the new log. No script moves the
+   player, chooses a reward, purchases an item or accepts a quest.
+3. After a normal reload or logout, the private desktop task checks the saved
+   export, updates the character index and regenerates the dashboard when
+   needed. Refresh an open browser page to see the new file.
+4. **Today** shows a quest lead, a sourced gear candidate, XP and bag space.
+   **Gear** compares the saved loadout and the owned alternative with the
+   public shortlist. Change the goal or preview five more levels.
+   **Routes** groups turn-ins by contact and map. **Sim** compares physical
+   swings. **Character** shows skills, next ranks and observation coverage.
+5. For a planned run, copy a single source, the next stop or all remaining
+   stops. Open **Azeroth → TomTom Paste** and review the text before import.
+   A zone plot shows relative coordinates. It does not represent terrain or
+   travel time. TomTom can choose another order. Check marks are local to
+   the page and do not claim quest completion.
+
+## Why these views
+
+[Ask Mr. Robot](https://forums.askmrrobot.com/t/gear-upgrade-finder/18203)
+informed the per-slot upgrade drill-down. [Wowhead](https://www.wowhead.com/classic/news/classic-item-stat-filters-added-to-wowheads-database-292058)
+informed the item filters. The [Armory](https://worldofwarcraft.blizzard.com/en-gb/worldsoul/us/armory/character/sargeras/Armory)
+informed the character sections. [Raidbots](https://www.raidbots.com/simbot/gear)
+informed the separation of alternatives on hand and potential drops.
+These are design references. No character information is submitted to them.
+
+## MCP and evidence limits
+
+Use the existing prepare_owned_build_search tool with a companion object.
+Empty braces inside companion select the current saved level. Existing
+character selectors, source validation and replay controls still apply.
+This example previews a main-hand comparison at level 27 for a character
+at or below level 27.
+
+```json
+{"companion":{"slot":16,"target_level":27,"preset":"melee","per_slot":5,
+ "scenario":{"duration_seconds":60,"attack_power":0,"miss_percent":5,
+ "crit_percent":5,"mitigation_percent":0,"trials":256,"seed":42}}}
+```
+
+The caller can supply up to 12 item_ids, a source filter, or explicit
+stat_weights instead of a preset. Slots use the 17 native equipment indices
+with shirt and tabard omitted. The dashboard filters the first five results
+per slot. MCP filters the full pinned corpus before it ranks the matches.
+Balanced, melee, caster and survival weights are heuristics. Caster weights
+cover intellect, spirit and stamina only. The armour ceiling uses the
+highest identifiable worn type within the class limit, with cloth as
+the fallback. This conservative choice can omit valid upgrades.
+
+Each choice compares to the saved slot, including the displaced off hand
+for a two-handed replacement. Deltas across slots cannot be summed to
+construct a legal outfit. The public catalogue contains 6,043 phase-one
+records. Missing level requirements and random variants are excluded.
+Below level 60 exclude item levels more than ten above the target as a
+data-quality heuristic. The saved baseline may include modifications.
+Candidate base values exclude proc and set bonuses. Eligibility, training,
+stock, reputation, prerequisites, availability and global BiS remain
+unverified. A pin needs both reference sources to agree on item, NPC,
+relationship and names, one unphased spawn and a direct UI map entry.
+Dungeon sentinels, contradictory contacts and incompatible maps get no pin.
+
+The simple swing model uses the catalogue damage range and speed, one roll
+for misses and double critical hits, and shared random samples. The
+[reference constant](https://github.com/wowsims/forever/blob/9dc32ac8ca0d8d1b76337861d38b93c0f884af11/sim/core/constants.go#L29)
+sets 14 attack power per DPS. The dashboard uses the example scenario above.
+All candidates get the same assumptions. Attack power zero isolates weapon
+damage. A first swing at time zero makes duration relevant. Expected DPS,
+sample mean, paired delta and standard error describe these swings only.
+They do not predict class DPS. The existing full native model still needs
+level 60, a compatible capture and an explicit encounter.
+
+## Coverage ledger
+
+The profile maps all 64 current observation sections to 17 areas. Coverage
+means a recorded field, not full gameplay support. The existing
+[interaction map](../clients/forever/INTERACTIONS.md) and [policy matrix](operation-policy.md)
+retain the per-operation detail.
+
+| Player goal | What works now | Outstanding work |
+|---|---|---|
+| Progression and build | XP, talent budgets, rank search, gear comparison | Role models, levelling rotations, encounter validation |
+| Equipment and inventory | Local saved stock, slot alternatives, level previews | Joint set and proc effects, wider catalogue, training checks |
+| Quests and travel | Ready hand-ins, mapped contacts, TomTom exports | Prerequisite chains, flight costs, travel graph, dungeon entrances |
+| Professions and crafting | Skill ranks, recipe dependencies, restock and reference leads | Route by cost, skill gains and accessible recipes |
+| Economy and mail | Saved vendor, wallet, auction and mail observations where available | Reliable market history, price age and purchase advice |
+| Reputation and instances | Saved progress, lockout and source information | Unlock plans, groups and encounter-specific preparation |
+| PvP and pets | Saved flags, queues, rank and pet observations | Role-aware practice plans and pet comparisons |
+| Achievements and collections | Capture coverage, tracked goals and available collection views | Missing collection targets by zone and shared routes |
+| Controls | Explicit menu actions, passive counters, optional integrations | In-game usability and performance qualification on supported builds |
+
+## Local operation and verification
+
+The installed Windows task AzerothOperator-PlayerDesk runs the project
+virtual environment's pythonw.exe with arguments
+`-B -m tools.player_desk --sync` from the project root every two minutes,
+as the signed-in user with limited privileges. It skips concurrent runs
+and stops after one minute. Its output is
+`local-data/player-desk/Azeroth.html`. The separate pre-existing
+AzerothOperator-ExportSync task retains its configured upload destination.
+
+The config, snapshot root, inventory database, database parent and report
+folder need private ownership and permissions. Use the pinned decoder and a
+single configured export. Unknown clients, missing core sections, newer
+indexed data, equal-time conflicts or failed ACL checks stop publication.
+No automatic build migration or history removal occurs. A missing world
+cache or changed map disables the affected pins. A failed refresh leaves
+the previous dashboard on disk. Always check its capture date.
+
+Offline checks covered real stdio preparation, Lua event and button fixtures,
+TomTom duplicate pin targeting, the native export reader, private index
+replay, HTML escaping, file permissions, paired simulation, contact conflict
+handling and source links. The independent installed check matched all four
+files for Forever 0.58.0-dev. Archive SHA-256
+`6b9fc66a8046f846279ab08c2b6abbe68962b18d2532066599f54d4f2bc19e32`.
+The browser checks exercised all five views with networking disabled.
+No live game qualification or universal coverage claim follows.

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Azeroth · Player desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:var(--foreground,#e6edf6);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
+@media screen and (min-width:1px){body.standalone{background:#0b121e;padding:clamp(12px,3vw,46px);color:#e6edf6}}
+main{max-width:1050px;margin:auto;--ink:#ebf3ff;--dim:#acc1d7;--sky:#74d6f5;--gold:#f5ce86;--mint:#7ae3bf;--line:#31465c;--slate:#132135;--rad:var(--radius,15px)}
+section,article{border-radius:var(--rad);background:var(--slate);color:var(--ink);padding:16px;min-width:0}
+section{margin-bottom:12px}article{border:1px solid var(--line)}header,.row,nav,.pair,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin:0 0 14px}.pair{justify-content:space-between}.grow{flex:1;min-width:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.grid article{height:100%}.label,small{font-size:12px;color:var(--dim)}.label{letter-spacing:1.65px;font-size:10px;font-weight:750;text-transform:uppercase}
+h1,h2,h3,p{margin:0}h1{font:600 27px/1.18 Georgia,serif}h2{font:500 24px/1.22 Georgia,serif}h3{font-size:15px;line-height:1.35}p{margin:7px 0 10px;color:var(--dim)}
+b,strong,.num{font-variant-numeric:tabular-nums}.num{font-size:24px;font-weight:650}.mint{color:var(--mint)}.gold{color:var(--gold)}.sky{color:var(--sky)}.neg{color:#ffa39b}
+nav{gap:5px;margin-bottom:14px}button,select,input,textarea{font:inherit;padding:9px 12px;border-radius:9px;border:1px solid #38526a;background:#192e46;color:var(--ink);max-width:100%}
+button,select{cursor:pointer}button:hover,select:hover{border-color:var(--sky);background:#22435b}button.on,.go{color:#0c2831;background:var(--mint);border-color:transparent;font-weight:700}
+button.on:hover,.go:hover{background:#9ffada}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold)}
+nav button{flex:1;white-space:nowrap;padding:9px 7px;font-size:13px}textarea{width:100%;font:12px/1.6 monospace}
+hr{height:1px;border:0;background:var(--line);margin:13px 0}.bar{border-radius:10px;background:#2a4055;overflow:hidden;height:6px;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--mint);border-radius:10px}.track{display:flex;gap:5px;align-items:center;margin:14px 0}
+.track i{height:6px;background:#3b5166;border-radius:4px;flex:1}.track i.done{background:var(--gold)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(110deg,#193547,#133136 75%);border:1px solid #35636a}
+.hero>div{position:relative;max-width:69%}.hero svg{position:absolute;right:-5px;top:0;width:34%;height:100%;color:var(--mint)}
+.emblem{width:52px;height:52px;display:grid;place-items:center;flex:none;border-radius:50%;background:#193348;color:var(--gold);border:2px solid #bfa270;font:600 24px Georgia}
+.tag{font-size:11px;color:#c5def2;background:#253c55;display:inline-block;padding:3px 8px;border-radius:6px;margin:3px 3px 0 0}
+.list>div,.list>details{padding:12px 0;border-bottom:1px solid var(--line)}.list>*:last-child{border:0}.list>div:first-child{padding-top:4px}
+summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:34px;display:inline-grid;place-items:center;background:#1e4b50;color:var(--mint);border-radius:50%;flex-shrink:0}
+.point{display:grid;grid-template-columns:36px 1fr auto;align-items:start;gap:10px}.tools{margin:0 0 12px}.tools label{font-size:12px;display:grid;color:var(--dim);gap:4px}
+.tools input,.tools select{font-size:13px;padding:7px}.chart{background:#102031;border:1px solid #304c64;border-radius:12px;padding:10px}
+.chart svg{width:100%;max-height:230px;display:block}.side{min-width:90px;text-align:right}.route{grid-template-columns:1.2fr 1fr}
+details p{margin:6px 0}.strip{display:flex;gap:4px;margin-top:9px}.strip i{height:6px;border-radius:8px;flex:1;background:#3c5368}.strip i.ok{background:var(--mint)}
+footer{font-size:12px;opacity:.85;padding:2px 0 12px}#message{font-size:12px;color:var(--mint)}.cap{text-transform:capitalize}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.hero>div{max-width:100%}.hero svg{opacity:.14;width:56%}.side{min-width:60px}nav button{font-size:12px;padding:8px 5px}section,article{padding:14px}.point{grid-template-columns:32px 1fr}.point button{grid-column:2;justify-self:start}h1{font-size:23px}.row{gap:7px}}
+.tools label.grow{flex:1 1 155px}.tools input{min-width:0;width:100%}main{overflow-wrap:anywhere} h1{overflow-wrap:normal} </style></head><body><main><header id="head"></header><nav id="nav"></nav><div id="view"></div>
+<footer id="foot"></footer></main>
+<script>
+'use strict';
+const data=/*REPORT*/null;
+if(location.protocol==='file:')document.body.classList.add('standalone');
+const $=id=>document.getElementById(id), esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'), signed=n=>n==null?'Unknown':(n>0?'+':'')+fmt(n);
+const nice=s=>esc(s.replaceAll('_',' ')), prof=data.profile, p=prof.progress, R=data.route, stops=R.steps, L=data.level;
+const names=['','Head','Neck','Shoulders','Shirt','Chest','Waist','Legs','Feet','Wrists','Hands','Ring 1','Ring 2','Trinket 1','Trinket 2','Back','Main hand','Off hand','Ranged'];
+const jobs={165:'Leatherworking',393:'Skinning',129:'First Aid',185:'Cooking',171:'Alchemy',164:'Blacksmithing',333:'Enchanting',202:'Engineering',182:'Herbalism',186:'Mining',197:'Tailoring',356:'Fishing'};
+let tab=0,preset='balanced',target=L,slot=0,method='',stop=0,done=new Set(),query='',phrase='';
+const opts=(entries,chosen)=>entries.map(([val,title])=>`<option value="${esc(val)}" ${String(val)===String(chosen)?'selected':''}>${esc(title)}</option>`).join('');
+const bar=(n,color='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(100,Math.max(0,n))}%;background:${color}"></i></div>`;
+const btn=(label,action,cls='')=>`<button class="${cls}" data-act="${esc(action)}">${esc(label)}</button>`;
+const tag=v=>`<span class="tag">${esc(v)}</span>`;
+const src=s=>{let d=s.detail||{};return ({crafted:(jobs[d.profession===8?165:d.profession===11?197:0]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId,pvp:'PvP',unknown:'Source unknown'})[s.kind]||s.kind};
+const compass=`<svg viewBox="0 0 200 180" aria-hidden="true"><g stroke="currentColor" fill="none" opacity=".3"><circle cx="100" cy="90" r="73"/><circle cx="100" cy="90" r="63" stroke-dasharray="1 5"/><circle cx="100" cy="90" r="46"/><path d="M100 7V173M17 90H183M46 36L154 144M46 144L154 36"/></g><g transform="rotate(30 100 90)"><path fill="#efd094" d="M100 20L118 90L100 78L82 90Z"/><path fill="#6eafaa" d="M100 160L118 90L100 102L82 90Z"/></g><circle cx="100" cy="90" r="5" fill="#fff0c1"/></svg>`;
+function today(v){
+ const index=stops.findIndex((s,i)=>!done.has(i)),s=stops[index],bags=prof.bag_capacity,t=data.talents;
+ const leads=(v.slots||[]).flatMap(r=>r.choices.filter(i=>i.delta>0&&i.sources[0].kind!=='unknown').slice(0,1).map(i=>({...i,slot:r.slot}))).sort((a,b)=>b.delta-a.delta);
+ const top=leads[0],left=stops.length-done.size;
+ return `<section class="hero">${compass}<div><div class="label mint">Next stop · ${left} remaining</div>
+ <h2>${s?esc(s.label):stops.length?'Route checked off':'Review your quest log'}</h2>
+ <p>${s?esc(s.zone)+' · '+fmt(s.x_percent)+', '+fmt(s.y_percent)+'<br>'+s.quests.map(q=>esc(q.title)).join(' · '):stops.length?'All listed stops checked off. Confirm turn-ins in game.':esc(R.status.replaceAll('_',' '))}</p>
+ ${btn('Open route →','tab2','go')} ${s?btn('Copy pin','copy'+index):''}<div id="message" role="status"></div></div></section>
+ <div class="grid"><article><div class="label">Upgrade lead · ${esc(preset)}</div>
+ <h3 class="gold">${top?esc(top.name):v.status==='unavailable'?'No comparison':'No sourced gain in shortlist'}</h3><p>${top?names[top.slot]+' · '+esc(src(top.sources[0])):v.status==='unavailable'?nice(v.reason):'Try another gear goal.'}</p>
+ ${top?`<div class="num mint">${signed(top.delta)} <small>weighted points</small></div>`:''}
+ ${btn('Compare gear','tab1')}</article>
+ <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
+ ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
+ <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')}</article></div>
+ <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
+ <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
+ <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
+}
+function controls(v){
+return `<div class="tools"><label>Goal<select id="goal">${opts(Object.keys(data.views).map(k=>[k,k[0].toUpperCase()+k.slice(1)]),preset)}</select></label><label>Plan for<select id="level">${opts(Object.keys(data.views[preset].levels).map(l=>[l,'Level '+l+(+l===L?' · saved':' · preview')]),target)}</select></label></div>`;
+}
+function gear(v){
+ const pinButtons=c=>c.sources.map(s=>{
+  const key=c.item_id+'/'+s.detail?.npcId, pin=data.pins?.[key];
+  return pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+key):'';
+ }).join('');
+ const owned=data.views[preset].owned, rows=v.slots||[];
+ const list=rows.filter(r=>!slot||slot===r.slot).map(r=>{
+ const choices=r.choices.filter(x=>(!method||x.sources.some(s=>s.kind===method))&&(!query||[x.name,x.item_id,...x.sources.map(src)].join(' ').toLowerCase().includes(query)));
+ if((method||query)&&!choices.length)return '';
+ const old=r.equipped;const best=choices[0];
+ const max=Math.max(1,...choices.map(c=>c.score),old.score||0);
+ return `<details ${slot||query?'open':''}><summary><b>${names[r.slot]}</b> · ${esc(old.name||(old.empty?'Empty':'Item '+old.item_id))}<br>
+ <span class="sky">${esc(best?.name||'No matches')}</span> ${best?tag(signed(best.delta)+' pts'):''}</summary>
+ <p>Equipped · ${fmt(old.score)} points · ${r.eligible_count} catalogue matches</p>${bar(100*old.score/max,'var(--gold)')}
+ ${choices.map(c=>`<div class="pair"><b>${esc(c.name)}</b><strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${signed(c.delta)} pts</strong></div>
+ ${bar(100*c.score/max,'var(--sky)')}<small>#${c.item_id} · Level ${c.level}${c.future?' · future':''} · ${fmt(c.score)} pts${c.displaced.length>1?' · removes off hand':''}</small>
+ <div>${Object.entries(c.stats).map(([k,n])=>tag(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase()+' '+fmt(n))).join('')}</div>
+ <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${pinButtons(c)}`).join('')}</details>`;
+ }).join('');
+ return `<section><div class="pair"><h2>Gear planner</h2><strong class="mint">${signed(owned.gain)} owned points</strong></div>
+ <p>${owned.changes?.length?owned.changes.map(r=>names[r.target_slot]+' → '+(r.after?'#'+r.after.item_id+' · '+esc(r.after.storage)+' '+esc(r.after.container??'')+' / '+esc(r.after.slot):'clear')).join(', '):owned.status==='ranked'?'Keep the scored gear you own. No higher-scoring swap found.':'Owned comparison unavailable.'}</p>
+ ${controls(v)}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
+ <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. No set, proc, training, availability or full build guarantee.</small></details></section>
+ <section><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
+ <label>Source<select id="method">${opts([['','All sources'],['drop','Drops'],['crafted','Crafting'],['quest','Quests'],['soldBy','Vendors'],['pvp','PvP'],['rep','Reputation'],['unknown','Unknown']],method)}</select></label>
+ <label class="grow">Filter shortlist<input id="query" placeholder="Item, ID, boss, zone…" value="${esc(query)}"></label></div>
+ <small>Top five per slot before filters · ${fmt(v.catalogue_size)} reference items · gold shows current score</small>
+ <div class="list">${list||'<p>No matches in this shortlist.</p>'}</div></section>`;
+}
+function route(){
+ const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
+ const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
+ return `<section><div class="pair"><h2>Turn-in trail</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
+ <p>${R.ready_count} ready · ${R.unresolved.length} unresolved · ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
+ <div class="row">${btn('Copy remaining pins','all','go')}${btn('Reset','reset')}<span id="message" role="status"></span></div>
+ <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. For one ready quest, click <b>Next turn-in</b>. Copy one stop at a time to keep this order. Nothing moves automatically.</p>
+ <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
+ <div class="grid route"><article><div class="label">Itinerary</div><div class="list">
+ ${stops.map((q,i)=>`<div class="point"><button class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-label="View stop ${i+1}">${done.has(i)?'✓':i+1}</button>
+ <div><h3>${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title)).join('')}</div></div>
+ ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`).join('')}</div></article>
+ <article><div class="label">Stop ${stop+1} · ${esc(s.continent)}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
+ <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
+ <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
+ ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}</svg></div>
+ <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
+}
+function sim(v){
+ const a=v.simulation;const rows=a?.results||[],hi=Math.max(1,...rows.map(r=>r.mean_dps));
+ return `<section><h2>Main-hand simulation</h2><p>Physical swings only. These results exclude class abilities, effects, gear bonuses and off-hand attacks.</p>${controls(v)}
+ ${rows.length?`<small>${a.scenario.trials} trials · ${a.scenario.duration_seconds}s · ${a.scenario.attack_power} attack power · ${a.scenario.miss_percent}% miss · ${a.scenario.crit_percent}% crit · ${a.scenario.mitigation_percent}% mitigation</small>
+ <hr><div class="list">${[rows[0],...rows.slice(1).sort((a,b)=>b.mean_dps-a.mean_dps)].map((r,i)=>`<div><div class="pair"><b>${esc(r.name)} ${i?'':tag('Equipped')}</b><strong class="${i?'sky':'gold'}">${fmt(r.mean_dps)} DPS</strong></div>${bar(100*r.mean_dps/hi,i?'var(--sky)':'var(--gold)')}
+ <small>${r.swings} swings · expected ${fmt(r.expected_dps)}${i?' · change '+signed(r.delta_dps)+' · paired standard error '+fmt(r.paired_standard_error):''}</small></div>`).join('')}</div>`:'<p>Two compatible catalogue weapons are necessary.</p>'}</section>`;
+}
+function character(){
+ const t=data.talents;
+ return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
+ ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
+ <details><summary>Next talent ranks</summary>${(t.next_rank_options||[]).map(r=>tag('Definition '+r.definition_id+' · rank '+r.rank)).join('')||'No options recorded'}</details></section>
+ <section><h2>Character records</h2><p>${prof.observed_sections} recorded sections. Select a category for what was available at export.</p>
+ <div class="grid">${Object.entries(prof.coverage).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
+ ${f.map(([name,state])=>`<div class="pair"><small>${nice(name)}</small><small class="${state==='observed'?'mint':''}">${nice(state)}</small></div>`).join('')}</details><div class="strip">${f.map(([n,state])=>`<i class="${state==='observed'?'ok':''}"></i>`).join('')}</div></article>`}).join('')}</div></section>`;
+}
+function render(){
+ const v=data.views[preset].levels[target];
+ $('head').innerHTML=`<span class="emblem">${L}</span><div class="grow"><h1>Azeroth</h1><span style="font-size:12px">${esc(p.class_token)} · Saved ${esc(data.captured_at.slice(0,10))}</span></div><span style="font-size:12px">FOREVER &nbsp; / &nbsp; PLAYER DESK</span>`;
+ $('nav').innerHTML=['Today','Gear','Routes','Sim','Character'].map((t,i)=>btn(t,'tab'+i,i===tab?'on':'')).join('');
+ const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
+ const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
+ $('view').innerHTML=notice+(missing&&tab!==0?'':[today,gear,route,sim,character][tab](v));
+ $('foot').textContent='Offline snapshot · '+data.captured_at+' · Reload this page after a new save. No live actions.';
+}
+async function copy(text){
+ if($('paste'))$('paste').value=text;
+ try{await navigator.clipboard.writeText(text);$('message').textContent='Copied for TomTom Paste'}
+ catch{if(!$('paste')){tab=2;render()}$('paste').value=text;$('paste').select();$('message').textContent='Press Ctrl+C to copy'}
+}
+document.addEventListener('click',e=>{
+ const act=e.target.dataset.act;if(!act)return;
+ const n=Number(act.replace(/\D/g,''));
+ if(act.startsWith('vendor')){
+  const pin=data.pins[act.slice(6)];
+  let feedback=e.target.nextElementSibling;
+  if(!feedback||!feedback.matches('textarea')){
+   feedback=document.createElement('textarea');feedback.readOnly=true;feedback.rows=2;
+   feedback.setAttribute('aria-label','TomTom source waypoint');e.target.after(feedback)
+  }
+  feedback.value=pin.command;
+  if(navigator.clipboard)navigator.clipboard.writeText(pin.command).then(()=>e.target.textContent='Copied · Open TomTom Paste').catch(()=>feedback.select());
+  else feedback.select();
+  return
+ }
+ if(act.startsWith('copy')){stop=n;return copy(stops[n].command)}
+ if(act==='all'){const text=stops.filter((_,i)=>!done.has(i)).map(s=>s.command).join('\n');if(text)return copy(text);$('message').textContent='All stops checked off';return}
+ if(act.startsWith('tab')){tab=n;if(tab===2)stop=Math.max(0,stops.findIndex((_,i)=>!done.has(i)));if(!tab)target=L}
+ if(act.startsWith('pick'))stop=n;
+ if(act==='reset'){done.clear();stop=0}
+ if(act.startsWith('done')){if(done.has(n)){done.delete(n);stop=n}else{done.add(n);stop=Math.max(0,stops.findIndex((_,i)=>!done.has(i)))}}
+ render()
+});
+document.addEventListener('change',e=>{
+ const el=e.target;if(el.tagName!=='SELECT')return;
+ if(el.id==='goal')preset=el.value;if(el.id==='level')target=Number(el.value);
+ if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
+});
+document.addEventListener('input',e=>{if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
+render();
+</script></body></html>

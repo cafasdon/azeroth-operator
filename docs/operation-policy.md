@@ -1,5 +1,16 @@
 # Operation scope and evidence
 
+## Forever companion update, 15 December 2026
+
+The [Forever menu](forever-auto-inventory.md) adds a player-enabled session
+capture mode to the older manual export flow. Inventory events can refresh
+the same observation outside combat. A player click can ask TomTom to mark
+one current quest contact or open its paste window. The desktop exports
+text for review. It never inserts text, controls movement, writes to the
+game's SavedVariables or triggers reload. The [desktop refresh](player-desk.md)
+indexes the saved export locally. Existing remote sync is separate.
+These are development capabilities with offline tests only.
+
 ## Optional public knowledge companion
 
 The local public knowledge stdio companion exposes read-only

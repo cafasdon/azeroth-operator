@@ -1,5 +1,11 @@
 # Changelog
 
+- Add the private Forever player desk, a 17-area saved profile, a catalogue
+  upgrade finder, level previews and paired physical swing comparisons.
+  Link quest contacts and corroborated vendor and drop locations to TomTom.
+  Refresh the owner index from saved exports without game input.
+  See [scope and evidence](docs/player-desk.md).
+
 - Forever 0.58.0-dev adds a movable Azeroth menu, hover help, optional
   session inventory refresh and a direct QuestieDB to TomTom turn-in button.
   No chat command is necessary. See [the menu guide](docs/forever-auto-inventory.md).

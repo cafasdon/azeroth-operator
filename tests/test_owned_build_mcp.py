@@ -157,6 +157,18 @@ class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
             replay=await session.call_tool('evaluate_owned_build_window',dict(expected_search_id=default['search_id']))
             self.assertFalse(replay.isError)
             self.assert_plan_replay(default,json.loads(replay.content[0].text))
+            from tools.player_desk import SCENARIO
+            response=await session.call_tool('prepare_owned_build_search',dict(companion=dict(scenario=SCENARIO)))
+            self.assertFalse(response.isError)
+            report=json.loads(response.content[0].text)
+            self.assertEqual(report['snapshot_id'],default['snapshot_id'])
+            self.assertEqual(report['profile']['progress']['level'],default['character_level'])
+            self.assertTrue(report['route']['draft_only'])
+            self.assertFalse(report['game_execution'])
+            self.assertEqual(len(report['upgrades']['slots']),17)
+            self.assertNotIn('account_key',response.content[0].text)
+            self.assertNotIn('Player-',response.content[0].text)
+            self.assertNotIn('Item-',response.content[0].text)
             if os.environ.get('AZEROTH_OWNED_MCP_EVIDENCE'):
                 Path(os.environ['AZEROTH_OWNED_MCP_EVIDENCE']).write_bytes((json.dumps(dict(all_three_tools_discovered=True,
                     actual_saved_default_and_explicit_same_capture=True,observed_objective_evaluated=True,

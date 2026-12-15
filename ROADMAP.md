@@ -1,5 +1,15 @@
 # Delivery and verification ledger
 
+## Forever checkpoint — 15 December 2026
+
+The [player desk ledger](docs/player-desk.md) maps 64 observation sections
+to 17 areas, with implementation gaps by player goal. Forever 0.58.0-dev
+adds optional event-driven inventory capture and player-selected directions.
+The installed files match the package. Live UI, capture cost and navigation
+remain unqualified. The initial release compares observed and catalogue
+items, with a separate physical swing model. Broader role simulation,
+verified acquisition constraints, terrain and multi-goal plans remain open.
+
 ## Current operational checkpoint — 2026-11-04
 
 - Public MCP: fourteen tools; importer and reader support macro, binding, equipment, bag and saved-talent operation data. Preparation is external; execution requires player review and Apply in the addon.

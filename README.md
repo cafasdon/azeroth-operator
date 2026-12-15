@@ -1,5 +1,12 @@
 # Azeroth Operator
 
+Start with the [Forever player desk](docs/player-desk.md) and the
+[in-game menu](docs/forever-auto-inventory.md). Open the generated
+`local-data/player-desk/Azeroth.html` in a browser for the private dashboard.
+In game, click **Azeroth** below the minimap. For MCP clients, call
+`prepare_owned_build_search` with `{"companion":{}}` for the saved character,
+upgrade sources, coverage, and TomTom turn-in draft.
+
 The [owned character source](docs/ADR-112-owned-build-source.md) binds saved
 optimiser input to one account, exact client and hash-checked capture. The saved
 addon export supplies the default character; an explicit name and realm override
