@@ -26,11 +26,15 @@ def achievements(sections):
                 points=sections.get('achievements',{}).get('total_points'))
 
 
-def build(snapshot,world,areas):
+def build(snapshot,world,areas,continents=None):
     sections=snapshot['sections']
     results={}
     report=dict(records=results,achievements=achievements(sections),
                 bags='bags' in sections,here=sections.get('player_map_position',{}).get('map_id'))
+    report['continents']=continents or {}
+    position=sections.get('player_map_position',{})
+    if report['here'] and all(type(position.get(k)) in (int,float) and 0<=position[k]<=1 for k in ('x','y')):
+        report['origin']=[100*position['x'],100*position['y']]
     stock=Counter()
     prices={}
     for slots in sections.get('bags',{}).values():
@@ -47,9 +51,17 @@ def build(snapshot,world,areas):
         fields=record['fields']
         entry=results[key]=dict(name=fields['name'])
         if kind in ('npc','object'):
-            point=_pin(fields,areas,report['here']) if areas else None
+            point=_pin(fields,areas,report['here'],'Guide',continents) if areas else None
             if point:
                 entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
+                if kind=='npc':
+                    friendly=fields.get('friendlyToFaction')
+                    if friendly and (not opposite or friendly!=opposite):
+                        entry['skipLoot']=True
+                    if (friendly in ('A','H') and not opposite) or isinstance(friendly,dict):
+                        entry['skipVendor']=True
+                    if fields.get('minLevel',0)>0:
+                        entry['minLevel']=fields['minLevel']
         if kind in ('item','quest') and fields.get('requiredLevel',0)>0:
             entry['level']=fields['requiredLevel']
         if kind=='item' and stock[identity]:

@@ -7,6 +7,44 @@ from tools.forever_world import World
 from tests.test_desk_models import js
 
 
+class SupplyRouteTests(unittest.TestCase):
+    def route(self, stock, records, **options):
+        guide=dict(records=records,here=1,origin=[10,10],continents={1:3,2:3,3:4})
+        return js('supplyRoute','supplyPanel',"""
+            supplyRoute(new Map(d.stock.map(m=>[m.id,m])),d.guide,22,
+                        new Set(d.skip),new Set(d.done),d.vendorsOnly)
+            """,dict(stock=stock,guide=guide,**options))
+
+    def test_shortfalls_and_shared_stops(self):
+        stock=[dict(id=i,total=5,have=1,made=2) for i in range(1,6)]
+        stock[2]['have']=None
+        stock[3]['made']=4
+        records={'i1':{'links':{'Buy from':['n1','n2']}},
+                 'i2':{'links':{'Loot from':['n2','n3','n4','n5']}},
+                 'n1':dict(spot=['Home',1,10,10,'near']),
+                 'n2':dict(spot=['Home',1,60,40,'shared']),
+                 'n3':dict(spot=['Home',1,10,10,'friendly'],skipLoot=True),
+                 'n4':dict(spot=['Home',1,10,10,'high'],minLevel=23),
+                 'n5':dict(spot=['Home',1,99,99,''])}
+        result=self.route(stock,records)
+        self.assertEqual([s['key'] for s in result['steps']],['n2'])
+        self.assertEqual([i['need'] for i in result['steps'][0]['items']],[2,2])
+        self.assertEqual(result['unknown'],[stock[2]])
+        self.assertEqual([m['id'] for m in result['unmapped']],[5])
+        for options in [dict(skip=['n2']),dict(vendorsOnly=True)]:
+            r=self.route(stock,records,done=[5],**options)
+            self.assertEqual([s['key'] for s in r['steps']],['n1'])
+            self.assertEqual([m['id'] for m in r['unmapped']],[2])
+
+    def test_map_then_distance_then_continent(self):
+        stock=[dict(id=1,total=1,have=0,made=0)]
+        records={'i1':{'links':{'Buy from':['n1','n2','n3','n4','n5']}}}
+        for i,zone in enumerate([3,2,1,1,1],1):
+            records['n'+str(i)]=dict(spot=['Zone',zone,15-i,10,'pin'],skipVendor=i==5)
+        self.assertEqual(self.route(stock,records)['steps'][0]['key'],'n4')
+        self.assertEqual(self.route(stock,records,skip=['n3','n4'])['steps'][0]['key'],'n2')
+
+
 class MaterialPlanTests(unittest.TestCase):
     def plan(self, recipes, orders, expand=True):
         return js('materialPlan','workshop','''(()=>{

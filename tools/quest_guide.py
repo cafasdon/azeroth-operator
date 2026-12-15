@@ -6,9 +6,11 @@ def _values(row, key):
     return (row.get(key) or {}).values()
 
 
-def _pin(fields, areas, here):
+def _pin(fields, areas, here, title='Quest objective', continents=None):
     # Use an actual listed point near the group centre, never a synthetic coordinate.
     groups = []
+    regions = continents or {}
+    home = regions.get(here)
     for area, pairs in (fields.get('spawns') or {}).items():
         if int(area) not in areas:
             continue
@@ -16,7 +18,8 @@ def _pin(fields, areas, here):
         points = [(p.get('1'), p.get('2')) for p in pairs.values() if not p.get('3')
                   and all(type(p.get(k)) in (int,float) and 0 < p[k] < 100 for k in ('1','2'))]
         if points:
-            groups.append((map_id != here, -len(points), map_id, zone, points))
+            priority = 0 if map_id == here else 1 if home and regions.get(map_id) == home else 2
+            groups.append((priority, -len(points), map_id, zone, points))
     if not groups:
         return
     _, _, map_id, zone, points = min(groups)
@@ -24,7 +27,7 @@ def _pin(fields, areas, here):
     x, y = min(points, key=lambda p: (p[0]-cx)**2+(p[1]-cy)**2)
     step = dict(label=fields['name'], ui_map_id=map_id, x_percent=x, y_percent=y)
     try:
-        command = prepare_route('Quest objective', [step])['manual_import_text']
+        command = prepare_route(title, [step])['manual_import_text']
     except ValueError:
         return
     return dict(step, zone=zone, command=command)

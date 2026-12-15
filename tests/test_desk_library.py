@@ -26,6 +26,26 @@ class GuideTests(unittest.TestCase):
     def read(self):
         return build(dict(sections=self.sections),SimpleNamespace(records=self.records),{9:(42,'Zone')})
 
+    def test_supply_source_prefers_home_continent_before_spawn_count(self):
+        self.sections['player_map_position']=dict(map_id=1,x=.1,y=.2)
+        spot={'1':20,'2':40}
+        self.add('object',9,'Deposit',spawns={'2':{'1':spot},'3':{'1':spot,'2':spot}})
+        areas={2:(2,'Near'),3:(3,'Far')}
+        report=build(dict(sections=self.sections),SimpleNamespace(records=self.records),
+                     areas,{1:'West',2:'West',3:'East'})
+        self.assertEqual(report['records']['o9']['spot'][:2],['Near',2])
+
+    def test_origin_and_faction(self):
+        self.sections['player_map_position']=dict(map_id=42,x=.5,y=.25)
+        report=self.read()
+        self.assertEqual(report['origin'],[50,25])
+        self.assertTrue(report['records']['n3']['skipLoot'])
+        self.sections['player_map_position']['x']=3
+        self.sections['stats']={}
+        report=self.read()
+        self.assertNotIn('origin',report)
+        self.assertTrue(report['records']['n3']['skipVendor'])
+
     def test_sources_chains_and_stock(self):
         r=self.read()['records']
         self.assertEqual(r['i1']['links']['Buy from'],['n3'])

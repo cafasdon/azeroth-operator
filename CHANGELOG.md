@@ -1,5 +1,7 @@
 # Changelog
 
+- Build TomTom supply routes for missing craft materials. Group shared stops, filter vendors and keep unmapped items visible.
+
 - Compare saved caster recipes against worn gear and eligible bag swaps. Plan the materials for a result, make missing components and copy the shopping list.
 
 - Copy the best owned caster swaps from Sim to the 0.64.0-dev Forever menu. Match each saved copy against current equipment before a player-reviewed swap.

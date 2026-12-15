@@ -110,6 +110,14 @@ crafts are final products and do not supply other requested crafts.
 IDs. Switch to **Use direct materials** to buy or gather the components
 instead. Neither option crafts items or spends gold.
 
+**Open supply route** groups missing materials by direct source. It favours
+the saved map and continent. Each source has one representative location.
+This is a list of leads. It cannot check travel access, stock or drop rates.
+Select **Vendors only**, **Avoid this stop** or **Collected** to adjust the
+route. **Copy remaining pins** prepares the list for **TomTom Paste**.
+Checkmarks do not change bag counts. A change to the craft list clears
+the checkmarks and skipped stops. Unmapped materials stay visible.
+
 ## Why these views
 
 [Ask Mr. Robot](https://forums.askmrrobot.com/t/gear-upgrade-finder/18203)
