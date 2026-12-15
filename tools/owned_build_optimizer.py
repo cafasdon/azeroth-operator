@@ -7,7 +7,7 @@ from copy import deepcopy
 from tools import build_search as wire, gear_builds as gear, talent_builds as talents
 from tools import joint_build_optimizer as joint, positional_equipment as layout
 from tools import run_forever_sim as adapter
-from tools import level_gear, level_talents
+from tools import level_gear, level_talents, upgrade_finder, companion_profile, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json, saved_call
 from tools.sync_exports import absolute, ordinary
 
@@ -126,11 +126,18 @@ class OwnedBuildOptimizer:
         return [dict(item=variants[k], count=copies[k]) for k in sorted(copies)], slots, dict(reasons)
 
     async def prepare(self, character=None, model=None, gear_choices=None, talent_choices=None, offset='0', limit=16,
-                      stat_weights=None, talent_weights=None):
+                      stat_weights=None, talent_weights=None, companion=None):
         window(offset, limit)
         arguments = bounded(dict(character=character, model=model, gear_choices=gear_choices, talent_choices=talent_choices))
         character, model, gear_choices, talent_choices = (arguments[k] for k in arguments)
         observed = model is None and gear_choices is None and talent_choices is None
+        if companion is not None:
+            if not observed or type(companion) is not dict or ('preset' in companion and stat_weights is not None):
+                raise ValueError(ERROR)
+            companion = bounded(companion)
+            arguments['companion'] = companion
+            if 'preset' in companion:
+                stat_weights = upgrade_finder.PRESETS[companion['preset']]
         if observed:
             if offset != '0':
                 raise ValueError(ERROR)
@@ -168,7 +175,16 @@ class OwnedBuildOptimizer:
             allocation = level_talents.optimise(snapshot, talent_weights)
             report.update(gear=ranked, talents=allocation, objective='weighted_observations',
                           native_simulation_blockers=list(reasons))
-            if ranked['status'] == 'ranked' or 'score_gain' in allocation:
+            if companion is not None:
+                finder = upgrade_finder.find(snapshot, self.catalogue, companion, ranked.get('weights', {}))
+                world = self.catalogue.parent.parent/'world-reference'/'forever-world.jsonl'
+                addons = self.source.export.parent.parent.parent.parent.parent/'Interface'/'AddOns'
+                route = companion_routes.routes(snapshot, world, addons)
+                finder['pins'] = companion_routes.gear_pins([finder], world, addons)
+                report.update(profile=companion_profile.profile(snapshot), upgrades=finder, route=route,
+                              simulation_performed=bool((finder.get('simulation') or {}).get('results')))
+            if (ranked['status'] == 'ranked' or 'score_gain' in allocation or
+                    any(row['choices'] for row in report.get('upgrades',{}).get('slots',[]))):
                 report.update(status='optimised', plan_only=False, objective_evaluated=True,
                               blocked_reasons=[], total_decimal='1')
             else:
@@ -286,7 +302,7 @@ def main():
     try:
         source = OwnedBuildSource(read_json(args.source, 64*1024))
         request = read_json(args.input, wire.MAX_INPUT_BYTES)
-        if type(request) is not dict or set(request)-{'character', 'model', 'gear_choices', 'talent_choices', 'offset', 'limit', 'stat_weights', 'talent_weights'}:
+        if type(request) is not dict or set(request)-{'character', 'model', 'gear_choices', 'talent_choices', 'offset', 'limit', 'stat_weights', 'talent_weights', 'companion'}:
             raise ValueError(ERROR)
         optimizer = OwnedBuildOptimizer(source, args.catalogue, args.probe, args.engine)
         print(wire.encoded(asyncio.run(optimizer.prepare(**request))))

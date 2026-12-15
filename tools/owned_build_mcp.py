@@ -7,7 +7,7 @@ import os
 import stat
 from jsonschema import validate as validate_schema
 
-from tools import build_search as wire, gear_builds, talent_builds, level_gear
+from tools import build_search as wire, gear_builds, talent_builds, level_gear, upgrade_finder
 from tools.owned_build_optimizer import OwnedBuildOptimizer, bounded, STORAGE
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.simulation_cache import SimulationCache, private_windows_path
@@ -31,6 +31,7 @@ def schemas():
     return {LIST: obj(dict(offset=dict(type='integer', minimum=0, maximum=1024, default=0),
                           limit=dict(type='integer', minimum=1, maximum=64, default=20))),
             PREPARE: obj(shared | dict(model=dict(anyOf=[dict(type='object'), dict(type='null')]),
+                companion=upgrade_finder.options_schema(),
                 stat_weights=dict(type='object', minProperties=1, maxProperties=32,
                     propertyNames=dict(pattern='^'+level_gear.TOKEN+'$', maxLength=96),
                     additionalProperties=dict(type='integer', minimum=1, maximum=10000),
@@ -112,7 +113,7 @@ def serve(optimizer):
     async def list_tools():
         return [Tool(name=name, inputSchema=schema, description=DESCRIPTION + {
             LIST: 'List saved characters and captured storage counts, without historical or shared banks.',
-            PREPARE: 'Use offset zero for observed stats and optional talent weights. Supply a model for native windows.',
+            PREPARE: 'Set companion={} for a saved profile, upgrade finder and TomTom draft. Optional scenario compares main-hand swings. Use a separate model for native windows.',
             EVALUATE: 'Evaluate a remembered search window; repeat the same explicit selector if used at preparation.'}[name],
             annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
             for name, schema in schemas().items()]
