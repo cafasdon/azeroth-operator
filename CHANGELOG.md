@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare saved bag upgrades with potential gear in Sim. Check item exclusions, search learned spell ranks and rerun the gear comparison with a suggested priority.
+
 - Add level-specific spell and gear comparisons in the offline Forever desk. Compare 166 learned ranks across five classes with adjustable fight assumptions and selected Shaman talents.
 
 - Add an opt-in Forever 0.61.0-dev local fight recorder, damage breakdown, measured weapon projections and a chronological prediction check.

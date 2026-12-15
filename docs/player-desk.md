@@ -165,6 +165,23 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+Select **Bags only** for upgrades you already own, or **Bags + potential gear**
+for the combined search. The catalogue filters only affect potential gear.
+The bag check uses the saved copy's stats and shows its bag and slot. Bank
+items do not enter the search. Where a bag option matches a catalogue item
+ID, the observed copy replaces the hypothetical version. Open **In your bags**
+for exclusions. A missing capture, unsupported item or unknown catalogue ID
+does not prove you have no upgrade.
+
+**Optimise your spell priority** tests every ordered selection of one to
+three different supported spells, including lower ranks. It runs separately
+for equipped gear, the leading bag alternative and the leading set with
+catalogue targets at the selected priority. It tests these alternatives
+even when they tie or lose to your current gear. The individual swap list
+shows the change for each eligible copy against your current equipment. Equal stat profiles share a search. Use the suggested priority to
+repeat the full gear comparison. This does not exhaustively cross every
+priority with every item combination.
+
 The comparison keeps worn items as the baseline and adds selected alternatives
 from the caster shortlist. It only varies independent armour, cloak and neck
 slots with known deltas. It excludes unique or limited items and candidates

@@ -1,7 +1,10 @@
 """Independent caster swaps against the exact saved equipment at this level."""
+from collections import Counter
 from pathlib import Path
 
 from tools import upgrade_finder
+from tools.level_gear import SLOTS as targets
+from tools.owned_build_optimizer import locations
 
 
 CATALOGUE = Path(__file__).resolve().parents[1] / 'local-data/forever/catalogue.json'
@@ -13,6 +16,14 @@ def _observed(stats):
     mana = stats.get('ITEM_MOD_MANA_SHORT', 0) + 15 * stats.get('ITEM_MOD_INTELLECT_SHORT', 0)
     power = stats.get('ITEM_MOD_SPELL_POWER_SHORT', 0) + stats.get('ITEM_MOD_SPELL_DAMAGE_DONE_SHORT', 0)
     return mana, power, stats.get('ITEM_MOD_MANA_REGENERATION_SHORT', 0)
+
+
+def _valid_baseline(slot, worn, copies):
+    if worn.get('count', 1) != 1 or worn.get('guid') and copies[worn['guid']] != 1:
+        return False
+    location = worn.get('equip_location')
+    return (location is None or
+            location.startswith('INVTYPE_') and slot in targets.get(location[8:], ()))
 
 
 def choices(snapshot, views):
@@ -30,6 +41,7 @@ def choices(snapshot, views):
     catalogue, _ = upgrade_finder.load(CATALOGUE)
     items = {item['id']: item for item in catalogue['items']}
     equipped = {int(k): v for k, v in sections['equipment'].items()}
+    copies = Counter(i['guid'] for i, _ in locations(snapshot)[0].values() if i.get('guid'))
     rows = []
     for row in view['slots']:
         slot, current = row['slot'], row['equipped']
@@ -42,6 +54,8 @@ def choices(snapshot, views):
             label, stats = 'Empty', {}
         else:
             if current.get('item_id') != worn['item_id'] or 'native_stats' not in worn:
+                continue
+            if not _valid_baseline(slot, worn, copies):
                 continue
             label = current.get('name') or f"Item #{worn['item_id']}"
             stats = worn['native_stats']
@@ -62,3 +76,67 @@ def choices(snapshot, views):
         if options:
             rows.append(dict(slot=slot, current=label, options=options))
     return rows
+
+
+def bag_choices(snapshot, raw):
+    """Check each saved physical copy against the same rules as potential gear."""
+    sections = snapshot['sections']
+    report = dict(observed='bags' in sections, options=[], excluded=[])
+    copies = Counter(i['guid'] for i, _ in raw.values() if i.get('guid'))
+    pending = []
+    for (storage, bag, index), (item, count) in sorted(raw.items()):
+        if storage != 'bags':
+            continue
+        location = item.get('equip_location')
+        if location == 'INVTYPE_NON_EQUIP_IGNORE':
+            continue
+        slots = targets.get((location or '').removeprefix('INVTYPE_'), ())
+        entry = dict(id=item['item_id'], bag=int(bag), index=int(index))
+        if len(slots) != 1 or slots[0] not in SLOTS or not (location or '').startswith('INVTYPE_'):
+            reason = 'unsupported or unknown slot'
+        elif type(entry['id']) is not int or not 1 <= entry['id'] <= 2147483647:
+            reason = 'outside catalogue ID range'
+        elif count != 1 or (item.get('guid') and copies[item['guid']] != 1):
+            reason = 'uncertain item count or duplicate copy'
+        elif type(item.get('required_level')) is not int or item['required_level'] > sections['stats']['level']:
+            reason = 'above level or unknown requirement'
+        elif 'native_stats' not in item or 'equipment' not in sections:
+            reason = 'missing item or equipment data'
+        else:
+            pending.append((entry, slots[0], item['native_stats']))
+            continue
+        report['excluded'].append(dict(entry, reason=reason))
+
+    ids = sorted({entry['id'] for entry, _, _ in pending})
+    checked, missing = {}, {}
+    for start in range(0, len(ids), 12):
+        view = upgrade_finder.find(snapshot, CATALOGUE, dict(item_ids=ids[start:start+12]),
+                                   upgrade_finder.PRESETS['caster'])
+        missing.update(view.get('unmatched_items', {}))
+        for row in view.get('slots', []):
+            for option in row['choices']:
+                checked[row['slot'], option['item_id']] = (row['equipped'], option)
+    for entry, slot, stats in pending:
+        pair = checked.get((slot, entry['id']))
+        worn = sections['equipment'].get(str(slot))
+        if not pair:
+            reason = missing.get(str(entry['id']), 'unconfirmed eligibility or slot').replace('_', ' ')
+        elif any(x.get('unique') or x.get('limit_category') for x in pair) or pair[1]['effects_unscored']:
+            reason = 'unique, limited or special effect'
+        elif worn is not None and 'native_stats' not in worn:
+            reason = 'missing equipped stats'
+        elif worn is not None and not _valid_baseline(slot, worn, copies):
+            reason = 'conflicting equipped slot or copy'
+        else:
+            before = worn['native_stats'] if worn else {}
+            mana, power, regen = _observed(stats)
+            old_mana, old_power, old_regen = _observed(before)
+            intellect = 'ITEM_MOD_INTELLECT_SHORT'
+            delta = dict(mana=mana-old_mana, power=power-old_power, mp5=regen-old_regen,
+                         intellect=stats.get(intellect, 0)-before.get(intellect, 0))
+            if any(delta.values()):
+                report['options'].append(dict(entry, slot=slot, name=pair[1]['name'], **delta))
+                continue
+            reason = 'no change to modelled stats'
+        report['excluded'].append(dict(entry, reason=reason))
+    return report

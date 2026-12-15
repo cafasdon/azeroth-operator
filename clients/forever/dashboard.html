@@ -223,10 +223,78 @@ function compareSpells(priority,f,t,groups){
  rows.sort((a,b)=>b.dps-a.dps||a.set.items.length-b.set.items.length);
  return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0)}
 }
+function poolGroups(bags,gear){
+ const slots=new Map();
+ for(const x of bags){
+  if(!slots.has(x.slot))slots.set(x.slot,[]);
+  slots.get(x.slot).push(x);
+ }
+ for(const g of gear){
+  const owned=slots.get(g.slot)||[];
+  slots.set(g.slot,[...owned,...g.options.filter(x=>!owned.some(i=>i.id===x.id))]);
+ }
+ return [...slots.values()]
+}
+function bestPriority(spells,row,f,t){
+ const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5};
+ let count=0,dps=-1,order=[];
+ function test(priority){
+  for(const spell of spells){
+   if(priority.some(x=>x.name===spell.name))continue;
+   const next=[...priority,spell];
+   const result=castSequence(next,fight,t);
+   count++;
+   if(result.dps>dps||result.dps===dps&&next.length<order.length){
+    dps=result.dps;order=next;
+   }
+   if(next.length<3)test(next);
+  }
+ }
+ test([]);
+ return {count,dps,order}
+}
 function spellTalents(){
  const ranks=Object.fromEntries((data.talents.trees||[]).flatMap(tree=>tree.nodes.filter(n=>n.rank).map(n=>[n.name,n.rank])));
  const r=data.lab.shaman?ranks:{};
  return {discount:r.Convection||0,damage:r.Concussion||0,reverb:r.Reverberation||0,knowledge:r['Ancestral Knowledge']||0,ranks}
+}
+function bagPanel(bags){
+ if(!bags.observed)return '<p>No bag snapshot available. Save your character again to check owned upgrades.</p>';
+ const where=x=>`#${x.id} · bag ${x.bag}, slot ${x.index}`;
+ return `<details><summary>In your bags · ${bags.options.length} eligible · ${bags.excluded.length} excluded</summary>
+ ${bags.options.map(x=>`<p>${esc(x.name)} · ${where(x)}<br>${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</p>`).join('')}
+ ${bags.excluded.map(x=>`<p>${where(x)} · ${esc(x.reason)}</p>`).join('')}
+ <small>Uses saved bag stats. Confirm the item and any binding prompt in game.</small></details>`
+}
+function singleSwaps(bags,priority,f,t){
+ if(!bags.length)return '';
+ const swaps=bags.map(x=>{
+  const r=compareSpells(priority,f,t,[[x]]);
+  const alt=r.rows.find(row=>row!==r.current);
+  const delta=alt?alt.dps-r.current.dps:0;
+  const score=r.skipped?'Check baseline stats':fmt(alt?.dps??r.current.dps)+' DPS ('+signed(delta)+')';
+  return {x,score,delta}
+ });
+ swaps.sort((a,b)=>b.delta-a.delta);
+ return `<details open><summary>Each bag swap on its own</summary><div class="list">${swaps.map(({x,score})=>
+  `<div class="pair"><span>${esc(x.name)} <small>bag ${x.bag}, slot ${x.index}</small></span><b>${score}</b></div>`).join('')}</div></details>`
+}
+function rankAdvice(spells,entries,f,t){
+ const seen=new Set();
+ let cards='';
+ for(const [label,row] of entries){
+  const key=[row.mana,row.power,row.mp5].join('/');
+  if(seen.has(key))continue;
+  seen.add(key);
+  const result=bestPriority(spells,row,f,t);
+  if(!result.dps)continue;
+  cards+=`<article><div class="label">${label} · ${result.count.toLocaleString()} priorities</div>
+  <small>${row.set.items.map(x=>esc(x.name)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':' #'+x.id)).join(' + ')}</small>
+  <h3>${result.order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</h3>
+  <p>${fmt(result.dps)} DPS · ${signed(result.dps-row.dps)} with this gear</p>
+  <button type="button" data-rotation="${result.order.map(x=>x.id).join(',')}">Use this priority and compare again</button></article>`;
+ }
+ return cards?`<hr><h3>Optimise your spell priority</h3><p>Best order of up to three distinct learned spells, including lower ranks. Tests equipped and leading sets from this run once per stat profile. Changing priorities can change which gear wins.</p><div class="grid">${cards}</div>`:''
 }
 function spellLab(){
  const lab=data.lab;
@@ -249,9 +317,10 @@ function spellLab(){
  <p>${lab.shaman?'Convection reduces mana cost. Concussion affects Lightning Bolt and Earth Shock. Reverberation reduces the shared shock cooldown. Ancestral Knowledge adjusts intellect changes only. ':''}Fixed hit and crit chances. Direct and periodic crits add 50%. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Continuous mana recovery. No procs, resists, movement, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
- <details><summary>Choose potential gear · ${lab.gear.length} slots</summary><p>Each slot also tests the item you wear. The shortlist comes from Gear → Caster at level ${L}. Tied stat totals share one result.</p>
- <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">Keep equipped</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
- <hr><button class="go" type="submit">Compare sets</button></form><div id="spellResult" aria-live="polite"></div></section>`
+ <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. Tied stat totals share one result.</p>
+ <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
+ ${bagPanel(lab.bags)}
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="all">Bags + potential gear</option><option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 let lastSpellRun;
 function runSpells(form){
@@ -259,23 +328,43 @@ function runSpells(form){
  lastSpellRun=values;
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
- const groups=lab.gear.map(g=>g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot))));
+ const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
+ const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),t=spellTalents();
- const report=compareSpells(priority,f,t,groups);
- if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices.';return}
+ const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
+ const report=values.get('pool')==='bags'?owned:compareSpells(priority,f,t,poolGroups(bags,selected));
+ if(!owned){box.textContent='The bag search exceeds 16,384 stat sets.';return}
+ if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices or switch to bags only.';return}
  const {current,rows,count,skipped}=report,best=rows[0];
- const show=r=>`<div><div class="pair"><b>${r===current?'Equipped':r.set.items.map(x=>esc(x.name)+' #'+x.id).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
+ const bagBest=owned?.rows[0],gain=bagBest&&bagBest.dps>current.dps;
+ const show=(r,label)=>`<div><div class="label">${label}</div><div class="pair"><b>${!r.set.items.length?'Equipped':r.set.items.map(x=>esc(x.name)+' #'+x.id+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
  ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} power · ${fmt(r.mp5)} MP5 · ${r.set.count.toLocaleString()} equivalent sets</small></div>`;
+ const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible changes in bags':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
+ const leaders=[['Equipped',current]];
+ const bagLeader=owned.rows.find(r=>r.set.items.length);
+ const targetLeader=rows.find(r=>r.set.items.some(i=>i.bag==null));
+ if(bagLeader)leaders.push(['Bag alternative',bagLeader]);
+ if(targetLeader)leaders.push(['Target alternative',targetLeader]);
  const trace=castSequence(priority,{...f,mana:best.mana,power:best.power,mp5:best.mp5},t);
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${fmt(f.seconds)} seconds</div>
  <h3>${!best.dps?'No damage · check range, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+signed(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${rows.length} distinct stat totals · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
- <div class="list">${show(current)}${rows.filter(x=>x!==current).slice(0,3).map(show).join('')}</div>
- <div class="row">${best.set.items.map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
+ <div class="list">${show(current,'Baseline')}${gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>'}${rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')}</div>
+ ${singleSwaps(bags,priority,f,t)}
+ <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
  <details><summary>Top result · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
- ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>`
+ ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
+ ${rankAdvice(lab.spells,leaders,f,t)}`
 }
+document.addEventListener('click',e=>{
+ const priority=e.target.closest('button[data-rotation]')?.dataset.rotation;
+ if(!priority)return;
+ const form=$('spellForm'),ids=priority.split(',');
+ for(let i=0;i<3;i++)form.elements.namedItem('pick'+i).value=ids[i]||'';
+ form.requestSubmit();
+ $('spellResult').scrollIntoView({block:'start'});
+});
 document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDefault();runSpells(e.target)}});
 document.addEventListener('input',e=>{if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
 

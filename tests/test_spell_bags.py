@@ -1,0 +1,79 @@
+import unittest
+from tools import spell_gear, level_spells
+from tools.owned_build_optimizer import locations
+from tests.test_desk_models import js
+
+
+def item(**changes):
+    copy = dict(item_id=4320, required_level=20, equip_location='INVTYPE_FEET', count=1,
+                native_stats={'ITEM_MOD_INTELLECT_SHORT': 4, 'ITEM_MOD_SPELL_POWER_SHORT': 3})
+    copy.update(changes)
+    return copy
+
+
+class BagSimulation(unittest.TestCase):
+    def setUp(self):
+        self.sections = dict(stats={'level':22, 'class':'SHAMAN', 'faction':'Alliance'},
+                             equipment={'8':dict(item_id=3057, native_stats={'ITEM_MOD_INTELLECT_SHORT':1})},
+                             bags={'0':{'7':item()}})
+
+    def report(self):
+        snapshot = dict(sections=self.sections)
+        return spell_gear.bag_choices(snapshot, locations(snapshot)[0])
+
+    def test_observed_values_instead_of_base_variant(self):
+        self.assertEqual(self.report()['options'], [
+            dict(id=4320, name='Spidersilk Boots', bag=0, index=7, slot=8, mana=45, power=3, mp5=0, intellect=3)])
+        del self.sections['equipment']['8']['native_stats']
+        self.assertFalse(self.report()['options'])
+        self.sections['equipment'].clear()
+        self.assertEqual(self.report()['options'][0]['mana'],60)
+
+    def test_missing_and_exclusions(self):
+        self.sections['bags']['0'] = {
+            '1':item(required_level=23), '2':item(count=2), '3':item(item_id=9999999),
+            '4':item(equip_location='INVTYPE_HEAD'), '5':item(item_id=6459),
+            '6':item(guid='shared'), '7':item(guid='shared'),
+            '9':item(item_id=4294967295),
+            '8':item(native_stats={'ITEM_MOD_INTELLECT_SHORT':1}),
+        }
+        result=self.report()
+        self.assertFalse(result['options'])
+        self.assertEqual(len(result['excluded']),9)
+        self.assertNotIn('shared',str(result))
+        del self.sections['bags']
+        self.assertFalse(self.report()['observed'])
+
+    def test_conflicting_worn_baseline(self):
+        worn=self.sections['equipment']['8']
+        worn['equip_location']='INVTYPE_HEAD'
+        self.assertFalse(self.report()['options'])
+        worn.update(equip_location='INVTYPE_FEET',guid='dup')
+        self.sections['equipment']['10']=dict(item_id=4253,guid='dup')
+        self.assertFalse(self.report()['options'])
+
+    def test_batches_and_two_copies(self):
+        self.sections['bags']['0'].update({str(i):item(item_id=3000000+i) for i in range(20,33)})
+        self.sections['bags']['1']={'1':item()}
+        result=self.report()
+        self.assertEqual(len(result['excluded']),13)
+        self.assertEqual(len(result['options']),2)
+        groups=js('poolGroups','bestPriority','poolGroups(d,[{slot:8,options:[{id:4320},{id:8}]}])',result['options'])
+        self.assertEqual([[i['id'] for i in g] for g in groups],[[4320,4320,8]])
+
+    def test_priority_search_matches_exhaustive_reference(self):
+        from itertools import permutations
+        ids=[403,915,8052,8045]
+        self.sections['spellbook']=dict(entries={str(i):dict(spell_id=i) for i in ids})
+        spells=level_spells.profile(dict(sections=self.sections))['spells']
+        orders=[[s for s in p] for n in range(1,4) for p in permutations(spells,n)
+                if len({s['name'] for s in p})==n]
+        payload=dict(spells=spells,orders=orders,row=dict(mana=95,power=0,mp5=0),
+                     f=dict(seconds=12,distance=0,buff=0,vulnerability=0,crit=0,miss=0),
+                     t=dict(discount=0,reverb=0,knowledge=0,damage=0))
+        result=js('castSequence','spellTalents',
+                  '[bestPriority(d.spells,d.row,d.f,d.t),Math.max(...d.orders.map(p=>castSequence(p,{...d.f,...d.row},d.t).dps))]',
+                  payload)
+        self.assertEqual(result[0]['count'],len(orders))
+        self.assertEqual(result[0]['dps'],result[1])
+        self.assertGreater(result[1],0)

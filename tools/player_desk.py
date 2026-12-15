@@ -102,6 +102,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None):
     lab=level_spells.profile(snapshot,spell_table)
     if lab.get('spells'):
         lab['gear']=spell_gear.choices(snapshot,views)
+        lab['bags']=spell_gear.bag_choices(snapshot,raw)
     return dict(lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
