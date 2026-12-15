@@ -91,6 +91,23 @@ The [interactive mock](../clients/forever/companion-concept.html) uses
 sample items. Its two panels share demo state only. In play the desk reads
 a saved export, while the addon checks the current bags directly.
 
+### Match a simulated set
+
+1. In the desktop **Sim** tab, compare sets and select **Copy gear plan**.
+2. Open **Azeroth** outside combat. Paste the text into the box beside **Match plan**.
+3. Select **Match plan**. Compare the item, bag position and destination with the desktop list.
+4. Select **Equip item** for that swap. If the outcome is uncertain, select **Scan bags** to check it.
+5. After confirmation, select **Match plan** for the next item. Refresh the save and recalculate if a match fails.
+
+The code is a list of up to ten local comparison checksums. Each step
+expects the previous steps to have succeeded in order. It covers name,
+realm, build, level, the worn instances and links, and the next source
+location and instance. It does not check talent changes or prove origin.
+Only paste your own plan. The addon compares codes against items from its
+own scan and retains all native checks. It accepts no supplied action,
+slot or item ID. Matching never equips. A simulation can favour a swap
+with lower stat points. The ordinary goal button still uses stat points.
+
 ## Offline verification
 
 `tests.test_forever_auto_inventory` loads the staged files, emits synthetic

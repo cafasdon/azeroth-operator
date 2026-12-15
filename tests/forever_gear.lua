@@ -56,6 +56,74 @@ C_Item.EquipItemByName=function(item,slot)
     if swap then complete() end
 end
 locked=false
+do
+    local match=assert(buttons[14])
+    assert(match.text=="Match plan" and planInput)
+    local originalExists,originalGUID=C_Item.DoesItemExist,C_Item.GetItemGUID
+    local originalEquip,originalInfo=C_Item.EquipItemByName,C_Container.GetContainerItemInfo
+    local originalStats,originalInstant=C_Item.GetItemStats,C_Item.GetItemInfoInstant
+    local originalFree=C_Container.GetContainerNumFreeSlots
+    local helmet=false
+    C_Item.DoesItemExist=function(loc)
+        if loc=="worn1" then return helmet end
+        if loc=="bag0/2" then return not helmet end
+        return loc=="worn8" or loc=="bag0/1"
+    end
+    C_Item.GetItemGUID=function(loc)
+        if loc=="worn1" or loc=="bag0/2" then
+            if loc=="worn1" and helmet or loc=="bag0/2" and not helmet then return "helm" end
+            return
+        end
+        return originalGUID(loc)
+    end
+    local oldID,oldLink=GetInventoryItemID,GetInventoryItemLink
+    function GetInventoryItemID(unit,slot)
+        if slot==1 and helmet then return 601 end
+        return oldID(unit,slot)
+    end
+    function GetInventoryItemLink(unit,slot)
+        if slot==1 and helmet then return "item:601" end
+        return oldLink(unit,slot)
+    end
+    C_Container.GetContainerItemInfo=function(bag,pos)
+        if bag==0 and pos==2 and not helmet then
+            return {itemID=601,stackCount=1,isLocked=false,hyperlink="item:601"}
+        end
+        return originalInfo(bag,pos)
+    end
+    C_Container.GetContainerNumFreeSlots=function() return helmet and 1 or 0,0 end
+    C_Item.GetItemInfoInstant=function(link)
+        if link=="item:601" then return 601,nil,nil,"INVTYPE_HEAD" end
+        return originalInstant(link)
+    end
+    C_Item.GetItemStats=function() return {ITEM_MOD_STAMINA_SHORT=1} end
+    local swaps=0
+    C_Item.EquipItemByName=function(id,slot)
+        swaps=swaps+1
+        if id==600 and slot==8 then complete()
+        elseif id==601 and slot==1 then helmet=true end
+    end
+    for _,bad in ipairs({"",arg[1].."-",arg[1].."X","AZ1-1234",arg[1]:rep(6)}) do
+        planInput:SetText(bad);match:click();assert(not apply.enabled)
+    end
+    planInput:SetText(arg[1])
+    name="Other";match:click();assert(not apply.enabled);name="Synthetic"
+    bound=false;match:click();assert(not apply.enabled);bound=true
+    match:click();assert(apply.enabled and swaps==0,labels[3].text)
+    targetGUID="changed";apply:click();assert(swaps==0 and not apply.enabled);targetGUID="target"
+    match:click();planInput:SetText("");assert(not apply.enabled)
+    planInput:SetText(arg[1]);match:click();apply:click()
+    assert(swaps==1 and target==600 and not apply.enabled and #planInput:GetText()==20,labels[3].text)
+    match:click();assert(apply.enabled and swaps==1,labels[3].text);apply:click()
+    assert(swaps==2 and helmet and planInput:GetText()=="" and not apply.enabled,labels[3].text)
+    assert(labels[3].text=="Last swap confirmed. Check your gear.")
+    complete()
+    C_Item.DoesItemExist,C_Item.GetItemGUID=originalExists,originalGUID
+    C_Item.EquipItemByName,C_Container.GetContainerItemInfo=originalEquip,originalInfo
+    C_Item.GetItemStats,C_Item.GetItemInfoInstant=originalStats,originalInstant
+    C_Container.GetContainerNumFreeSlots=originalFree
+    GetInventoryItemID,GetInventoryItemLink=oldID,oldLink
+end
 scan:click()
 assert(apply.enabled and labels[5].text:find("+24.00",1,true),labels[3].text)
 for i,points in ipairs({6,6,34,24}) do

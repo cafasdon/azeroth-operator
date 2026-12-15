@@ -61,7 +61,12 @@ local function widget()
         return texture
     end
     function frame:CreateFontString() local f=widget(); labels[#labels+1]=f; return f end
-    function frame:SetText(value) self.text=value end
+    function frame:SetText(value)
+        self.text=value
+        if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+    end
+    function frame:GetText() return self.text or "" end
+    frame.ClearFocus,frame.SetAutoFocus,frame.SetMaxLetters=noop,noop,noop
     function frame:SetEnabled(value) self.enabled=value end
     function frame:AddLine(value) self.hint=value end
     function frame:StartMoving() self.moving=true end
@@ -73,10 +78,10 @@ local function widget()
     return frame
 end
 UIParent,GameTooltip=widget(),widget()
-local panel
+local panel,planInput
 function CreateFrame(kind,_,parent)
     local f=widget()
-    if kind=="Button" then buttons[#buttons+1]=f elseif parent==UIParent then panel=f end
+    if kind=="Button" then buttons[#buttons+1]=f elseif kind=="EditBox" then planInput=f elseif parent==UIParent then panel=f end
     return f
 end
 AO.NextTurnIn=nil

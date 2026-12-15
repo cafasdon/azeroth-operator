@@ -278,7 +278,7 @@ if AO.family == "forever" then
         if not CreateFrame or not UIParent or InCombatLockdown() then return end
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
-        local extra = AO.GearPanel and 130 or 0
+        local extra = AO.GearPanel and 166 or 0
         local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 36 or 0)
         local width, height = 334, 336 + extra + guideSpace
         panel:SetSize(width, height)
@@ -333,7 +333,7 @@ if AO.family == "forever" then
         end
         label(-12, "GameFontNormalLarge", "Azeroth Operator")
         local status = label(-40, "GameFontHighlight", "")
-        local feedback = label(-224 - extra, "GameFontHighlightSmall", "")
+        local feedback = label(AO.GearPanel and -354 or -224, "GameFontHighlightSmall", "")
         label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
         local function button(parent, y, title, hint, action)
             local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -392,9 +392,11 @@ if AO.family == "forever" then
         launcher:ClearAllPoints()
         launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
         movable(launcher)
-        if AO.GearPanel then AO.GearPanel(panel,button,label) end
+        local planRow
+        if AO.GearPanel then planRow=AO.GearPanel(panel,button,label) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
+        if planRow then planRow(-394-guideSpace) end
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
             status:SetText("Inventory refresh: " .. state .. "\nLast capture: " .. (lastCapture or "None this session"))

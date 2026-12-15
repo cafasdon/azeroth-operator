@@ -61,6 +61,31 @@ class BagSimulation(unittest.TestCase):
         groups=js('poolGroups','bestPriority','poolGroups(d,[{slot:8,options:[{id:4320},{id:8}]}])',result['options'])
         self.assertEqual([[i['id'] for i in g] for g in groups],[[4320,4320,8]])
 
+    def test_review_codes_only_identified_bag_copies(self):
+        snap=dict(character=dict(name='Example',realm='Offline'),
+                  client=dict(family='forever',variant='live',interface=16001,build='70000'),
+                  sections=self.sections)
+        options=self.report()['options']
+        self.assertIsNone(spell_gear.review_marks(snap,options))
+        self.sections['equipment']['8'].update(guid='private-old',link='item:3057')
+        self.assertFalse(spell_gear.review_marks(snap,options)['copies'])
+        self.sections['bags']['0']['7'].update(guid='private-new',link='item:4320')
+        marks=spell_gear.review_marks(snap,options)
+        for text in ('private','item:', 'Example','Offline'):
+            self.assertNotIn(text,str(marks))
+        def code(items):
+            return js('reviewCodes','swapOrder','reviewCodes(d.marks,d.items)',dict(marks=marks,items=items))
+        self.assertRegex(code(options),r'^AZ1-[0-9a-f]{16}$')
+        self.assertFalse(code(options+options))
+        self.assertFalse(code([dict(options[0],bag=None)]))
+        self.sections['bags']['0']['8']=item(guid='second')
+        self.assertFalse(spell_gear.review_marks(snap,options)['copies'])
+        del self.sections['bags']['0']['8']
+        self.sections['equipment']['8']['item_id']=4320
+        self.assertFalse(spell_gear.review_marks(snap,options)['copies'])
+        snap['client']['interface']=16002
+        self.assertIsNone(spell_gear.review_marks(snap,options))
+
     def test_priority_search_matches_exhaustive_reference(self):
         from itertools import permutations
         ids=[403,915,8052,8045]

@@ -242,6 +242,13 @@ ID, the observed copy replaces the hypothetical version. Open **In your bags**
 for exclusions. A missing capture, unsupported item or unknown catalogue ID
 does not prove you have no upgrade.
 
+If the best eligible bag set beats equipped gear, **Copy gear plan**
+copies comparison codes for the owned swaps only. Paste them into the
+box next to **Match plan** in the [addon](forever-auto-inventory.md#match-a-simulated-set).
+The plan always uses the best owned set, even if a catalogue item wins
+overall. If the save lacks item identities, use the manual checklist.
+The codes do not validate your combat assumptions or talent selection.
+
 **Optimise your spell priority** tests every ordered selection of one to
 three different supported spells, including lower ranks. It runs separately
 for equipped gear, the leading bag alternative and the leading set with

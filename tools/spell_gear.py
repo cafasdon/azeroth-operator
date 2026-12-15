@@ -11,6 +11,40 @@ CATALOGUE = Path(__file__).resolve().parents[1] / 'local-data/forever/catalogue.
 SLOTS = (1, 2, 3, 15, 5, 9, 10, 6, 7, 8)
 
 
+def _mark(*parts):
+    """Compact stale-data check shared with ForeverGear.lua, never authorisation."""
+    a,b=17,31
+    for n in '\x1f'.join(map(str,parts)).encode('utf-8'):
+        a=(a*257+n)%2147483647
+        b=(b*263+n)%2147483629
+    return f'{a:08x}{b:08x}'
+
+
+def review_marks(snapshot, options):
+    """Only export opaque comparison marks. A missing instance disables handoff."""
+    def instance(item):
+        if not item.get('guid') or not item.get('link'):
+            raise ValueError('Unidentified copy')
+        return _mark(item['item_id'],item['guid'],item['link'])
+    try:
+        actor,client,s=snapshot['character'],snapshot['client'],snapshot['sections']
+        if (client['family'],client['variant'],client['interface'])!=('forever','live',16001):
+            return None
+        worn=s['equipment']
+        marks=[instance(worn[str(i)]) if str(i) in worn else '-' for i in range(1,20)]
+        counts=Counter(item['item_id'] for group in (worn,*s['bags'].values()) for item in group.values())
+        copies={}
+        for x in options:
+            item=s['bags'][str(x['bag'])][str(x['index'])]
+            if (item['item_id']==x['id'] and counts[x['id']]==1 and item.get('count')==1
+                    and item.get('guid') and item.get('link')):
+                copies[f"{x['bag']}/{x['index']}"]=instance(item)
+        return dict(actor=_mark(actor['name'],actor['realm'],client['build'],s['stats']['level']),
+                    worn=marks,copies=copies)
+    except (KeyError,TypeError,ValueError):
+        return None
+
+
 def _observed(stats):
     # WoWSims Forever sim/core/mana.go. Assume both totals exceed 20 Intellect.
     mana = stats.get('ITEM_MOD_MANA_SHORT', 0) + 15 * stats.get('ITEM_MOD_INTELLECT_SHORT', 0)

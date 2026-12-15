@@ -1,5 +1,15 @@
 # Operation scope and evidence
 
+## Forever gear matching, 16 December 2026
+
+The live 16001 menu can filter its own scan with [player-pasted comparison
+codes](forever-auto-inventory.md#match-a-simulated-set). These are stale
+data checks, not proof of authenticity. The addon chooses the source and
+destination locally, repeats the checks on the equip click and advances
+the displayed text only after confirmation. The desktop does not write
+to the game, and the addon does not save the codes. The native equip
+call still needs live qualification.
+
 ## Forever personal damage measurements, 15 December 2026
 
 The [optional meter](forever-fight-meter.md) observes combat events during

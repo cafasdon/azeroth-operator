@@ -50,10 +50,39 @@ local function completeBags(bags)
     return true
 end
 
-local function scan(goal)
+-- A pasted plan only filters local candidates. Never accept item IDs, slots or actions from it.
+local function mark(text)
+    local a,b=17,31
+    for i=1,#text do
+        local n=text:byte(i)
+        a=(a*257+n)%2147483647
+        b=(b*263+n)%2147483629
+    end
+    return ("%08x%08x"):format(a,b)
+end
+
+local function instance(item)
+    assert(item.guid and item.link)
+    return mark(table.concat({item.item_id,item.guid,item.link},"\031"))
+end
+
+local function context(worn,level)
+    local _,build=GetBuildInfo()
+    local keys={mark(table.concat({UnitName("player"),GetRealmName(),build,level},"\031"))}
+    for slot=1,19 do
+        local item=worn[tostring(slot)]
+        local location=ItemLocation:CreateFromEquipmentSlot(slot)
+        assert(C_Item.DoesItemExist(location)==(item~=nil))
+        keys[#keys+1]=item and instance(item) or "-"
+    end
+    return table.concat(keys,"/")
+end
+
+local function scan(goal,code)
     local who, level=identity(), UnitLevel("player")
     local worn, bags=AO.collectors.equipment(), AO.collectors.bags()
     local complete=completeBags(bags)
+    local prefix=code and context(worn,level)
     local counts, list, skipped={}, {}, 0
     local function count(item)
         counts[item.item_id]=(counts[item.item_id] or 0)+1
@@ -73,12 +102,14 @@ local function scan(goal)
                         (main~="INVTYPE_WEAPON" and main~="INVTYPE_WEAPONMAINHAND"))
                     if hands or not before then
                         skipped=skipped+1
-                    elseif points>before and not (old and old.item_id==item.item_id) then
+                    elseif (not code and points>before or code and #targets[kind]==1 and slot<=15
+                            and item.guid and item.link and mark(table.concat({prefix,slot,bag,pos,instance(item)},"/"))==code)
+                            and not (old and old.item_id==item.item_id) then
                         local paired=({[11]="12",[12]="11",[13]="14",[14]="13"})[slot]
                         if not paired or not worn[paired] or worn[paired].item_id~=item.item_id then
                             list[#list+1]={who=who,level=level,goal=goal,bag=tonumber(bag),pos=tonumber(pos),slot=slot,
                                 item=item,old=old,main=slot==17 and worn["16"] or nil,before=before,points=points,gain=points-before,
-                                single=complete and counts[item.item_id]==1}
+                                code=code,single=complete and counts[item.item_id]==1}
                         end
                     end
                 end
@@ -152,7 +183,7 @@ end
 function AO.GearPanel(panel,button,label)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
-    local apply,cycle,nextItem
+    local apply,cycle,nextItem,input
     local function reset()
         review=nil
         index=0
@@ -161,18 +192,24 @@ function AO.GearPanel(panel,button,label)
         description:SetText(pending and "Scan to verify the last change. Do not repeat it."
             or "Scan bags for upgrades. Scores exclude effects and sets.")
     end
-    local function inspect(advance)
+    local function inspect(advance,code)
         if pending then
             if not confirmed(pending) then return "Unconfirmed. Check bags and gear. Scan again or reload after manual review." end
             AO.lastGearReview.status="confirmed"
             local result="Equipped "..names[pending.slot]..". Scan for the next upgrade."
+            if pending.plan and input:GetText()==pending.plan then
+                local tail=pending.plan:sub(22)
+                input:SetText(tail~="" and "AZ1-"..tail or "")
+                result=tail~="" and "Swap confirmed. Match plan for the next item." or "Last swap confirmed. Check your gear."
+            end
             pending=nil
             reset()
             return result
         end
         local requested=advance and index+1 or 1
         reset()
-        local rows,skipped=scan(goal)
+        local rows,skipped=scan(goal,code)
+        if code and #rows~=1 then return "No exact match. Refresh the desk and compare again." end
         if #rows==0 then return "No scored upgrade. Skipped checks: "..skipped.."." end
         index=(requested-1)%#rows+1
         local op=rows[index]
@@ -181,8 +218,14 @@ function AO.GearPanel(panel,button,label)
             if not item then return "Empty" end
             return (item.link:match("%[(.-)%]") or ("#"..item.item_id)):gsub("[|%c]"," "):sub(1,50)
         end
-        description:SetText(("%d/%d  %s   +%.2f pts\n%s  >  %s\nBag %d, slot %d   /   Base stats only"):format(
+        if code then
+            op.plan=input:GetText()
+            description:SetText(("Plan match: %s  #%d\n%s > %s\nBag %d, slot %d"):format(
+                names[op.slot],op.item.item_id,title(op.old):sub(1,17),title(op.item):sub(1,20),op.bag,op.pos))
+        else
+            description:SetText(("%d/%d  %s   +%.2f pts\n%s  >  %s\nBag %d, slot %d   /   Base stats only"):format(
             index,#rows,names[op.slot],op.gain,title(op.old),title(op.item),op.bag,op.pos))
+        end
         local reason=eligible(op)
         if reason then return reason end
         review=op
@@ -193,7 +236,8 @@ function AO.GearPanel(panel,button,label)
         local op=review
         reset()
         if not op or pending then return "Scan bags before you equip." end
-        local rows=scan(goal)
+        if op.plan and input:GetText()~=op.plan then return "Match the plan again." end
+        local rows=scan(goal,op.code)
         local valid=false
         for _,r in ipairs(rows) do
             if op.who==r.who and op.level==r.level and op.goal==goal and op.bag==r.bag and op.pos==r.pos and op.slot==r.slot
@@ -225,4 +269,28 @@ function AO.GearPanel(panel,button,label)
     end
     panel:SetScript("OnHide",reset)
     reset()
+    return function(y)
+        input=CreateFrame("EditBox",nil,panel,"InputBoxTemplate")
+        input:SetSize(130,26)
+        input:SetPoint("TOP",-72,y)
+        input:SetAutoFocus(false)
+        input:SetMaxLetters(180)
+        input:SetScript("OnTextChanged",reset)
+        input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+        local match=button(panel,y,"Match plan","Paste the desk gear plan in the box on the left. Match one item for review.",function()
+            input:ClearFocus()
+            if pending then return inspect(false) end
+            reset()
+            local text=input:GetText()
+            local body=text:match("^AZ1%-([0-9a-f%-]+)$")
+            if not body or #body>169 then return "Paste a gear plan from Sim." end
+            for part in (body.."-"):gmatch("([^%-]*)%-") do
+                if #part~=16 then return "Invalid plan. Copy it again." end
+            end
+            return inspect(false,body:sub(1,16))
+        end)
+        match:SetSize(142,28)
+        match:ClearAllPoints()
+        match:SetPoint("TOP",74,y)
+    end
 end

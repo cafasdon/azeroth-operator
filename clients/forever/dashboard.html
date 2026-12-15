@@ -333,6 +333,24 @@ function fightScore(priority,f,t){
  });
  return {dps:damage/time,samples}
 }
+function reviewCodes(marks,items){
+ if(!marks||!items.length||items.length>10)return '';
+ const worn=[...marks.worn],codes=[],slots=new Set();
+ for(const item of items){
+  const copy=marks.copies[item.bag+'/'+item.index];
+  if(!copy||item.bag==null||slots.has(item.slot))return '';
+  const key=[marks.actor,...worn,item.slot,item.bag,item.index,copy].join('/');
+  let a=17,b=31;
+  for(const c of key){
+   a=(a*257+c.charCodeAt(0))%2147483647;
+   b=(b*263+c.charCodeAt(0))%2147483629;
+  }
+  codes.push([a,b].map(n=>n.toString(16).padStart(8,'0')).join(''));
+  worn[item.slot-1]=copy;
+  slots.add(item.slot)
+ }
+ return 'AZ1-'+codes.join('-')
+}
 function swapOrder(a,b){
  const targets=items=>items.filter(x=>x.bag==null).length;
  return targets(a)-targets(b)||a.length-b.length
@@ -719,6 +737,21 @@ function upgradeBoard(report,owned,inventory){
  ${origin(item,slot)}
  ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`).join('')}</div></section>`
 }
+function bagHandoff(row,marks){
+ const items=row.set.items,code=reviewCodes(marks,items);
+ return `<article id="bagHandoff"><div class="label">Best owned · review in game</div>
+ <ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>
+ ${code?`<button class="go" data-copy-plan>Copy gear plan</button>
+ <p>Paste into Azeroth → Match plan. Review each item, then click Equip item. Match again after each confirmed swap. Only bound, unique copies qualify.</p>
+ <textarea readonly rows="2" aria-label="Gear plan">${code}</textarea><small role="status"></small>`:
+ '<p>Duplicate or unidentified copy. Check these items manually.</p>'}</article>`
+}
+document.addEventListener('click',async e=>{
+ if(!e.target.closest('[data-copy-plan]'))return;
+ const area=$('bagHandoff').querySelector('textarea');
+ try{await navigator.clipboard.writeText(area.value);area.nextElementSibling.textContent='Copied for the addon'}
+ catch{area.select();area.nextElementSibling.textContent='Press Ctrl+C to copy'}
+});
 let lastSpellRun;
 function runSpells(form){
  toggleMix(form);
@@ -772,6 +805,7 @@ function runSpells(form){
  <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
+ ${gain?bagHandoff(bagBest,lab.review):''}
  ${effectComparison(priority,f,t,current)}
  ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
  ${report.targets?'':'<div class="list">'+show(current,'Baseline')+(gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>')+rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')+'</div>'}

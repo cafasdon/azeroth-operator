@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 from tools.package_addon import render_entries
+from tools.spell_gear import review_marks
+from tests.test_desk_models import js
 from tools.sync_exports import ordinary
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +22,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.63.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.64.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -33,7 +35,17 @@ class InventoryRefresh(unittest.TestCase):
                                 (ROOT/'tests/forever_gear.lua').read_bytes()+b'\n'+
                                 (ROOT/'tests/forever_achievements.lua').read_bytes()+b'\n'+
                                 (ROOT/'tests/forever_meter.lua').read_bytes())
-            result = subprocess.run([str(lua),str(fixture)],
+            def copy(key,guid):
+                return dict(item_id=key,guid=guid,link='item:'+str(key),count=1)
+            snap=dict(character=dict(name='Synthetic',realm='Offline'),
+                      client=dict(build='70938',family='forever',variant='live',interface=16001),
+                      sections=dict(stats=dict(level=22),equipment={'8':copy(500,'target')},
+                                    bags={'0':{'1':copy(600,'source'),'2':copy(601,'helm')}}))
+            items=[dict(bag=0,index=1,slot=8,id=600),dict(bag=0,index=2,slot=1,id=601)]
+            marks=review_marks(snap,items)
+            code=js('reviewCodes','swapOrder','reviewCodes(d.marks,d.items)',dict(marks=marks,items=items))
+            self.assertRegex(code,r'^AZ1-[a-f0-9]{16}-[a-f0-9]{16}$')
+            result = subprocess.run([str(lua),str(fixture),code],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
