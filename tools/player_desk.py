@@ -29,6 +29,29 @@ def html(data):
     return template.replace('/*REPORT*/null',payload)
 
 
+LABELS=ROOT/'clients/forever/talent-labels.json'
+LABEL_SHA='80d381a1104aa54b2b85fd80a421c67942cbf928ce26bdcefa7157b093004e93'
+
+
+def talent_labels():
+    raw=LABELS.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=LABEL_SHA:
+        raise ValueError('Talent names changed')
+    return json.loads(raw)
+
+
+def talent_trees(snapshot):
+    from tools import level_talents, talent_builds
+    sections=snapshot['sections']
+    name=sections['stats']['class'].lower()
+    rules=talent_builds.rules()
+    ranks=level_talents._capture(sections['talents'],name,sections['stats']['level'],rules)
+    labels=talent_labels()[name]
+    return [dict(name=t['name'],nodes=[dict(node,name=t['labels'][str(node['definition_id'])],
+                 rank=ranks[node['definition_id']]) for node in tree])
+            for tree,t in zip(rules['classes'][name],labels,strict=True)]
+
+
 async def build(source,selected):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
@@ -45,6 +68,11 @@ async def build(source,selected):
         for target in sorted({level,min(60,level+5)}):
             view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights)
             views[preset]['levels'][str(target)]=view
+    if result['talents'].get('status')=='available':
+        try:
+            result['talents']['trees']=talent_trees(snapshot)
+        except (OSError,ValueError):
+            result['talents']=dict(status='unavailable',reason='missing_or_changed_talent_reference')
     xp=snapshot['sections'].get('experience',{})
     pins=companion_routes.gear_pins([v for group in views.values() for v in group['levels'].values()],
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
@@ -82,7 +110,8 @@ def write(data):
 
 def reference_state(addons):
     from tools.forever_world import check_cache
-    checks = (lambda: check_cache(LOCAL/'world-reference/forever-world.jsonl'),
+    from tools import talent_builds, forever_talent_identity
+    checks = (talent_labels,talent_builds.rules,forever_talent_identity.talent_map,lambda: check_cache(LOCAL/'world-reference/forever-world.jsonl'),
               lambda: companion_routes._areas(addons/'QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua'))
     state = bytearray()
     for check in checks:
@@ -107,7 +136,7 @@ def main():
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
     for name in ('player_desk','upgrade_finder','companion_profile','companion_routes','companion_sim',
-                 'quest_guide','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
+                 'talent_builds','forever_talent_identity','quest_guide','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     key.update(TEMPLATE.read_bytes())
     addons=source.export.parents[4]/'Interface/AddOns'

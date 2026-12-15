@@ -1,0 +1,61 @@
+"""Compare the offline JS calculations with the pinned Python reference."""
+import hashlib
+import json
+import subprocess
+import unittest
+
+from tools import player_desk as desk, talent_builds, companion_sim
+
+
+def js(start, end, expression, payload):
+    text = desk.TEMPLATE.read_text(encoding='utf-8')
+    script = text[text.index('function '+start):text.index('function '+end)]
+    script += "\nconst d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify("+expression+"));"
+    return json.loads(subprocess.run(['node','-e',script],input=json.dumps(payload).encode(),
+                                     stdout=subprocess.PIPE,timeout=10,check=True).stdout)
+
+
+class DeskModels(unittest.TestCase):
+    def test_trials_and_delay(self):
+        rows=[dict(item_id=1,speed=1.4,low=12,high=25),dict(item_id=2,speed=2,low=10,high=10)]
+        for miss,crit in [(0,0),(5,20),(0,100),(100,0)]:
+            f=dict(desk.SCENARIO,duration_seconds=7,attack_power=140,miss_percent=miss,crit_percent=crit,
+                   mitigation_percent=25)
+            for delay in (0,3):
+                result=js('predict','sim','predict(d.rows,d.f)',
+                          dict(rows=rows,f=dict(f,delay=delay,duration_seconds=7+delay)))
+                expected=companion_sim.simulate(rows,f)['results']
+                for a,b in zip(result,expected):
+                    self.assertEqual(a['swings'],b['swings'])
+                    for k in ('expected_dps','expected_delta_dps'):
+                        self.assertAlmostEqual(a[k],b[k]*7/(7+delay))
+                if miss+crit in (0,100):
+                    self.assertAlmostEqual(result[1]['deviation'],0)
+
+    def test_talent_paths(self):
+        raw=desk.LABELS.read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),desk.LABEL_SHA)
+        labels=json.loads(raw)
+        rules=talent_builds.rules()
+        for name,trees in rules['classes'].items():
+            self.assertEqual(len(trees),len(labels[name]))
+            for i,tree in enumerate(trees):
+                self.assertEqual({str(n['definition_id']) for n in tree},set(labels[name][i]['labels']))
+            payload=dict(points_spent=0,trees=[dict(nodes=[dict(n,rank=0) for n in tree]) for tree in trees])
+            paths=js('talentState','talents',"""[0,1,2].map(i=>{
+                let steps=[],path=[];
+                for(let n=0;n<=51;n++){
+                    const trees=talentState(d,steps);
+                    const free=trees.flatMap(t=>t.nodes).filter(r=>!r.lock);
+                    path.push([trees.map(t=>t.nodes.map(r=>r.rank).join('')).join('-'),free.length]);
+                    if(!free.length)break;
+                    steps.push((trees[i].nodes.find(r=>!r.lock)||free[0]).definition_id);
+                }
+                return path})""",payload)
+            for path in paths:
+                self.assertEqual(len(path),52)
+                self.assertEqual(path[-1][1],0)
+                for spent,(value,_) in enumerate(path):
+                    result=talent_builds.validate(name,spent+9,value,rules)
+                    self.assertTrue(result['valid'],(name,spent,result['violations']))
+                    self.assertEqual(result['points_spent'],spent)

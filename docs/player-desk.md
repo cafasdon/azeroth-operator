@@ -100,12 +100,32 @@ Dungeon sentinels, contradictory contacts and incompatible maps get no pin.
 The simple swing model uses the catalogue damage range and speed, one roll
 for misses and double critical hits, and shared random samples. The
 [reference constant](https://github.com/wowsims/forever/blob/9dc32ac8ca0d8d1b76337861d38b93c0f884af11/sim/core/constants.go#L29)
-sets 14 attack power per DPS. The dashboard uses the example scenario above.
+sets 14 attack power per DPS. The dashboard starts with the example scenario above.
 All candidates get the same assumptions. Attack power zero isolates weapon
 damage. A first swing at time zero makes duration relevant. Expected DPS,
 sample mean, paired delta and standard error describe these swings only.
 They do not predict class DPS. The existing full native model still needs
 level 60, a compatible capture and an explicit encounter.
+
+**Sim → Calculate** uses the analytical mean and fight standard deviation
+for the selected conditions. The optional delay shifts first contact. Swings
+at the end boundary do not count. The denominator remains the entire fight.
+Restore trial results to see the original 256 paired trials. The variation
+describes random outcomes within this model only.
+
+**Character → Talent path** starts from the validated saved allocation.
+Choose any tree and plan one point at a time. A full prerequisite and five
+points per earlier tier determine access. Undo removes the most recent
+step across all trees. The path resets on reload. It cannot respec or
+spend points in game.
+
+Tree names and 467 talent labels come from the nine
+[pinned WoWSims trees](https://github.com/wowsims/forever/tree/9dc32ac8ca0d8d1b76337861d38b93c0f884af11/ui/sim/talents/trees).
+Each source file matched the SHA-256 in talent-rules.json. For each class,
+preserve tree order and project each tree as its name and a labels map
+from decimal definitionId to fancyName. Serialise with sorted keys,
+compact separators, ASCII escapes and one LF. The existing WoWSims licence
+applies. The desk checks the bundled digest before use.
 
 ## Coverage ledger
 
@@ -116,10 +136,10 @@ retain the per-operation detail.
 
 | Player goal | What works now | Outstanding work |
 |---|---|---|
-| Progression and build | XP, talent budgets, rank search, gear comparison | Role models, levelling rotations, encounter validation |
-| Equipment and inventory | Local saved stock, slot alternatives, level previews | Joint set and proc effects, wider catalogue, training checks |
-| Quests and travel | Ready hand-ins, mapped contacts, TomTom exports | Prerequisite chains, flight costs, travel graph, dungeon entrances |
-| Professions and crafting | Skill ranks, recipe dependencies, restock and reference leads | Route by cost, skill gains and accessible recipes |
+| Progression and build | XP, named talent paths, rank search, gear comparison | Role models, levelling rotations, encounter validation |
+| Equipment and inventory | Local saved stock, slot alternatives, compatible target outfits, level previews | Joint set and proc effects, wider catalogue, training checks |
+| Quests and travel | Objectives, item leads, ready hand-ins, mapped contacts, TomTom exports | Prerequisite chains, flight costs, travel graph, dungeon entrances |
+| Professions and crafting | Skill ranks, recipe dependencies, shared shopping lists and source leads | Route by cost, skill gains and accessible recipes |
 | Economy and mail | Saved vendor, wallet, auction and mail observations where available | Reliable market history, price age and purchase advice |
 | Reputation and instances | Saved progress, lockout and source information | Unlock plans, groups and encounter-specific preparation |
 | PvP and pets | Saved flags, queues, rank and pet observations | Role-aware practice plans and pet comparisons |

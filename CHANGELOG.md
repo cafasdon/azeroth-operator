@@ -1,5 +1,7 @@
 # Changelog
 
+- Add named talent paths for nine Forever classes and adjustable physical swing estimates with an explicit contact delay.
+
 - Add shortlist outfit selection, saved quest help with TomTom reference points and a batch material list for the last saved profession.
 
 - Add the private Forever player desk, a 17-area saved profile, a catalogue

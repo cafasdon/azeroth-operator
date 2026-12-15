@@ -132,13 +132,50 @@ function route(){
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}</svg></div>
  <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
 }
-function sim(v){
- const a=v.simulation;const rows=a?.results||[],hi=Math.max(1,...rows.map(r=>r.mean_dps));
- return `<section><h2>Main-hand simulation</h2><p>Physical swings only. These results exclude class abilities, effects, gear bonuses and off-hand attacks.</p>${controls(v)}
- ${rows.length?`<small>${a.scenario.trials} trials · ${a.scenario.duration_seconds}s · ${a.scenario.attack_power} attack power · ${a.scenario.miss_percent}% miss · ${a.scenario.crit_percent}% crit · ${a.scenario.mitigation_percent}% mitigation</small>
- <hr><div class="list">${[rows[0],...rows.slice(1).sort((a,b)=>b.mean_dps-a.mean_dps)].map((r,i)=>`<div><div class="pair"><b>${esc(r.name)} ${i?'':tag('Equipped')}</b><strong class="${i?'sky':'gold'}">${fmt(r.mean_dps)} DPS</strong></div>${bar(100*r.mean_dps/hi,i?'var(--sky)':'var(--gold)')}
- <small>${r.swings} swings · expected ${fmt(r.expected_dps)}${i?' · change '+signed(r.delta_dps)+' · paired standard error '+fmt(r.paired_standard_error):''}</small></div>`).join('')}</div>`:'<p>Two compatible catalogue weapons are necessary.</p>'}</section>`;
+let customFight=null;
+const fightInputs=[
+ ['duration_seconds','Seconds',1,300],['attack_power','Attack power',0,100000],
+ ['miss_percent','Miss %',0,100],['crit_percent','Critical %',0,100],['mitigation_percent','Mitigation %',0,100],
+ ['delay','Seconds out of range at start',0,299]];
+function predict(rows,f){
+ const active=f.duration_seconds-f.delay;
+ const miss=f.miss_percent/100,crit=f.crit_percent/100,scale=(1-f.mitigation_percent/100)/f.duration_seconds;
+ const results=rows.map(r=>{
+  const swings=Math.ceil(active/r.speed-1e-10);
+  const hit=(r.low+r.high)/2+r.speed*f.attack_power/14;
+  const mean=hit*(1-miss+crit);
+  const second=(hit**2+(r.high-r.low)**2/12)*(1-miss+3*crit);
+  const deviation=Math.sqrt(swings*Math.max(0,second-mean**2))*scale;
+  return {...r,swings,deviation,expected_dps:swings*mean*scale}
+ });
+ return results.map(r=>({...r,expected_delta_dps:r.expected_dps-results[0].expected_dps}));
 }
+function sim(v){
+ const a=v.simulation,base=a?.results||[];
+ if(!base.length)return `<section><h2>Main-hand simulation</h2>${controls(v)}<p>Two compatible physical catalogue weapons are necessary.</p></section>`;
+ const f=customFight||{...a.scenario,delay:0};
+ const rows=customFight?predict(base,f):base,hi=Math.max(1,...rows.map(r=>r.expected_dps));
+ return `<section><h2>Main-hand simulation</h2><p>Physical swings only. These results exclude class abilities, effects, gear bonuses and off-hand attacks.</p>${controls(v)}
+ <h3>Fight conditions</h3><p>Set the same assumptions for each weapon. Enter total attack power. The default excludes it.</p>
+ <form id="fight"><div class="grid">${fightInputs.map(([k,label,min,max])=>`<label class="tools">${label}<input name="${k}" type="number" min="${min}" max="${max}" required value="${f[k]}"></label>`).join('')}</div>
+ <p role="alert" id="fightError"></p><button class="on" type="submit">Calculate</button> <button type="button" data-act="defaultfight">Restore trial results</button></form></section>
+ <section><h3>${customFight?'Expected damage':'Expected damage and '+f.trials+' paired trials'}</h3>
+ <small>${f.duration_seconds}s · ${f.delay}s delay · ${f.attack_power} attack power · ${f.miss_percent}% miss · ${f.crit_percent}% crit · ${f.mitigation_percent}% mitigation</small>
+ <p>First swing on contact. Uniform base damage, fixed speed, double critical damage. One roll per swing. Results use the full fight duration.</p>
+ <div class="list">${[rows[0],...rows.slice(1).sort((a,b)=>b.expected_dps-a.expected_dps)].map((r,i)=>`<div><div class="pair"><b>${esc(r.name)} ${i?'':tag('Equipped')}</b><strong class="${i?'sky':'gold'}">${fmt(r.expected_dps)} DPS</strong></div>${bar(100*r.expected_dps/hi,i?'var(--sky)':'var(--gold)')}
+ <small>${r.swings} swings · ${fmt(r.speed)}s · ${fmt(r.low)}–${fmt(r.high)} base damage${i?' · expected change '+signed(r.expected_delta_dps)+' DPS':''}<br>
+ ${customFight?'Fight standard deviation '+fmt(r.deviation)+' DPS':'Trial mean '+fmt(r.mean_dps)+' DPS'+(i?' · trial change '+signed(r.delta_dps)+' DPS · paired standard error '+fmt(r.paired_standard_error):'')}</small></div>`).join('')}</div>
+ <p>Variation reflects the swing model only. It cannot measure accuracy against the game.</p></section>`;
+}
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='fight')return;
+ e.preventDefault();
+ const f=Object.fromEntries([...new FormData(e.target)].map(([k,n])=>[k,Number(n)]));
+ if(f.miss_percent+f.crit_percent>100||f.delay>=f.duration_seconds){
+  $('fightError').textContent='Miss plus critical chance must be at most 100%. Delay must be shorter than the fight.';return
+ }
+ customFight=f;render()
+});
 let basket=new Map();
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
@@ -177,11 +214,43 @@ function workshop(){
  <div class="grid">${r.materials.map(m=>material(m,m.need)).join('')}</div>${btn('Add to list','more'+r.id)}</details>`).join('')}</section>
  <section><h2>What can I use this for?</h2>${c.uses.map(m=>`<details><summary>${esc(m.name)} · ${fmt(m.have)} in bags</summary><p>${esc(m.recipes.join(' · '))}</p></details>`).join('')}</section>`;
 }
+const savedTotals=(data.talents.trees||[]).map(t=>t.nodes.reduce((sum,n)=>sum+n.rank,0));
+let talentSteps=[],treeIndex=Math.max(0,savedTotals.indexOf(Math.max(...savedTotals)));
+function talentState(t,steps){
+ const built=t.trees.map(tree=>({...tree,nodes:tree.nodes.map(n=>({...n}))}));
+ const spent=t.points_spent+steps.length;
+ for(const id of steps)built.flatMap(tree=>tree.nodes).find(n=>n.definition_id===id).rank++;
+ for(const tree of built){
+  tree.total=tree.nodes.reduce((sum,n)=>sum+n.rank,0);
+  for(const node of tree.nodes){
+   const prev=tree.nodes[node.prerequisite];
+   const left=5*node.row-tree.nodes.filter(n=>n.row<node.row).reduce((sum,n)=>sum+n.rank,0);
+   node.lock=node.rank===node.max_rank?'Full':spent>=51?'No points left':
+    left>0?'Spend '+left+' more in earlier rows':prev&&prev.rank<prev.max_rank?'Maximise '+prev.name:'';
+  }
+ }
+ return built
+}
+function talents(t){
+ if(!t.trees)return '<section><h2>Talent planner</h2><p>No complete, validated talent allocation in this save.</p></section>';
+ const trees=talentState(t,talentSteps),tree=trees[treeIndex],spent=t.points_spent+talentSteps.length;
+ const next=spent<51?Math.max(L,spent+10):null;
+ return `<section id="talentPlan"><div class="pair"><h2>Talent path</h2>${tag(next?'Next point · level '+next:'All points planned')}</div>
+ <p>Start with your saved ranks. Choose a talent to plan one point. The reference checks each row and prerequisite. No in-game changes.</p>
+ <div class="tools">${trees.map((tr,i)=>btn(tr.name+' · '+tr.total,'tree'+i,i===treeIndex?'on':'')).join('')}</div>
+ ${bar(100*spent/51)}
+ <div class="pair"><h3>${esc(tree.name)}</h3><span>${spent} / 51 total</span></div>
+ ${talentSteps.length?`<div class="tools">${btn('Undo last point','undoTalent')}${btn('Reset plan','resetTalents')}</div>
+ <details><summary>Plan · ${talentSteps.length} points</summary>${talentSteps.map((id,i)=>`<p>Level ${Math.max(L,t.points_spent+10+i)} · ${esc(trees.flatMap(tr=>tr.nodes).find(n=>n.definition_id===id).name)}</p>`).join('')}</details>`:''}
+ ${[...new Set(tree.nodes.map(n=>n.row))].map(row=>`<p class="label">Row ${row+1}</p><div class="grid">${tree.nodes.filter(n=>n.row===row).map(n=>`<button data-act="rank${n.definition_id}" ${n.lock?'disabled':''} style="text-align:left;opacity:${n.lock&&!n.rank ? 0.65 : 1}">
+ <b>${esc(n.name)}</b> · ${n.rank}/${n.max_rank}${bar(100*n.rank/n.max_rank)}
+ <small>${esc(n.lock||'Add point at level '+next)}</small></button>`).join('')}</div>`).join('')}</section>`;
+}
 function character(){
  const t=data.talents;
  return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
  ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
- <details><summary>Next talent ranks</summary>${(t.next_rank_options||[]).map(r=>tag('Definition '+r.definition_id+' · rank '+r.rank)).join('')||'No options recorded'}</details></section>
+ </section>${talents(t)}
  <section><h2>Character records</h2><p>${prof.observed_sections} recorded sections. Select a category for what was available at export.</p>
  <div class="grid">${Object.entries(prof.coverage).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
  ${f.map(([name,state])=>`<div class="pair"><small>${nice(name)}</small><small class="${state==='observed'?'mint':''}">${nice(state)}</small></div>`).join('')}</details><div class="strip">${f.map(([n,state])=>`<i class="${state==='observed'?'ok':''}"></i>`).join('')}</div></article>`}).join('')}</div></section>`;
@@ -201,8 +270,17 @@ async function copy(text){
  catch{if(!$('paste')){tab=2;render()}$('paste').value=text;$('paste').select();$('message').textContent='Press Ctrl+C to copy'}
 }
 document.addEventListener('click',e=>{
- const act=e.target.dataset.act;if(!act)return;
+ const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
+ if(act.startsWith('tree'))treeIndex=n;
+ if(act.startsWith('rank')){
+  const node=talentState(data.talents,talentSteps)[treeIndex].nodes.find(r=>r.definition_id===n);
+  if(!node||node.lock)return;
+  talentSteps.push(n)
+ }
+ if(act==='undoTalent')talentSteps.pop();
+ if(act==='resetTalents')talentSteps=[];
+ if(act==='defaultfight')customFight=null;
  if(act==='clearlist')basket.clear();
  if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
   const id=act==='addrecipe'?Number($('recipe').value):n;

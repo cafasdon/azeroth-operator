@@ -9,7 +9,14 @@ class PlayerDeskTests(unittest.TestCase):
         with patch('tools.forever_world.check_cache',side_effect=[True,ValueError(),True]), \
                 patch.object(desk.companion_routes,'_areas',side_effect=[{}, {}, OSError()]):
             self.assertEqual([desk.reference_state(Path('addons')) for _ in range(3)],
-                             [bytes([1,1]),bytes([0,1]),bytes([1,0])])
+                             [bytes([1,1,1,1,1]),bytes([1,1,1,0,1]),bytes([1,1,1,1,0])])
+
+    def test_talent_references_invalidate_report(self):
+        with patch('tools.forever_talent_identity.talent_map',side_effect=[OSError(),{}]), \
+                patch('tools.talent_builds.rules',side_effect=[{},ValueError()]), \
+                patch('tools.forever_world.check_cache',return_value=True):
+            self.assertEqual(desk.reference_state(Path('addons'))[:3],bytes([1,1,0]))
+            self.assertEqual(desk.reference_state(Path('addons'))[:3],bytes([1,0,1]))
 
     def test_payload_does_not_escape(self):
         page=desk.html(dict(title='</script><script>alert(1)</script>'))

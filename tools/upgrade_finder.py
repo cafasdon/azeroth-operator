@@ -174,7 +174,9 @@ def find(snapshot, path, options, weights):
             others=[w for r in rows if r['item_id']!=current(16).get('item_id') and (w:=weapon(items[r['item_id']]))]
             simulation=(companion_sim.simulate([start]+others[:12],options['scenario']) if start and others else
                         dict(status='unavailable',reason='need_catalogued_physical_main_hand_and_alternative'))
-            for row in simulation.get('results',[]): row['name']=items[row['item_id']]['name']
+            for row in simulation.get('results',[]):
+                item=items[row['item_id']]
+                row.update(weapon(item),name=item['name'])
     from tools.target_outfit import plan
     view=dict(status='compared',target_level=level,weights=weights,slots=result,simulation=simulation,
         excluded=dict(counts),unmatched_items=missing,armour_ceiling=armour,catalogue_size=len(items),

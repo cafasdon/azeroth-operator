@@ -72,7 +72,12 @@ def optimise(snapshot, weights=None):
     sections = snapshot['sections']
     stats = sections.get('stats', {})
     level, name = stats.get('level'), stats.get('class')
-    source = talent_builds.rules()
+    try:
+        source = talent_builds.rules()
+    except (OSError,ValueError):
+        if weights is not None:
+            raise
+        return dict(status='unavailable',reason='missing_or_changed_talent_rules')
     if (type(level) is not int or not 1 <= level <= 60 or type(name) is not str
             or name.lower() not in source['classes']):
         return dict(status='unavailable', reason='unsupported_talent_context')
@@ -84,7 +89,7 @@ def optimise(snapshot, weights=None):
         raise ValueError('Invalid talent weights')
     try:
         ranks = _capture(sections['talents'], name, level, source)
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except (KeyError, TypeError, ValueError, AttributeError, OSError):
         return dict(status='unavailable', reason='incomplete_or_invalid_talent_allocation')
     spent = sum(ranks.values())
     available = max(0, level - 9) - spent
