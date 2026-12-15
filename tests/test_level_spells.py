@@ -26,6 +26,63 @@ def simulate(ids, *, talent=None, groups=None, **options):
 
 
 class SpellTests(unittest.TestCase):
+    def test_duration_form_restores_main_time_and_disables_skipped_fights(self):
+        fields=dict(multi='0',seconds='3',planSeconds='10',shortCount='5',longCount='0',
+                    shortTime='3',longTime='')
+        result=js('toggleMix','durationPanel','''(()=>{
+            const fields=Object.fromEntries(Object.entries(d).map(([k,value])=>[k,{value}]));
+            const panel={}, form={elements:{namedItem:k=>fields[k]}};
+            globalThis.$=()=>panel;
+            toggleMix(form);
+            const single=[panel.disabled,fields.seconds.value];
+            fields.multi.value='1';
+            toggleMix(form);
+            const mix=[panel.disabled,fields.seconds.value,fields.planSeconds.value,
+                fields.shortTime.disabled,fields.longTime.disabled];
+            fields.longCount.value='1';
+            toggleMix(form);
+            return [single,mix,fields.longTime.disabled]
+        })()''',fields)
+        self.assertEqual(result,[[True,'3'],[False,'10','',False,True],False])
+
+    def test_duration_counts_merge_identical_fights(self):
+        f=dict(multi=1,seconds=60,mainCount=2,shortTime=10,shortCount=0,longTime=60,longCount=4)
+        self.assertEqual(js('fightMix','fightScore','fightMix(d)',f),[dict(seconds=60,count=6)])
+        f['multi']=0
+        self.assertEqual(js('fightMix','fightScore','fightMix(d)',f),[])
+
+    def test_same_set_over_independent_fights(self):
+        power=dict(id=1,power=10,mana=0,mp5=0,intellect=0)
+        mana=dict(id=2,power=0,mana=60,mp5=0,intellect=0)
+        plan=[dict(seconds=3,count=5),dict(seconds=10,count=1)]
+        result=simulate([915],groups=[[power,mana]],mana=60,mix=plan)
+        # One cast at 3s. At 10s, the mana set can cast twice.
+        self.assertEqual([r['set']['items'][0]['id'] for r in result['byTime']],[1,2])
+        winner=result['rows'][0]
+        self.assertEqual(winner['set']['items'],[mana])
+        self.assertEqual([r['casts'] for r in winner['samples']],[1,2])
+        self.assertAlmostEqual(winner['dps'],(5*74+148)/25)
+        plan[0]['count']=12
+        changed=simulate([915],groups=[[power,mana]],mana=60,mix=plan)
+        self.assertEqual(changed['rows'][0]['set']['items'],[power])
+        self.assertAlmostEqual(changed['rows'][0]['dps'],13*(74+7.14)/46)
+
+    def test_duration_winner_can_need_a_different_bag_swap_for_same_target(self):
+        f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0,
+               mix=[dict(seconds=3,count=1),dict(seconds=10,count=1)])
+        bags=[dict(id=1,slot=8,bag=0,power=8,mana=0,mp5=0,intellect=0),
+              dict(id=2,slot=8,bag=0,power=0,mana=60,mp5=0,intellect=0)]
+        gear=[dict(slot=1,options=[dict(id=3,power=10,mana=0,mp5=0,intellect=0)])]
+        data=dict(s=level_spells.profile(save(915))['spells'],f=f,bags=bags,gear=gear,
+                  rules=level_spells.modifiers()['shaman'])
+        result=js('castSequence','spellTalents','''(()=>{
+            const t=talentEffects({},d.rules);
+            const owned=compareSpells(d.s,d.f,t,poolGroups(d.bags,[]));
+            return oneUpgrade(d.s,d.f,t,d.bags,d.gear,owned)
+        })()''',data)
+        self.assertEqual([[x['id'] for x in r['set']['items']] for r in result['byTime']],[[3,1],[3,2]])
+        self.assertEqual(result['rows'][0],result['byTime'][1])
+
     def compare_drops(self, powers, mana=120, boots=None, **changes):
         def item(key,power,**kw):
             return dict(id=key,mana=0,power=power,intellect=0,mp5=0,**kw)

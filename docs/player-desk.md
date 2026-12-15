@@ -169,6 +169,31 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+### Compare fight durations
+
+In **Sim → Spell comparison**, select **Compare durations** in **Fight
+plan**. The initial example uses five 12-second pulls, one main fight
+(60 seconds by default) and one 180-second fight. Set the main duration
+in **Fight and manual adjustments**. Change the repeat counts and the
+other durations to match your play. A zero count skips that duration.
+
+The simulator adds up expected damage for one fixed set and divides by
+total combat time. The same calculation applies to gear, priorities,
+one-point talent changes and named effects. Each independent fight
+starts at full mana with fresh cooldowns. The timed buff starts at the
+same offset in each fight. The model excludes downtime, resource carryover
+and shared cooldowns between pulls. Importing a recorded fight switches
+back to one fight. The detailed cast list always covers the main fight.
+
+Each card compares the overall winner with the best eligible set for
+that duration. **Test … alone** runs that fight separately and shows
+the item sources and alternatives. A change in the winning item can
+reflect an extra cast, more time for periodic damage or a different
+balance of mana and spell power. The counts are assumptions, not
+frequencies measured from the character.
+
+### Compare gear
+
 **One new item + bags** is the default. It tests each selected target
 in its slot with all compatible swaps in other supported slots. Each
 target keeps its own result, even if another item has identical stats.

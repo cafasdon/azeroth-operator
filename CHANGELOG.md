@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare one caster set across short pulls and long fights. See the best set for each duration, cast counts and remaining mana.
+
 - Compare one new caster item at a time against equipped gear and the best eligible bag swaps. See the source and the extra DPS for each target.
 
 - Add an objective trail for unfinished Forever quests, with item leads, recovery help and a separate TomTom checklist.

@@ -246,6 +246,38 @@ function fromEncounter(fight,spells,priority){
  const base=Math.min(...schools.map(k=>power[k]));
  return {base,offset:Object.fromEntries(schools.map(k=>[k,power[k]-base]))}
 }
+function fightMix(f){
+ if(!f.multi)return [];
+ const counts=new Map();
+ for(const [seconds,count] of [[f.seconds,f.mainCount],[f.shortTime,f.shortCount],[f.longTime,f.longCount]]){
+  if(count)counts.set(seconds,(counts.get(seconds)||0)+count);
+ }
+ return [...counts].map(([seconds,count])=>({seconds,count}))
+}
+function fightScore(priority,f,t){
+ if(!f.mix?.length)return {dps:castSequence(priority,f,t).dps};
+ let damage=0,time=0;
+ const samples=f.mix.map(({seconds,count})=>{
+  const run=castSequence(priority,{...f,seconds},t);
+  damage+=run.total*count;
+  time+=seconds*count;
+  return {dps:run.dps,casts:run.events.length,mana:run.mana}
+ });
+ return {dps:damage/time,samples}
+}
+function swapOrder(a,b){
+ const targets=items=>items.filter(x=>x.bag==null).length;
+ return targets(a)-targets(b)||a.length-b.length
+}
+function durationLeaders(leaders,rows){
+ for(const row of rows)row.samples?.forEach(({dps},i)=>{
+  const old=leaders[i];
+  if(!old||dps>old.samples[i].dps){leaders[i]=row;return}
+  if(dps!==old.samples[i].dps)return;
+  if(swapOrder(row.set.items,old.set.items)<0)leaders[i]=row;
+ });
+ return leaders
+}
 function combinations(groups){
  // Identical resource and power totals produce identical results under a fixed priority.
  let sets=[{mana:0,power:0,mp5:0,intellect:0,items:[],count:1}];
@@ -261,7 +293,7 @@ function combinations(groups){
    const prior=unique.get(key);
    if(prior){
     prior.count+=row.count;
-    if(row.items.length<prior.items.length)prior.items=row.items;
+    if(swapOrder(row.items,prior.items)<0)prior.items=row.items;
    }else unique.set(key,row);
    if(unique.size>16384)return null;
   }
@@ -289,17 +321,18 @@ function scoreSets(priority,f,t,sets,cache,required=null){
   const key=[mana,power,mp5].join('/');
   if(!cache.has(key)){
    if(cache.size>=16384)return null;
-   cache.set(key,castSequence(priority,{...f,mana,power,mp5},t).dps);
+   cache.set(key,fightScore(priority,{...f,mana,power,mp5},t));
   }
-  rows.push({set,mana,power,mp5,dps:cache.get(key)});
+  rows.push({set,mana,power,mp5,...cache.get(key)});
  }
  const current=required?null:rows[0];
- rows.sort((a,b)=>b.dps-a.dps||a.set.items.length-b.set.items.length);
- return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0)}
+ rows.sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items));
+ return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0),byTime:durationLeaders([],rows)}
 }
 function oneUpgrade(priority,f,t,bags,gear,owned){
  // Preserve each target's identity even if a free swap gives identical stats.
  const rows=[...owned.rows],targets=[],cache=new Map();
+ const byTime=[...owned.byTime];
  let count=owned.count,skipped=owned.skipped;
  for(const g of gear){
   const sets=combinations(poolGroups(bags.filter(x=>x.slot!==g.slot),[]));
@@ -308,6 +341,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
    if(bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
    const trial=scoreSets(priority,f,t,sets,cache,item);
    if(!trial)return null;
+   durationLeaders(byTime,trial.byTime);
    count+=trial.count;
    skipped+=trial.skipped;
    const winner=trial.rows[0];
@@ -320,7 +354,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
  for(const target of targets)if(target.winner)rows.push(target.winner);
  // Stable sort keeps owned gear ahead of hypothetical upgrades on a tie.
  rows.sort((a,b)=>b.dps-a.dps);
- return {current:owned.current,rows,count,skipped,targets}
+ return {current:owned.current,rows,count,skipped,targets,byTime}
 }
 function poolGroups(bags,gear){
  const slots=new Map();
@@ -341,7 +375,7 @@ function bestPriority(spells,row,f,t){
   for(const spell of spells){
    if(priority.some(x=>x.name===spell.name))continue;
    const next=[...priority,spell];
-   const result=castSequence(next,fight,t);
+   const result=fightScore(next,fight,t);
    count++;
    if(result.dps>dps||result.dps===dps&&next.length<order.length){
     dps=result.dps;order=next;
@@ -399,10 +433,10 @@ function talentChanges(){
 }
 const changeLabel=x=>(x.from?'−1 '+x.from:'Unspent point')+' → +1 '+x.to;
 function talentComparison(priority,f,saved,changes,selected){
- const base=castSequence(priority,f,saved);
+ const base=fightScore(priority,f,saved);
  const results=changes.map((change,i)=>{
   const candidate=talentEffects(change.ranks,data.lab.modifiers);
-  const trial=castSequence(priority,f,candidate);
+  const trial=fightScore(priority,f,candidate);
   return {i,label:changeLabel(change),delta:trial.dps-base.dps}
  }).sort((a,b)=>b.delta-a.delta);
  if(!results.length)return '';
@@ -477,11 +511,11 @@ function fightEffects(a){
 function effectComparison(priority,f,t,current){
  const active=Object.entries(f.effects);
  if(!active.length)return '';
- const plain=castSequence(priority,{...f,effects:{}},t);
+ const plain=fightScore(priority,{...f,effects:{}},t);
  const marginal=active.map(([key,x])=>{
   const effects={...f.effects};
   delete effects[key];
-  const delta=current.dps-castSequence(priority,{...f,effects},t).dps;
+  const delta=current.dps-fightScore(priority,{...f,effects},t).dps;
   return {key,x,delta}
  }).sort((a,b)=>b.delta-a.delta);
  const max=Math.max(.01,...marginal.map(x=>Math.abs(x.delta)));
@@ -500,6 +534,47 @@ document.addEventListener('click',e=>{
  for(const key of Object.keys(auraNames))form.elements.namedItem('aura_'+key).value=mode==='saved'?(data.lab.effects.selected[key]||0):0;
  form.requestSubmit()
 });
+function mixControls(){
+ const count=(key,value,min=0)=>`<label>Fights <select name="${key}">${opts(Array.from({length:21-min},(_,i)=>[i+min,i+min]),value)}</select></label>`;
+ return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option></select></label>
+ <fieldset id="mixFields" hidden disabled><legend>Fights to compare</legend>
+ <div class="pair">Main fight · use Fight (s) above ${count('mainCount',1,1)}</div>
+ ${[['short',12,5],['long',180,1]].map(([key,time,n])=>`<div class="pair"><label>${key==='short'?'Short':'Long'} (s)
+ <input type="number" name="${key}Time" value="${time}" min="1" max="300" step="any" required style="width:6em"></label>${count(key+'Count',n)}</div>`).join('')}
+ <small>Set the count to zero to skip a duration. Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</small></fieldset>`
+}
+function toggleMix(form){
+ const field=name=>form.elements.namedItem(name);
+ const off=field('multi').value==='0';
+ if(!off&&field('planSeconds').value){
+  field('seconds').value=field('planSeconds').value;
+  field('planSeconds').value='';
+ }
+ $('mixFields').hidden=off;
+ $('mixFields').disabled=off;
+ for(const key of ['short','long'])field(key+'Time').disabled=field(key+'Count').value==='0'
+}
+function durationPanel(f,report,owned){
+ if(!f.mix.length)return '';
+ const best=report.rows[0];
+ const label=r=>r.set.items.map(x=>esc(x.name)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')||'As equipped';
+ const total=f.mix.reduce((sum,x)=>sum+x.seconds*x.count,0);
+ return `<section id="durationPanel"><h2>One set across ${fmt(total)} seconds</h2>
+ <p>${label(best)}</p>
+ <p>Total damage divided by total combat time. Each card compares this set with the best set for that duration alone. Equal durations share a card.</p>
+ <div class="grid">${f.mix.map(({seconds,count},i)=>{
+  const lead=report.byTime[i],peak=lead.samples[i],pick=best.samples[i],base=report.current.samples[i];
+  const line=(name,value,colour)=>`<div class="pair"><small>${name}</small><b>${fmt(value)} DPS</b></div>${bar(peak.dps?100*value/peak.dps:0,colour)}`;
+  return `<article><div class="label">${count} × ${seconds} s</div>
+  ${line('Equipped',base.dps,'var(--sky)')}
+  ${data.lab.bags.observed?line('Best owned here',owned.byTime[i].samples[i].dps,'#c4a8ff'):''}
+  ${line('One set',pick.dps,'var(--mint)')}
+  ${line('Best here',peak.dps,'var(--gold)')}
+  <p>${!peak.dps?'No damage':peak.dps===pick.dps?'One set matches the best here':difference(peak.dps-pick.dps)+' DPS with '+label(lead)}</p>
+  <small>One set · ${pick.casts} casts · ${fmt(pick.mana)} mana left<br>Best here · ${peak.casts} casts · ${fmt(peak.mana)} mana left</small>
+  <p><button type="button" data-duration="${seconds}">Test ${seconds} s alone</button></p></article>`
+ }).join('')}</div></section>`
+}
 function spellLab(){
  const lab=data.lab;
  if(!lab?.spells?.length)return '<section><h2>Spell comparison</h2><p>No supported learned ranks for this save. Check the spellbook after a new save.</p></section>';
@@ -518,6 +593,7 @@ function spellLab(){
  <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
+ ${mixControls()}
  ${fightEffects(lab.effects)}
  ${changes.length?`<label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>`:''}
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
@@ -567,13 +643,17 @@ function upgradeBoard(report,owned,inventory){
 }
 let lastSpellRun;
 function runSpells(form){
+ toggleMix(form);
  const box=$('spellResult'),lab=data.lab,values=new FormData(form);
- lastSpellRun=values;
+ lastSpellRun=new Map(values);
+ // Disabled controls do not enter FormData. Keep them for tab restoration.
+ for(const input of $('mixFields').querySelectorAll('[name]'))lastSpellRun.set(input.name,input.value);
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
+ f.mix=fightMix(f);
  f.effects={};
  for(const [key,opts] of Object.entries(lab.effects.groups)){
   const chosen=opts.find(x=>x.id===f['aura_'+key]);
@@ -607,17 +687,18 @@ function runSpells(form){
  if(bagLeader)leaders.push(['Bag alternative',bagLeader]);
  if(targetLeader)leaders.push(['Target alternative',targetLeader]);
  const trace=castSequence(priority,{...f,mana:best.mana,power:best.power,mp5:best.mp5},t);
- box.innerHTML=`<hr><div class="label">Expected spell damage · ${fmt(f.seconds)} seconds</div>
+ box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ ${durationPanel(f,report,owned)}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
  ${effectComparison(priority,f,t,current)}
  ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
  ${report.targets?'':'<div class="list">'+show(current,'Baseline')+(gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>')+rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')+'</div>'}
  ${singleSwaps(bags,priority,f,t)}
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
- <details><summary>Top result · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
+ <details><summary>Top result · ${f.seconds} s main fight · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
  ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
  ${rankAdvice(lab.spells,leaders,f,t)}`
@@ -644,8 +725,21 @@ document.addEventListener('click',e=>{
  form.requestSubmit();
  $('spellResult').scrollIntoView({block:'start'});
 });
+document.addEventListener('click',e=>{
+ const seconds=e.target.closest('button[data-duration]')?.dataset.duration;
+ if(!seconds)return;
+ const form=$('spellForm');
+ form.elements.namedItem('planSeconds').value=form.elements.namedItem('seconds').value;
+ form.elements.namedItem('seconds').value=seconds;
+ form.elements.namedItem('multi').value='0';
+ toggleMix(form);
+ form.requestSubmit();
+ $('spellResult').scrollIntoView()
+});
 document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDefault();runSpells(e.target)}});
 document.addEventListener('input',e=>{
+ if(['multi','shortCount','longCount'].includes(e.target.name))toggleMix($('spellForm'));
+ if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
  if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
 
@@ -674,6 +768,7 @@ document.addEventListener('click',e=>{
  const source=fromEncounter(fight,data.lab.spells,priority);
  if(!source)return;
  const set=(key,value)=>{const el=form.elements.namedItem(key);if(el)el.value=value};
+ set('multi',0);set('planSeconds','');toggleMix(form);
  set('pull',encounter);set('seconds',fight.duration_ms/1000);set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
  for(const key of ['buff','vulnerability','infusionStart',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
