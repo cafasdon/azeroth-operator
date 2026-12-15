@@ -1,5 +1,7 @@
 # Changelog
 
+- Detect saved buffs and compare 30 named effect choices in Sim. Inspect individual damage changes, school bonuses, timed Power Infusion and periodic mana recovery.
+
 - Apply 46 passive talents to the Forever desk spell model. Compare one-point changes at the saved level and test them against bag and catalogue sets.
 
 - Compare saved bag upgrades with potential gear in Sim. Check item exclusions, search learned spell ranks and rerun the gear comparison with a suggested priority.

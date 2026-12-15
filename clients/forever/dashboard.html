@@ -135,11 +135,23 @@ function route(){
 function castSequence(priority,f,t){
  const end=f.seconds*1000,locks={},ready={},parts={},events=[];
  let time=0,mana=f.mana,total=0;
- const burns=[];
+ const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
+ const credit=f.manaTiming===1;
+ const perTick=f.mp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
+ const recover=(from,to)=>{
+  if(credit)return Math.min(f.mana,mana+perTick*(Math.floor(to/100)-Math.floor(from/100)));
+  let value=(to-from)*f.mp5/5000;
+  for(const x of regen)value+=(Math.floor(to/x.period)-Math.floor(from/x.period))*x.value;
+  return Math.min(f.mana,mana+value);
+ };
+ const infusion=effects.infusion,start=(f.infusionStart||0)*1000;
+ const infused=(s,at)=>infusion&&(infusion.mask&s.school)&&at>=start&&at<start+infusion.duration;
  const choices=priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
-  const m=s.mod,amount=e=>e?e.base+e.coef*(f.power+f.buff):0;
-  const hit=(1-Math.max(0,f.miss-(m.hit||0))/100)*(1+f.vulnerability/100);
-  const crit=1+Math.min(100,f.crit+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
+  const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
+  const power=f.power+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
+  const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
+  const hit=(1-Math.max(0,f.miss-(m.hit||0))/100)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
+  const crit=1+Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
   return {...s,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
    tick:hit*amount(s.dot)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
  });
@@ -147,7 +159,9 @@ function castSequence(priority,f,t){
   let next=Infinity,spell;
   for(const s of choices){
    if(s.cost>f.mana+1e-8)continue;
-   const wait=mana+1e-8>=s.cost?0:f.mp5?Math.ceil((s.cost-mana)*5000/f.mp5):Infinity;
+   const wait=mana+1e-8>=s.cost?0:credit?
+    (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana)*5000/f.mp5):Infinity;
+   if(wait>0&&!credit)for(const x of regen)next=Math.min(next,(Math.floor(time/x.period)+1)*x.period);
    const at=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
    const impact=at+s.cast+s.flight;
    if(impact>end||(!s.hasDirect&&s.dot&&impact+s.period>end))continue;
@@ -157,25 +171,32 @@ function castSequence(priority,f,t){
   if(spell){
    const s=spell,finish=time+s.cast,impact=finish+s.flight;
    const ticks=s.dot?Math.floor(Math.min(s.duration,end-impact)/s.period):0;
-   const amount=s.name==='Fireball'?s.direct:s.direct+ticks*s.tick;
+   const boosted=s.hasDirect&&infused(s,finish);
+   let amount=s.direct*(boosted?1+infusion.value/100:1),boostedTicks=0;
+   if(s.name!=='Fireball'){
+    if(infusion)for(let i=1;i<=ticks;i++)if(infused(s,impact+i*s.period))boostedTicks++;
+    amount+=s.tick*(ticks+boostedTicks*(infusion?.value||0)/100);
+   }
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
-   mana=Math.min(f.mana,mana+s.cast*f.mp5/5000)-s.cost;
-   events.push({time,name:s.name,rank:s.rank,ticks,amount});
+   mana=recover(time,finish)-s.cost;
+   events.push({time,name:s.name,rank:s.rank,ticks,amount,boostedTicks,boosted:!!boosted});
    if(s.name==='Fireball')burns.push({impact,s,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    ready[s.name]=Math.max(finish+s.cd,s.dot&&s.name!=='Fireball'?time+s.duration:0);
    next=time+Math.max(s.cast,s.gcd);
    time=finish;
   }
-  mana=Math.min(f.mana,mana+(Math.min(next,end)-time)*f.mp5/5000);
+  mana=recover(time,Math.min(next,end));
   time=next;
  }
  // Each later successful Fireball replaces the burn. A miss preserves it.
  for(const [i,{impact,s,event}] of burns.entries()){
   for(let tick=1,j=i+1;tick<=event.ticks;tick++){
    while(j<burns.length&&burns[j].impact<impact+tick*s.period)j++;
-   const value=s.tick*(f.miss/100)**(j-i-1);
+   const active=infused(s,impact+tick*s.period);
+   const value=(active?1+infusion.value/100:1)*s.tick*(f.miss/100)**(j-i-1);
+   if(active&&value>0)event.boostedTicks++;
    event.amount+=value;
    total+=value;
    parts[s.name]+=value;
@@ -357,6 +378,49 @@ function rankAdvice(spells,entries,f,t){
  }
  return cards?`<hr><h3>Optimise your spell priority</h3><p>Best order of up to three distinct learned spells, including lower ranks. Tests equipped and leading sets from this run once per stat profile. Changing priorities can change which gear wins.</p><div class="grid">${cards}</div>`:''
 }
+const auraNames={wisdom:'Blessing',spring:'Totem',moonkin:'Party crit',elixir:'Spell power',school:'School power',food:'Food',infusion:'Timed buff',curse:'Target debuff'};
+function auraLabel(group,x){
+ const units={wisdom:'mana / 5 s',spring:'mana / 2 s',moonkin:'% crit',elixir:'spell power',school:'school power',food:'spell power',infusion:'% damage for 15 s',curse:'% damage taken'};
+ return x.name+' · +'+x.value+' '+units[group]+' (#'+x.id+')'
+}
+function fightEffects(a){
+ if(!a.groups.wisdom)return '<p>Named effects unavailable. Check the aura reference.</p>';
+ return `<details><summary>Buffs and target · ${Object.keys(a.selected).length} preselected from save</summary>
+ <p>${a.captured?'Saved helpful auras':'No saved helpful aura list'}</p>
+ ${a.seen.map(x=>tag((x.name||'Unknown')+' #'+x.id+(x.selected?' · preselected':' · reference only'))).join('')}
+ <p>One matching saved aura per group is preselected. Conflicting ranks, Power Infusion and enemy effects need a choice. Enter base stats without selected effects.</p>
+ <div class="tools"><button type="button" data-auras="saved">Restore saved buffs</button><button type="button" data-auras="off">Clear named effects</button></div>
+ <div class="grid">${Object.entries(auraNames).map(([group,label])=>`<label>${label}<br><select name="aura_${group}" style="width:100%"><option value="0">None</option>${a.groups[group].map(x=>`<option value="${x.id}" ${a.selected[group]===x.id?'selected':''}>${esc(auraLabel(group,x))}</option>`).join('')}</select></label>`).join('')}
+ <label>Mana timing<br><select name="manaTiming" style="width:100%"><option value="1">WoWSims · 100 ms credits</option><option value="0">Original spell intervals</option></select></label>
+ <label>Power Infusion start (s)<br><input type="number" name="infusionStart" value="0" min="0" max="300" step="any" required></label></div>
+ <small>Hypothetical effects can come from other players. Check level, availability and stacking in game. Assume full uptime except for one Power Infusion. The first mana credit arrives one interval after pull. Curse models damage only.</small></details>`
+}
+function effectComparison(priority,f,t,current){
+ const active=Object.entries(f.effects);
+ if(!active.length)return '';
+ const plain=castSequence(priority,{...f,effects:{}},t);
+ const marginal=active.map(([key,x])=>{
+  const effects={...f.effects};
+  delete effects[key];
+  const delta=current.dps-castSequence(priority,{...f,effects},t).dps;
+  return {key,x,delta}
+ }).sort((a,b)=>b.delta-a.delta);
+ const max=Math.max(.01,...marginal.map(x=>Math.abs(x.delta)));
+ return `<article><div class="label">Named effects · equipped gear</div>
+ <h3>${fmt(plain.dps)} → ${fmt(current.dps)} DPS · ${signed(current.dps-plain.dps)}</h3>
+ <p>Each row compares the full setup with one effect removed. The values can overlap.</p>
+ ${marginal.map(({key,x,delta})=>`<div class="pair"><span>${esc(auraLabel(key,x))}${key==='infusion'?' at '+fmt(f.infusionStart)+' s':''}</span>
+ <strong class="${delta<0?'neg':'mint'}">${signed(delta)} DPS</strong></div>${bar(100*Math.abs(delta)/max,delta<0?'#ffa3a3':'var(--mint)')}`).join('')}
+ <p>Manual extra power and vulnerability apply to both runs. Power Infusion applies at cast completion for direct hits and separately at each periodic tick.</p></article>`
+}
+document.addEventListener('click',e=>{
+ const mode=e.target.closest('button[data-auras]')?.dataset.auras;
+ if(!mode)return;
+ const form=$('spellForm');
+ form.elements.namedItem('infusionStart').value=0;
+ for(const key of Object.keys(auraNames))form.elements.namedItem('aura_'+key).value=mode==='saved'?(data.lab.effects.selected[key]||0):0;
+ form.requestSubmit()
+});
 function spellLab(){
  const lab=data.lab;
  if(!lab?.spells?.length)return '<section><h2>Spell comparison</h2><p>No supported learned ranks for this save. Check the spellbook after a new save.</p></section>';
@@ -365,7 +429,7 @@ function spellLab(){
  const first=order[0],filler=top.find(s=>s!==first&&(!s.dot||s.name==='Fireball')&&!s.shared);
  const defaults=[first,filler,undefined];
  const select=(chosen,i)=>`<label class="grow">Priority ${i+1}<br><select name="pick${i}" style="width:100%"><option value="">Skip</option>${spells.map(s=>`<option value="${s.id}" ${s===chosen?'selected':''}>${esc(s.name)} R${s.rank} · ${s.cost} base mana</option>`).join('')}</select></label>`;
- const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,10000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Buff · extra power',0,0,5000],['vulnerability','Debuff · damage taken (%)',0,0,100]];
+ const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,10000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Other extra power',0,0,5000],['vulnerability','Extra damage taken (%)',0,0,100]];
  const changes=talentChanges();
  const tracked=[...Object.keys(lab.modifiers),'Ancestral Knowledge'];
  const talents=Object.entries(spellTalents().ranks).map(([name,r])=>tag(name+' '+r+(tracked.includes(name)?' · included in part':' · omitted'))).join('');
@@ -373,11 +437,12 @@ function spellLab(){
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
  <form id="spellForm"><div class="tools">${defaults.map(select).join('')}</div>
  <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
- <details><summary>Fight, buffs and target debuffs</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
- <p>Use equipped totals before extra buffs. The debuff affects all schools throughout the fight. Saved helpful aura IDs are for reference only · ${lab.auras.map(x=>'#'+x).join(', ')||'none available'}.</p></details>
+ <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
+ <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
+ ${fightEffects(lab.effects)}
  ${changes.length?`<label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>`:''}
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
- <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Continuous mana recovery. No procs, resists, movement, melee or pets.</p>
+ <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, movement, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. Tied stat totals share one result.</p>
@@ -394,6 +459,11 @@ function runSpells(form){
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
+ f.effects={};
+ for(const [key,opts] of Object.entries(lab.effects.groups)){
+  const chosen=opts.find(x=>x.id===f['aura_'+key]);
+  if(chosen)f.effects[key]=chosen;
+ }
  const changes=talentChanges(),trial=changes[f.trial],t=trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const report=values.get('pool')==='bags'?owned:compareSpells(priority,f,t,poolGroups(bags,selected));
@@ -414,13 +484,14 @@ function runSpells(form){
  <h3>${!best.dps?'No damage · check range, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+signed(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${rows.length} distinct stat totals · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ ${effectComparison(priority,f,t,current)}
  ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
  <div class="list">${show(current,'Baseline')}${gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>'}${rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')}</div>
  ${singleSwaps(bags,priority,f,t)}
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
  <details><summary>Top result · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
- ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
+ ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
  ${rankAdvice(lab.spells,leaders,f,t)}`
 }
 document.addEventListener('click',e=>{
@@ -440,7 +511,9 @@ document.addEventListener('click',e=>{
  $('spellResult').scrollIntoView({block:'start'});
 });
 document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDefault();runSpells(e.target)}});
-document.addEventListener('input',e=>{if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
+document.addEventListener('input',e=>{
+ if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
+ if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
 
 
 let encounter=0;

@@ -8,6 +8,30 @@ TABLE = Path(__file__).resolve().parents[1]/'clients/forever/level-spells.json'
 DIGEST = '823dacc77a69ee46b9e0634fefa0eb131b46aa8a3379f088e81132c5a31941fa'
 
 
+def aura_table():
+    raw = TABLE.with_name('spell-auras.json').read_bytes()
+    if hashlib.sha256(raw).hexdigest() != '86ee12350cd3720d1520c0b5e2b3943a427691ff5ddb139a153d73e58c20745d':
+        raise ValueError('Changed aura reference')
+    return json.loads(raw)
+
+
+def aura_setup(snapshot, table):
+    groups = table.get('groups', {})
+    helpful = snapshot['sections'].get('player_auras', {}).get('groups', {}).get('helpful', {})
+    observed = {row['spell_id'] for row in helpful.get('entries', {}).values()
+                if type(row.get('spell_id')) is int}
+    names = {int(k):v for k,v in table.get('labels', {}).items()}
+    selected = {}
+    for group, choices in groups.items():
+        names.update({x['id']:x['name'] for x in choices})
+        matches = [x['id'] for x in choices if x['id'] in observed]
+        # A snapshot cannot establish remaining cooldown uptime or enemy auras.
+        if len(matches)==1 and group not in ('curse','infusion'):
+            selected[group] = matches[0]
+    seen = [dict(id=k,name=names.get(k),selected=k in selected.values()) for k in sorted(observed)]
+    return dict(groups=groups, selected=selected, seen=seen, captured='entries' in helpful)
+
+
 def modifiers():
     raw = TABLE.with_name('spell-talents.json').read_bytes()
     if hashlib.sha256(raw).hexdigest() != '1280f0b6b21687de578ce4f53add37a331356e306338a15983aab537d312b446':
@@ -54,8 +78,5 @@ def profile(snapshot, table=None):
     mana = power.get('maximum') if power.get('power_type') == 0 else None
     if type(mana) is not int or not 0 < mana <= 100000:
         mana = None
-    groups = sections.get('player_auras', {}).get('groups', {})
-    auras = [row['spell_id'] for row in groups.get('helpful', {}).get('entries', {}).values()
-             if type(row.get('spell_id')) is int]
     return dict(spells=sorted(spells.values(), key=lambda x: (x['name'], -x['rank'])),
-                mana=mana, auras=auras, shaman=name == 'shaman')
+                mana=mana)

@@ -157,8 +157,7 @@ applies. The desk checks the bundled digest before use.
 
 ## Compare spell damage
 
-Open **Sim**, check the character sheet totals under **Fight, buffs and target
-debuffs**, then select **Compare sets**. The spell model always uses the
+Open **Sim**, check the character sheet totals under **Fight and manual adjustments**, then select **Compare sets**. The spell model always uses the
 saved level. The Gear tab's future level does not grant unlearned spells.
 Use the priority menus to choose up to three distinct spells and their ranks.
 A lower priority spell fills idle time when the first is unavailable.
@@ -198,8 +197,8 @@ It schedules casts in milliseconds, pays on completion, shares shock
 cooldowns, and counts impacts and ticks through the end of the fight.
 It uses mean values with a fixed hit probability and conditional direct
 and periodic crit chance. Fireball refreshes on hit. Other periodic spells wait out the
-duration even on a miss. Static power buffs and damage taken modifiers
-are manual. Aura IDs do not prove uptime. The simulator applies spell-specific
+duration even on a miss. The named effect controls use the saved aura list.
+Aura IDs do not prove uptime. The simulator applies spell-specific
 passive effects from 46 talents across five classes. **Spell values after
 talents** shows mana, cast time, range, cooldown, duration and damage
 modifiers. The priority menus show base mana. Enter your miss and crit
@@ -207,6 +206,35 @@ assumptions before modelled bonuses, including Nature's Reach and Arcane Instabi
 intellect deltas only. The model omits other character sheet changes,
 school-specific gear effects, pets, melee, resists and procs. Results are
 partial estimates, not measured DPS or global BiS.
+
+### Compare buffs and target effects
+
+In **Sim**, open **Buffs and target**. The addon captures public helpful
+spell IDs. The desk preselects a recognised ID when exactly one distinct ID
+matches a group. It lists conflicts, unknown IDs and unsupported effects for
+reference. It never infers an enemy debuff from a player aura. A missing
+capture is distinct from an observed empty list. Use **Clear named effects**
+or **Restore saved buffs** to rerun the comparison. Manual extra spell power
+and vulnerability apply in both cases. Enter baseline values without the
+selected effects to avoid counting them twice.
+
+The 30 choices across eight groups are scenarios. They do not prove the
+character can obtain or stack these effects. The model assumes sustained
+coverage and no caster talent improvements. The default converts mana effects to MP5 and credits the bar every 100 ms,
+as in WoWSims. To compare timing assumptions, select **Original spell
+intervals**. Mana Spring then ticks every two seconds and Wisdom every
+five, with continuous baseline MP5. The first tick arrives one period after pull.
+A tick at cast completion precedes mana payment. The model counts only
+the damage increase from Curse of the Elements. For Power Infusion, choose
+the start of one 15-second window. The model checks direct hits at cast
+completion and each periodic tick at its own time. The named effect comparison removes one effect at a
+time on equipped gear, so the individual changes do not necessarily add
+up to the total. A fixed spell priority can spend restored mana on a weaker
+cast and reduce damage.
+
+Rebuild the checksum-verified reference with
+`python -m tools.build_spell_auras --source-zip local-data/forever/reference.zip --output clients/forever/spell-auras.json`.
+The generator uses the same WoWSims Forever revision as the spell ranks.
 
 ### Test talent changes at the saved level
 

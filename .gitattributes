@@ -12,3 +12,4 @@ clients/forever/fixtures/public-hunter-256.json text eol=lf
 addon/meter/* text eol=lf
 clients/forever/level-spells.json text eol=lf
 clients/forever/spell-talents.json text eol=lf
+clients/forever/spell-auras.json text eol=lf
