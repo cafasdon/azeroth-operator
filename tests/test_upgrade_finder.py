@@ -16,6 +16,15 @@ class FinderTests(unittest.TestCase):
     def find(self,**kwargs):
         return u.find(self.s,PATH,kwargs,u.PRESETS['balanced'])
 
+    def test_replay_filters_before_candidate_limit(self):
+        snapshot=dict(sections=dict(stats={'class':'WARRIOR','level':20,'faction':'Alliance'},
+                                    equipment={'16':dict(item_id=2140,native_stats={},equip_location='INVTYPE_WEAPON')}))
+        view=u.find(snapshot,PATH,dict(slot=16,scenario=SCENARIO),u.PRESETS['melee'],replay_pool=True)
+        sim=view['simulation']
+        self.assertTrue(all(r['two_hand'] for r in sim['results'][1:]))
+        self.assertTrue(sim['matched_weapons'])
+        self.assertTrue(all(not r['two_hand'] for r in sim['matched_weapons']))
+
     def test_exact_compare_filter_and_acquisition(self):
         r=self.find(slot=8,item_ids=[252439,10402,6459,99999999])
         self.assertEqual(r['unmatched_items'],{'6459':'unconfirmed_armour','99999999':'not_in_catalogue'})

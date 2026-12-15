@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from tools import upgrade_finder as finder, level_gear, refresh_owned, companion_routes
+from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
 from tools.sync_exports import ordinary
@@ -52,7 +52,7 @@ def talent_trees(snapshot):
             for tree,t in zip(rules['classes'][name],labels,strict=True)]
 
 
-async def build(source,selected):
+async def build(source,selected,meter_raw=b''):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -61,12 +61,23 @@ async def build(source,selected):
         raise ValueError('Saved character changed or incomplete')
     level=result['character_level']
     raw,_=locations(snapshot)
+    meter=fight_meter.report(meter_raw,snapshot)
+    fights=meter.get('fights',[])
+    if fights:
+        ids={int(key) for f in fights for key in f['spells']}
+        catalogue,_=finder.load(path)
+        meter['names']={str(s['id']):s['name'] for s in catalogue['spellIcons'] if s['id'] in ids and s.get('name')}
+        del catalogue
     views={}
     for preset,weights in finder.PRESETS.items():
         views[preset]=dict(owned=level_gear.optimise(raw,level,weights) if 'equipment' in snapshot['sections'] else {},
                            levels={})
         for target in sorted({level,min(60,level+5)}):
-            view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights)
+            view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights,
+                             replay_pool=bool(fights and target==level))
+            if fights and target==level:
+                view['replay']=fight_meter.replay(fights,view.get('simulation'))
+                view['backtest']=fight_meter.backtest(fights,view.get('simulation'))
             views[preset]['levels'][str(target)]=view
     if result['talents'].get('status')=='available':
         try:
@@ -87,7 +98,7 @@ async def build(source,selected):
         areas={}
     quests,points=quest_guide.guide(snapshot,world,areas)
     pins.update(points)
-    return dict(library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    return dict(meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
@@ -135,9 +146,11 @@ def main():
         refresh_owned.refresh(CONFIG)
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
-    for name in ('player_desk','upgrade_finder','companion_profile','companion_routes','companion_sim',
+    for name in ('player_desk','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
+    meter_raw=fight_meter.read(source.export)
+    key.update(hashlib.sha256(meter_raw).digest())
     key.update(TEMPLATE.read_bytes())
     addons=source.export.parents[4]/'Interface/AddOns'
     references=reference_state(addons)
@@ -152,7 +165,9 @@ def main():
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    page=html(asyncio.run(build(source,selected)))
+    page=html(asyncio.run(build(source,selected,meter_raw)))
+    if fight_meter.read(source.export)!=meter_raw:
+        raise ValueError("Fight sample changed")
     if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:
         raise ValueError('Capture changed')
     write(page.replace('<!doctype html>','<!doctype html>'+marker,1))

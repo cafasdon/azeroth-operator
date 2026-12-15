@@ -20,12 +20,19 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.60.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.61.0-dev').items():
                 (stage/name).write_bytes(data)
+            (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
+            (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
+            observer=subprocess.run([str(lua),str(ROOT/'tests/forever_fight_events.lua')],
+                                    cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
+                                    capture_output=True,timeout=10)
+            self.assertEqual(observer.returncode,0,observer.stderr)
             fixture=stage/'menu_test.lua'
             fixture.write_bytes((ROOT/'tests/forever_auto_inventory.lua').read_bytes()+b'\n'+
                                 (ROOT/'tests/forever_gear.lua').read_bytes()+b'\n'+
-                                (ROOT/'tests/forever_achievements.lua').read_bytes())
+                                (ROOT/'tests/forever_achievements.lua').read_bytes()+b'\n'+
+                                (ROOT/'tests/forever_meter.lua').read_bytes())
             result = subprocess.run([str(lua),str(fixture)],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)
@@ -40,3 +47,15 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(snapshot['sections']['equipment']['16']['item_id'],701)
             self.assertEqual(snapshot['sections']['bags']['0']['1']['count'],6)
             self.assertNotIn('wallet',snapshot['sections'])
+
+            from tools import fight_meter
+            raw=fight_meter.read(export)
+            self.assertNotIn(b'private',bytes.fromhex(raw.split(b'"')[1].decode()).lower())
+            self.assertEqual(snapshot['sections']['equipment']['16']['guid'],'instance')
+            meter=fight_meter.report(raw,snapshot)
+            self.assertEqual(meter['status'],'recorded')
+            self.assertEqual(len(meter['fights']),20)
+            sample=meter['fights'][0]
+            self.assertEqual(sample['start'],dict(ap=140,speed_ms=2400,crit_bp=1225))
+            self.assertEqual((sample['damage'],sample['dps'],sample['first_ms']),(90,9,500))
+            self.assertEqual(sample['spells'],{'123':40})

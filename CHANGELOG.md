@@ -1,5 +1,7 @@
 # Changelog
 
+- Add an opt-in Forever 0.61.0-dev local fight recorder, damage breakdown, measured weapon projections and a chronological prediction check.
+
 - Add the offline Forever field guide, quest chains, item uses, TomTom source pins and tracked progress. The 0.60.0-dev menu shows achievement descriptions and outstanding criteria.
 
 - Add the Forever live 0.59.0-dev gear review, player-requested single swap, readback and interactive desktop and addon concept.

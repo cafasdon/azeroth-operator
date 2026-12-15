@@ -155,6 +155,28 @@ from decimal definitionId to fancyName. Serialise with sorted keys,
 compact separators, ASCII escapes and one LF. The existing WoWSims licence
 applies. The desk checks the bundled digest before use.
 
+## Compare measured fights
+
+[Record fights](forever-fight-meter.md) to add a breakdown to **Sim**.
+Measurements apply to the saved level. The estimates use up to 12 physical
+alternatives with the same one-hand or two-hand category as the worn item,
+selected before the result limit. Compare their base weapon damage per
+second with the equipped value. Add the same initial attack power divided
+by 14 to both rates. Multiply observed main-hand damage by the rate ratio,
+hold all other damage constant, and divide the total change by the sum of
+eligible fight durations. Fights need an observed main-hand attempt and
+initial attack power. The series must contain some main-hand damage.
+
+The separate repeatability check estimates main-hand DPS for each fight
+after three earlier eligible fights with the same target count. It divides
+prior main-hand damage by the sum of each prior rate times duration, then
+multiplies that ratio by the new initial rate. The page shows the last
+prediction, actual measurement and mean absolute error. The test checks
+the worn weapon only. Different encounters, talent choices, enemy armour,
+haste, misses and changing buffs can alter results. The estimate excludes
+speed-dependent effects, stat changes and altered ability use. It does not
+validate a replacement weapon or a full class model.
+
 ## Coverage ledger
 
 The profile maps all 64 current observation sections to 17 areas. Coverage

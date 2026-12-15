@@ -1,0 +1,149 @@
+"""Local Forever meter. Strictly project aggregate fights, never evaluate saved Lua."""
+from datetime import datetime, timezone
+import json
+import re
+import time
+
+from tools.sync_exports import ordinary
+
+LIMIT=135168
+DAMAGE=('swing_damage','offhand_damage','ability_damage','periodic_damage','ranged_damage')
+COUNTS=('swings','missed','critical','glancing','targets')
+
+
+def read(export):
+    try:
+        path=ordinary(export.with_name('AzerothOperatorMeter.lua'))
+        if not path.is_file() or path.stat().st_nlink!=1:
+            return b''
+        with path.open('rb') as stream:
+            raw=stream.read(LIMIT+1)
+        return raw if len(raw)<=LIMIT else b'invalid'
+    except (OSError,ValueError):
+        return b'invalid'
+
+
+def check(condition):
+    if not condition:
+        raise ValueError('Invalid fight measurement')
+
+
+def mapping(pairs):
+    check(len(pairs)==len(dict(pairs)))
+    return dict(pairs)
+
+
+def integer(value,lo,hi):
+    check(type(value) is int and lo<=value<=hi)
+    return value
+
+
+def decode(raw):
+    match=re.fullmatch(rb'\s*AzerothOperatorMeterData\s*=\s*"([a-f0-9]{2,131072})"\s*',raw.decode('utf-8-sig').encode())
+    check(match)
+    parsed=json.loads(bytes.fromhex(match[1].decode()).decode(),object_pairs_hook=mapping)
+    check(type(parsed) is dict and set(parsed)=={'profile','fights'})
+    return parsed
+
+
+def expected(snapshot):
+    client,actor,s=snapshot['client'],snapshot['character'],snapshot['sections']
+    stats=s['stats']
+    check(client['family']=='forever' and client['variant']=='live' and client['interface']==16001)
+    worn={slot:dict(id=r['item_id'],guid=r['guid'],link=r['link']) for slot,r in s['equipment'].items()}
+    return {'version':1,'build':client['build'],'interface':16001,'name':actor['name'],'realm':actor['realm'],
+            'class':stats['class'],'race':stats['race'],'level':stats['level'],'worn':worn}
+
+
+def fight(row,now):
+    check(type(row) is dict and set(row)==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
+    for k in DAMAGE:
+        integer(row[k],0,10**12)
+    for k in COUNTS:
+        integer(row[k],0,10**6)
+    duration=integer(row['duration_ms'],1,600000)
+    integer(row['first_ms'],0,duration)
+    check(row['swings']>=row['missed']+row['critical']+row['glancing'])
+    check(row['swings'] or not (row['first_ms'] or row['swing_damage']))
+    check(0<row['targets']<=4096 and (row['missed']<row['swings'] or not row['swing_damage']))
+    finished=integer(row['finished'],1,now+300)
+    start=row['start']
+    limits=dict(ap=100000,speed_ms=10000,crit_bp=10000)
+    check(type(start) is dict and set(start)<=set(limits))
+    for k,v in start.items():
+        integer(v,0,limits[k])
+    spells=row['spells']
+    check(type(spells) is dict and len(spells)<=64)
+    for key,value in spells.items():
+        check(re.fullmatch('[1-9][0-9]{0,9}',key) and int(key)<2**32)
+        integer(value,0,10**12)
+    check(sum(spells.values())==sum(row[k] for k in DAMAGE[2:]))
+    total=sum(row[k] for k in DAMAGE)
+    return dict(row,damage=total,dps=1000*total/duration,
+                utc=datetime.fromtimestamp(finished,timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))
+
+
+def report(raw,snapshot,now=None):
+    if not raw or re.fullmatch(rb'(?:\xef\xbb\xbf)?\s*(?:AzerothOperatorMeterData\s*=\s*nil)?\s*',raw):
+        return dict(status='no_sample')
+    try:
+        data=decode(raw)
+        if json.dumps(data['profile'],sort_keys=True)!=json.dumps(expected(snapshot),sort_keys=True):
+            return dict(status='different_character_build_or_gear')
+        rows=data['fights']
+        check(type(rows) is dict and 1<=len(rows)<=20)
+        now=int(time.time()) if now is None else now
+        fights=[fight(rows[str(i)],now) for i in range(1,len(rows)+1)]
+        check(all(a['finished']<=b['finished'] for a,b in zip(fights,fights[1:])))
+        return dict(status='recorded',fights=fights[::-1])
+    except (ValueError,TypeError,KeyError,OverflowError,RecursionError,OSError):
+        return dict(status='unavailable')
+
+
+def replay(fights,simulation):
+    """Estimate only the effect of replacing base weapon DPS, holding other damage fixed."""
+    rows=(simulation or {}).get('results',[])
+    if not rows:
+        return []
+    base=rows[0]
+    samples=[f for f in fights if 'ap' in f['start'] and f['swings']]
+    if not any(f['swing_damage'] for f in samples):
+        return []
+    def rate(w):
+        return (w['low']+w['high'])/(2*w['speed'])
+    seconds=sum(f['duration_ms'] for f in samples)/1000
+    observed=sum(f['damage'] for f in samples)/seconds
+    result=[]
+    for w in simulation.get('matched_weapons',rows[1:]):
+        if w['two_hand']!=base['two_hand']:
+            continue
+        change=sum(f['swing_damage']*(rate(w)-rate(base))/(rate(base)+f['start']['ap']/14)
+                   for f in samples)/seconds
+        result.append(dict(name=w['name'],item_id=w['item_id'],observed=observed,
+                           projected=observed+change,delta=change,fights=len(samples)))
+    return sorted(result,key=lambda r:-r['delta'])
+
+
+def backtest(fights,simulation):
+    """Predict each later fight from earlier swings only. Fights arrive newest first."""
+    weapons=(simulation or {}).get('results',[])
+    if not weapons:
+        return
+    base=weapons[0]
+    rate=(base['low']+base['high'])/(2*base['speed'])
+    totals={}
+    errors=[]
+    for f in reversed(fights):
+        if 'ap' not in f['start'] or not f['swings']:
+            continue
+        bucket=f['targets']
+        count,damage,exposure=totals.get(bucket,(0,0,0))
+        scale=rate+f['start']['ap']/14
+        seconds=f['duration_ms']/1000
+        if count>=3:
+            predicted=scale*damage/exposure
+            actual=f['swing_damage']/seconds
+            errors.append(abs(predicted-actual))
+        totals[bucket]=count+1,damage+f['swing_damage'],exposure+seconds*scale
+    if errors:
+        return dict(trials=len(errors),mae=sum(errors)/len(errors),actual=actual,predicted=predicted)

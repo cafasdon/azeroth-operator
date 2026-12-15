@@ -51,7 +51,7 @@ def weapon(item):
         return dict(item_id=item['id'],speed=item['weaponSpeed'],low=base['weaponDamageMin'],high=base['weaponDamageMax'])
 
 
-def find(snapshot, path, options, weights):
+def find(snapshot, path, options, weights, *, replay_pool=False):
     from jsonschema import validate
     validate(options,options_schema())
     if 'scenario' in options:
@@ -176,7 +176,16 @@ def find(snapshot, path, options, weights):
                         dict(status='unavailable',reason='need_catalogued_physical_main_hand_and_alternative'))
             for row in simulation.get('results',[]):
                 item=items[row['item_id']]
-                row.update(weapon(item),name=item['name'])
+                row.update(weapon(item),name=item['name'],two_hand=item.get('handType')==4)
+            if replay_pool and simulation.get('results'):
+                baseline=simulation['results'][0]
+                simulation['matched_weapons']=[]
+                for w in others:
+                    item=items[w['item_id']]
+                    if (item.get('handType')==4)==baseline['two_hand']:
+                        simulation['matched_weapons'].append(dict(w,name=item['name'],two_hand=baseline['two_hand']))
+                        if len(simulation['matched_weapons'])==12:
+                            break
     from tools.target_outfit import plan
     view=dict(status='compared',target_level=level,weights=weights,slots=result,simulation=simulation,
         excluded=dict(counts),unmatched_items=missing,armour_ceiling=armour,catalogue_size=len(items),
