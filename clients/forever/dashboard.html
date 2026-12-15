@@ -138,9 +138,12 @@ function trailPanel(stops,done,stop,objectives){
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}</svg></div>
  <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
 }
-function castSequence(priority,f,t){
- const end=f.seconds*1000,locks={},ready={},parts={},events=[];
- let time=0,mana=f.mana,total=0;
+function castSequence(priority,f,t,state=null){
+ // Avoid placing an exact regeneration tick on the wrong side of a decimal boundary.
+ const clock=ms=>Math.round(ms*1e6)/1e6;
+ const begin=state?.nextPull??0,end=clock(begin+f.seconds*1000);
+ const locks=state?.locks??{},cooldowns=state?.cooldowns??{},ready={...cooldowns},parts={},events=[];
+ let time=begin,mana=state?.mana??f.mana,total=0;
  const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
  const credit=f.manaTiming===1;
  const perTick=f.mp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
@@ -151,8 +154,16 @@ function castSequence(priority,f,t){
   return Math.min(f.mana,mana+value);
  };
  const infusion=effects.infusion,start=(f.infusionStart||0)*1000;
+ if(state){
+  mana=Math.min(f.mana,recover(state.lastEnd,begin)+(begin-state.lastEnd)*(f.restMana||0)/1000);
+ }
+ const initial=mana;
+ if(state?.gcd>begin){
+  time=Math.min(end,state.gcd);
+  mana=recover(begin,time);
+ }
  const infused=(s,at)=>infusion&&(infusion.mask&s.school)&&at>=start&&at<start+infusion.duration;
- const choices=priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
+ const choices=state?.choices??priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
   const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
   const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
@@ -166,7 +177,7 @@ function castSequence(priority,f,t){
   for(const s of choices){
    if(s.cost>f.mana+1e-8)continue;
    const wait=mana+1e-8>=s.cost?0:credit?
-    (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana)*5000/f.mp5):Infinity;
+    (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana-1e-8)*5000/f.mp5):Infinity;
    if(wait>0&&!credit)for(const x of regen)next=Math.min(next,(Math.floor(time/x.period)+1)*x.period);
    const at=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
    const impact=at+s.cast+s.flight;
@@ -189,8 +200,11 @@ function castSequence(priority,f,t){
    events.push({time,name:s.name,rank:s.rank,ticks,amount,boostedTicks,boosted:!!boosted});
    if(s.name==='Fireball')burns.push({impact,s,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
-   ready[s.name]=Math.max(finish+s.cd,s.dot&&s.name!=='Fireball'?time+s.duration:0);
+   // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
+   cooldowns[s.name]=finish+s.cd;
+   ready[s.name]=Math.max(cooldowns[s.name],s.dot&&s.name!=='Fireball'?time+s.duration:0);
    next=time+Math.max(s.cast,s.gcd);
+   if(state)state.gcd=next;
    time=finish;
   }
   mana=recover(time,Math.min(next,end));
@@ -208,7 +222,8 @@ function castSequence(priority,f,t){
    parts[s.name]+=value;
   }
  }
- return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana)}
+ if(state)Object.assign(state,{choices,locks,cooldowns,mana:Math.max(0,mana),lastEnd:end,nextPull:clock(end+f.gap*1000)});
+ return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana),initial,begin}
 }
 function measuredSpells(fight,spells,t){
  const rows=[],ignored={};
@@ -248,13 +263,30 @@ function fromEncounter(fight,spells,priority){
 }
 function fightMix(f){
  if(!f.multi)return [];
+ if(f.multi===2)return [[f.shortTime,f.shortCount],[f.seconds,f.mainCount],[f.longTime,f.longCount]]
+  .filter(([,count])=>count).map(([seconds,count])=>({seconds,count}));
  const counts=new Map();
  for(const [seconds,count] of [[f.seconds,f.mainCount],[f.shortTime,f.shortCount],[f.longTime,f.longCount]]){
   if(count)counts.set(seconds,(counts.get(seconds)||0)+count);
  }
  return [...counts].map(([seconds,count])=>({seconds,count}))
 }
+function pullSequence(priority,f,t,detail=false){
+ const state={nextPull:0,lastEnd:0},pulls=[];
+ let damage=0,time=0;
+ for(const {seconds,count} of f.mix){
+  const fight={...f,seconds};
+  for(let i=0;i<count;i++){
+   const run=castSequence(priority,fight,t,state);
+   damage+=run.total;
+   time+=seconds;
+   if(detail)pulls.push({...run,seconds});
+  }
+ }
+ return {dps:damage/time,elapsed:state.lastEnd/1000,damage,pulls}
+}
 function fightScore(priority,f,t){
+ if(f.multi===2)return pullSequence(priority,f,t);
  if(!f.mix?.length)return {dps:castSequence(priority,f,t).dps};
  let damage=0,time=0;
  const samples=f.mix.map(({seconds,count})=>{
@@ -536,12 +568,18 @@ document.addEventListener('click',e=>{
 });
 function mixControls(){
  const count=(key,value,min=0)=>`<label>Fights <select name="${key}">${opts(Array.from({length:21-min},(_,i)=>[i+min,i+min]),value)}</select></label>`;
- return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option></select></label>
+ return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option><option value="2">Consecutive pulls</option></select></label>
  <fieldset id="mixFields" hidden disabled><legend>Fights to compare</legend>
  <div class="pair">Main fight · use Fight (s) above ${count('mainCount',1,1)}</div>
  ${[['short',12,5],['long',180,1]].map(([key,time,n])=>`<div class="pair"><label>${key==='short'?'Short':'Long'} (s)
  <input type="number" name="${key}Time" value="${time}" min="1" max="300" step="any" required style="width:6em"></label>${count(key+'Count',n)}</div>`).join('')}
- <small>Set the count to zero to skip a duration. Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</small></fieldset>`
+ <small>Set the count to zero to skip a duration.</small>
+ <p id="independentNote">Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</p>
+ <fieldset id="pullFields" hidden disabled><legend>Short → main → long</legend>
+ <div class="tools"><label>Rest between pulls (s)<br><input type="number" name="gap" min="0" max="300" value="5" step="any" required></label>
+ <label>Extra mana per rest second<br><input type="number" name="restMana" min="0" max="5000" value="0" step="any" required></label></div>
+ <p>Start full once. Mana, cooldowns and periodic mana gains continue through rests. Each pull has a new target. Power Infusion runs once from the first pull's clock.</p>
+ <small>Enter extra recovery only if you expect it during every rest. No automatic drinking or spirit recovery.</small></fieldset></fieldset>`
 }
 function toggleMix(form){
  const field=name=>form.elements.namedItem(name);
@@ -552,10 +590,14 @@ function toggleMix(form){
  }
  $('mixFields').hidden=off;
  $('mixFields').disabled=off;
+ const separate=field('multi').value!=='2';
+ $('pullFields').hidden=separate;
+ $('pullFields').disabled=separate;
+ $('independentNote').hidden=!separate;
  for(const key of ['short','long'])field(key+'Time').disabled=field(key+'Count').value==='0'
 }
 function durationPanel(f,report,owned){
- if(!f.mix.length)return '';
+ if(!f.mix.length||f.multi===2)return '';
  const best=report.rows[0];
  const label=r=>r.set.items.map(x=>esc(x.name)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')||'As equipped';
  const total=f.mix.reduce((sum,x)=>sum+x.seconds*x.count,0);
@@ -686,22 +728,41 @@ function runSpells(form){
  const targetLeader=rows.find(r=>r.set.items.some(i=>i.bag==null));
  if(bagLeader)leaders.push(['Bag alternative',bagLeader]);
  if(targetLeader)leaders.push(['Target alternative',targetLeader]);
- const trace=castSequence(priority,{...f,mana:best.mana,power:best.power,mp5:best.mp5},t);
+ const setup={...f,mana:best.mana,power:best.power,mp5:best.mp5};
+ const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
- ${durationPanel(f,report,owned)}
+ ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
  ${effectComparison(priority,f,t,current)}
  ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
  ${report.targets?'':'<div class="list">'+show(current,'Baseline')+(gain?show(bagBest,'Best in bags'):'<p>'+noBagGain+'</p>')+rows.filter(x=>x.set.items.some(i=>i.bag==null)).slice(0,3).map(r=>show(r,'Potential gear')).join('')+'</div>'}
  ${singleSwaps(bags,priority,f,t)}
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'').join('')}</div>
- <details><summary>Top result · ${f.seconds} s main fight · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
+ ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
+ ${rankAdvice(lab.spells,leaders,f,t)}`
+}
+function pullPanel(chain,best,current,priority,f,t){
+ const baseline=pullSequence(priority,f,t,true);
+ const items=best.set.items.map(x=>esc(x.name)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id));
+ return `<section id="pullPanel"><h2>${chain.pulls.length} consecutive pulls</h2>
+ <p>${items.join(' + ')||'As equipped'}</p>
+ <div class="grid"><article><div class="label">Combat DPS</div><h3>${fmt(current.dps)} → ${fmt(chain.dps)}</h3>Equipped → top set</article>
+ <article><div class="label">DPS with rests</div><h3>${fmt(baseline.damage/chain.elapsed)} → ${fmt(chain.damage/chain.elapsed)}</h3>${fmt(chain.elapsed)} s elapsed</article></div>
+ <p>Mana before and after each pull with the top set. Cast times start at the first pull.</p>
+ <div class="list">${chain.pulls.map((run,i)=>`<div>
+ <div class="pair"><b>Pull ${i+1} · ${run.seconds} s</b><span>${fmt(baseline.pulls[i].dps)} → ${fmt(run.dps)} DPS</span></div>
+ <small>Starts at ${fmt(run.begin/1000)} s · ${fmt(run.initial)} → ${fmt(run.mana)} mana</small>
+ ${bar(100*run.initial/best.mana,'var(--sky)')}${bar(100*run.mana/best.mana)}
+ ${castLog(run,run.events.length?'Top set':'No cast landed in this window')}</div>`).join('')}</div></section>`
+}
+function castLog(trace,title){
+ return `<details><summary>${title} · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
  ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
- ${rankAdvice(lab.spells,leaders,f,t)}`
+ `
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-forgetfight]')){

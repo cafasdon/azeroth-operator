@@ -25,6 +25,69 @@ def simulate(ids, *, talent=None, groups=None, **options):
               dict(s=[by_id[i] for i in ids],f=f,t=t,rules=rules,groups=groups))
 
 
+def chain(ids=(915,), **options):
+    spells={s['id']:s for s in level_spells.profile(save(*ids))['spells']}
+    f=dict(multi=2,seconds=3,mainCount=2,shortCount=0,longCount=0,gap=0,mana=60,
+           distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+    f.update(options)
+    return js('castSequence','spellTalents','''(()=>{
+        d.f.mix=fightMix(d.f);
+        return pullSequence(d.s,d.f,talentEffects({},d.rules),true)
+    })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
+
+
+class PullTests(unittest.TestCase):
+    def test_recovery_only_between_pulls_and_capped(self):
+        empty=chain()
+        self.assertEqual(empty['damage'],74)
+        self.assertEqual(empty['pulls'][1]['initial'],0)
+        almost=chain(gap=5,restMana=11)
+        self.assertEqual(almost['pulls'][1]['initial'],55)
+        full=chain(gap=5,restMana=100)
+        self.assertEqual(full['pulls'][1]['initial'],60)
+        self.assertEqual(full['elapsed'],11)
+        self.assertEqual(full['dps'],148/6)
+
+    def test_mana_tick_phase_and_cast_payment(self):
+        # The tick at 5 s occurs 400 ms into pull two. It funds a 2.5 s cast.
+        for timing in (0,1):
+            result=chain(gap=1.6,manaTiming=timing,effects=dict(wisdom=dict(period=5000,value=60)))
+            second=result['pulls'][1]
+            self.assertEqual(second['initial'],0 if not timing else 25.2)
+            if timing:
+                self.assertFalse(second['events'])
+            else:
+                self.assertEqual(second['events'][0]['time'],5000)
+        self.assertEqual(chain(gap=2,mp5=120,manaTiming=1)['damage'],148)
+        self.assertEqual(chain(gap=4,mp5=8,mana=112,manaTiming=0)['damage'],148)
+        self.assertEqual(chain(gap=3.999,mp5=8,mana=112,manaTiming=0)['damage'],74)
+        fractional=chain(shortCount=1,shortTime=32.3,gap=.2,seconds=2.5,mainCount=1,mp5=10,manaTiming=1)
+        self.assertEqual(fractional['pulls'][1]['initial'],60)
+
+    def test_new_target_drops_burn_but_keeps_shared_cooldown(self):
+        result=chain([8052,8045],seconds=2,mainCount=4,mana=900)
+        self.assertEqual([len(p['events']) for p in result['pulls']],[1,0,0,1])
+        self.assertEqual(result['damage'],110)
+        self.assertEqual(result['pulls'][3]['events'][0]['name'],'Flame Shock')
+
+    def test_global_cooldown_delays_next_pull(self):
+        result=chain([8045,915],shortTime=1,shortCount=1,seconds=3,mainCount=1,mana=900)
+        self.assertEqual(result['pulls'][1]['events'][0]['time'],1500)
+
+    def test_infusion_does_not_restart(self):
+        result=chain(gap=12,mana=120,effects=dict(infusion=dict(mask=8,duration=15000,value=20)))
+        self.assertEqual([p['events'][0]['boosted'] for p in result['pulls']],[True,False])
+        self.assertAlmostEqual(result['damage'],74*2.2)
+
+    def test_rest_changes_the_optimal_set(self):
+        power=dict(id=1,power=10,mana=0,mp5=0,intellect=0)
+        mana=dict(id=2,power=0,mana=60,mp5=0,intellect=0)
+        for rate,expected in [(0,mana),(12,power)]:
+            plan=simulate([915],groups=[[power,mana]],mana=60,multi=2,gap=5,restMana=rate,
+                          mix=[dict(seconds=3,count=2)])
+            self.assertEqual(plan['rows'][0]['set']['items'],[expected])
+
+
 class SpellTests(unittest.TestCase):
     def test_duration_form_restores_main_time_and_disables_skipped_fights(self):
         fields=dict(multi='0',seconds='3',planSeconds='10',shortCount='5',longCount='0',
@@ -32,7 +95,7 @@ class SpellTests(unittest.TestCase):
         result=js('toggleMix','durationPanel','''(()=>{
             const fields=Object.fromEntries(Object.entries(d).map(([k,value])=>[k,{value}]));
             const panel={}, form={elements:{namedItem:k=>fields[k]}};
-            globalThis.$=()=>panel;
+            globalThis.$=id=>id==='mixFields'?panel:{};
             toggleMix(form);
             const single=[panel.disabled,fields.seconds.value];
             fields.multi.value='1';

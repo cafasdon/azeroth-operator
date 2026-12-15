@@ -1,5 +1,7 @@
 # Changelog
 
+- Simulate consecutive caster pulls with mana recovery, cooldowns and one timed buff across fights. Inspect cast times, mana and DPS with or without rests.
+
 - Compare one caster set across short pulls and long fights. See the best set for each duration, cast counts and remaining mana.
 
 - Compare one new caster item at a time against equipped gear and the best eligible bag swaps. See the source and the extra DPS for each target.

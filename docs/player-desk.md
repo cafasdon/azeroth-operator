@@ -181,7 +181,7 @@ The simulator adds up expected damage for one fixed set and divides by
 total combat time. The same calculation applies to gear, priorities,
 one-point talent changes and named effects. Each independent fight
 starts at full mana with fresh cooldowns. The timed buff starts at the
-same offset in each fight. The model excludes downtime, resource carryover
+same offset in each fight. This mode excludes downtime, resource carryover
 and shared cooldowns between pulls. Importing a recorded fight switches
 back to one fight. The detailed cast list always covers the main fight.
 
@@ -191,6 +191,29 @@ the item sources and alternatives. A change in the winning item can
 reflect an extra cast, more time for periodic damage or a different
 balance of mana and spell power. The counts are assumptions, not
 frequencies measured from the character.
+
+### Consecutive pulls
+
+Select **Consecutive pulls** to use one clock for all short pulls, then
+the main fights, then the long fights. The same gear and spell priority
+apply throughout. Each pull has a new target. Damage over time ends with
+the target. Spell cooldowns, shared cooldowns and the global cooldown
+continue. Power Infusion runs once at the selected time from the start
+of the first pull. Other selected effects apply throughout.
+
+Mana starts full once. MP5 and named mana effects continue on the same
+clock during combat and rests. **Extra mana per rest second** adds a
+constant rate only between pulls, up to the current set's maximum mana.
+The default is zero. The simulator does not infer spirit regeneration,
+drinking, consumables or travel from the save. Set the rate and gap to
+match the recovery you expect. No rest precedes the first pull or follows
+the last.
+
+**Combat DPS** divides total damage by combat time. **DPS with rests**
+includes the gaps. Both use the same fixed schedule for all candidate
+sets, so the ranking is the same. Open each pull to inspect the top
+set's casts on the shared clock. The blue and green bars show mana at
+the start and end of that pull.
 
 ### Compare gear
 
