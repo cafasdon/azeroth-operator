@@ -20,11 +20,12 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.59.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.60.0-dev').items():
                 (stage/name).write_bytes(data)
             fixture=stage/'menu_test.lua'
             fixture.write_bytes((ROOT/'tests/forever_auto_inventory.lua').read_bytes()+b'\n'+
-                                (ROOT/'tests/forever_gear.lua').read_bytes())
+                                (ROOT/'tests/forever_gear.lua').read_bytes()+b'\n'+
+                                (ROOT/'tests/forever_achievements.lua').read_bytes())
             result = subprocess.run([str(lua),str(fixture)],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)

@@ -1,5 +1,7 @@
 # Changelog
 
+- Add the offline Forever field guide, quest chains, item uses, TomTom source pins and tracked progress. The 0.60.0-dev menu shows achievement descriptions and outstanding criteria.
+
 - Add the Forever live 0.59.0-dev gear review, player-requested single swap, readback and interactive desktop and addon concept.
 
 - Add named talent paths for nine Forever classes and adjustable physical swing estimates with an explicit contact delay.

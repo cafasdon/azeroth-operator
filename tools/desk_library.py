@@ -1,0 +1,117 @@
+"""Bounded, offline cross-references for the private Forever player desk."""
+from collections import Counter
+from tools.quest_guide import _pin
+
+KINDS = {'item':'i','quest':'q','npc':'n','object':'o'}
+
+
+def achievements(sections):
+    observed=sections.get('tracked_achievements')
+    entries=[]
+    for key, row in (observed or {}).get('entries',{}).items():
+        criteria=row.get('criteria',{})
+        todo=[]
+        for index in sorted(criteria,key=int):
+            c=criteria[index]
+            if not c['completed']:
+                have,need=c.get('quantity'),c.get('required')
+                if have is None or need is None or not 0<=have<need:
+                    have=need=None
+                todo.append(dict(index=int(index),id=c.get('criterion_id'),have=have,need=need))
+        entries.append(dict(id=int(key),name=row['name'],points=row['points'],
+                            account=row['account_wide'],earned=row['earned_by_character'],
+                            complete=row['completed'],total=len(criteria),todo=todo))
+    entries.sort(key=lambda a:(a['complete'],len(a['todo']) or 129,a['name']))
+    return dict(available=observed is not None,entries=entries,
+                points=sections.get('achievements',{}).get('total_points'))
+
+
+def build(snapshot,world,areas):
+    sections=snapshot['sections']
+    results={}
+    report=dict(records=results,achievements=achievements(sections),
+                bags='bags' in sections,here=sections.get('player_map_position',{}).get('map_id'))
+    stock=Counter()
+    prices={}
+    for slots in sections.get('bags',{}).values():
+        for row in slots.values():
+            item=row['item_id']
+            stock[item]+=row['count']
+            prices.setdefault(item,set()).add(row.get('sell_price_copper'))
+    if not world:
+        return report
+    faction=sections.get('stats',{}).get('faction')
+    opposite={'Alliance':'H','Horde':'A'}.get(faction)
+    for (kind,identity),(record,_,normal) in world.records.items():
+        key=KINDS[kind]+str(identity)
+        fields=record['fields']
+        entry=results[key]=dict(name=fields['name'])
+        if kind in ('npc','object'):
+            point=_pin(fields,areas,report['here']) if areas else None
+            if point:
+                entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
+        if kind in ('item','quest') and fields.get('requiredLevel',0)>0:
+            entry['level']=fields['requiredLevel']
+        if kind=='item' and stock[identity]:
+            entry['count']=stock[identity]
+            if len(prices[identity])==1 and None not in prices[identity]:
+                entry['price']=next(iter(prices[identity]))
+        if kind=='quest':
+            if fields.get('objectivesText'):
+                entry['text']=' '.join(fields['objectivesText'].values())
+            saved=sections.get('quests',{}).get(str(identity))
+            if saved and normal and normal==' '.join(saved.get('title','').casefold().split()):
+                entry['state']='Failed' if saved.get('failed') else (
+                    'Ready' if saved.get('ready_for_turn_in') else 'In log')
+
+    for item,count in stock.items():
+        results.setdefault('i'+str(item),dict(name='Item #'+str(item),count=count))
+    for (kind,identity),(record,_,_) in world.records.items():
+        if kind not in ('item','quest'):
+            continue
+        key=KINDS[kind]+str(identity)
+        fields=record['fields']
+
+        def connect(label,prefix,ids,reverse=None):
+            seen=set()
+            for target in ids:
+                if type(target) is not int or target<=0 or target in seen:
+                    continue
+                seen.add(target)
+                dest=prefix+str(target)
+                if dest not in results or dest==key:
+                    continue
+                if label=='Buy from' and opposite:
+                    vendor=world.records['npc',target][0]['fields']
+                    if vendor.get('friendlyToFaction')==opposite:
+                        continue
+                results[key].setdefault('links',{}).setdefault(label,[]).append(dest)
+                if reverse:
+                    results[dest].setdefault('links',{}).setdefault(reverse,[]).append(key)
+
+        def values(name):
+            return (fields.get(name) or {}).values()
+
+        if kind=='item':
+            connect('Starts quest','q',[fields.get('startQuest')])
+            connect('Related quests','q',values('relatedQuests'))
+            connect('Quest reward','q',values('questRewards'),'Possible rewards')
+            connect('Buy from','n',values('vendors'),'Sells')
+            connect('Loot from','n',values('npcDrops'),'Possible drops')
+            connect('Gather from','o',values('objectDrops'),'Possible contents')
+            connect('Open','i',values('itemDrops'),'Possible contents')
+        else:
+            connect('Earlier quests - alternatives','q',values('preQuestSingle'))
+            connect('Earlier quests - group','q',values('preQuestGroup'))
+            for label,field,reverse in [('Start at','startedBy','Starts'),('Return to','finishedBy','Ends')]:
+                for code,prefix in [('1','n'),('2','o'),('3','i')]:
+                    connect(label,prefix,(fields.get(field,{}).get(code) or {}).values(),reverse)
+            for code,prefix in [('1','n'),('2','o'),('3','i')]:
+                group=(fields.get('objectives',{}).get(code) or {}).values()
+                connect('Objectives',prefix,(r.get('1') for r in group),'Quest objective for')
+            for group in (fields.get('objectives',{}).get('5') or {}).values():
+                connect('Alternative NPCs','n',(group.get('1') or {}).values(),'Quest objective for')
+            connect('Quest item','i',[fields.get('sourceItemId')],'Provided for quest')
+            connect('Required items','i',values('requiredSourceItems'),'Required for quest')
+            connect('Next in chain','q',[fields.get('nextQuestInChain')])
+    return report

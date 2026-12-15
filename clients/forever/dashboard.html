@@ -31,7 +31,7 @@ summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:3
 details p{margin:6px 0}.strip{display:flex;gap:4px;margin-top:9px}.strip i{height:6px;border-radius:8px;flex:1;background:#3c5368}.strip i.ok{background:var(--mint)}
 footer{font-size:12px;opacity:.85;padding:2px 0 12px}#message{font-size:12px;color:var(--mint)}.cap{text-transform:capitalize}
 @media(max-width:620px){.grid{grid-template-columns:1fr}.hero>div{max-width:100%}.hero svg{opacity:.14;width:56%}.side{min-width:60px}nav button{font-size:12px;padding:8px 5px}section,article{padding:14px}.point{grid-template-columns:32px 1fr}.point button{grid-column:2;justify-self:start}h1{font-size:23px}.row{gap:7px}}
-.tools label.grow{flex:1 1 155px}.tools input{min-width:0;width:100%}main{overflow-wrap:anywhere} h1{overflow-wrap:normal} </style></head><body><main><header id="head"></header><nav id="nav"></nav><div id="view"></div>
+.divider{padding:9px 0;border-bottom:1px solid var(--line)}.divider button{max-width:100%;text-align:left}.tools label.grow{flex:1 1 155px}.tools input{min-width:0;width:100%}main{overflow-wrap:anywhere} h1{overflow-wrap:normal} </style></head><body><main><header id="head"></header><nav id="nav"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
 'use strict';
@@ -64,7 +64,7 @@ function today(v){
  <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')}</article></div>
- <section class="tools">${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}</section>
+ <section class="tools">${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
  <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
@@ -102,7 +102,7 @@ function gear(v){
  ${choices.map(c=>`<div class="pair"><b>${esc(c.name)}</b><strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${signed(c.delta)} pts</strong></div>
  ${bar(100*c.score/max,'var(--sky)')}<small>#${c.item_id} · Level ${c.level}${c.future?' · future':''} · ${fmt(c.score)} pts${c.displaced.length>1?' · removes off hand':''}</small>
  <div>${Object.entries(c.stats).map(([k,n])=>tag(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase()+' '+fmt(n))).join('')}</div>
- <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${pinButtons(c)}`).join('')}</details>`;
+ <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${pinButtons(c)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`).join('')}</details>`;
  }).join('');
  return `<section><div class="pair"><h2>Gear planner</h2><strong class="mint">${signed(owned.gain)} owned points</strong></div>
  <p>${owned.changes?.length?owned.changes.map(r=>names[r.target_slot]+' → '+(r.after?'#'+r.after.item_id+' · '+esc(r.after.storage)+' '+esc(r.after.container??'')+' / '+esc(r.after.slot):'clear')).join(', '):owned.status==='ranked'?'Keep the scored gear you own. No higher-scoring swap found.':'Owned comparison unavailable.'}</p>
@@ -184,7 +184,7 @@ function journal(){
  <p>Choose a quest. Counters come from the saved log. Targets include possible alternatives and completed steps.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
- ${rows.map((q,i)=>`<details ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>
+ ${rows.map((q,i)=>`<details ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>${q.matched?lookup('q'+q.id,'Quest chain and contacts'):''}
  ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
@@ -200,7 +200,7 @@ function workshop(){
  }
  const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?'In bags':'Need '+(n-m.have))}</div>
  <small>${fmt(m.have)} in bags · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
- <p>${esc(m.sources.join(' / ')||'No source recorded')}</p></article>`;
+ <p>${esc(m.sources.join(' / ')||'No source recorded')}</p>${lookup('i'+m.id)}</article>`;
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  <p>${esc(c.limits.join(' '))}</p>
  ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
@@ -246,6 +246,83 @@ function talents(t){
  <b>${esc(n.name)}</b> · ${n.rank}/${n.max_rank}${bar(100*n.rank/n.max_rank)}
  <small>${esc(n.lock||'Add point at level '+next)}</small></button>`).join('')}</div>`).join('')}</section>`;
 }
+const library=data.library||{records:{},achievements:{entries:[]}},book=library.records;
+const types={i:'Item',q:'Quest',n:'NPC',o:'Object'};
+const lookup=(id,label)=>book[id]?btn(label||'Find sources','openRef'+id):'';
+let searchText='',scope='',offset=0,reading='',trail=[],entries=null;
+const pageSize=12;
+function milestones(){
+ const a=library.achievements;
+ return `<section><div class="pair"><h2>Achievements</h2>${tag(fmt(a.points)+' points')}</div>
+ <p>${!a.available?'The saved tracker is unavailable.':!a.entries.length?'No player achievements tracked in this save.':'Tracked player achievements · '+a.entries.length}</p>
+ <small>Track a goal in the game. Open Azeroth → Achievement guide for named criteria. Capture and save to refresh these counts.</small>
+ ${a.entries.map(r=>`<details><summary>${esc(r.name)} ${tag(r.complete?'Complete':r.todo.length?r.todo.length+' objectives open':'Check in game')}</summary>
+ <p>#${r.id} · ${r.points} pts · ${r.account?'Account-wide':'Character'} · ${r.earned?'Earned by this character':'No personal credit recorded'}</p>
+ ${r.total?bar(100*(r.total-r.todo.length)/r.total):''}
+ ${r.todo.map(c=>`<div class="pair"><b>Criterion ${c.index}</b><span>${c.need>0&&c.have!=null&&c.have<c.need?fmt(c.have)+' / '+fmt(c.need):'Unfinished'}</span></div>
+ ${c.need>0&&c.have!=null&&c.have<c.need?bar(c.have*100/c.need,'var(--gold)'):''}`).join('')}</details>`).join('')}</section>`;
+}
+function recordButton(key){
+ const r=book[key];
+ return `<div class="pair divider">${btn(r.name,'openRef'+key)}<small>${types[key[0]]} #${key.slice(1)}${r.count?' · '+r.count+' in bags':''}${r.state?' · '+r.state:''}${r.level?' · Min '+r.level:''}${r.spot?' · '+esc(r.spot[0]):''}</small></div>`;
+}
+function matches(){
+ const term=searchText.trim().toLowerCase().replace(/^#/,'');
+ const found=[],exact=[];
+ for(const [key,r] of entries){
+  if(scope==='bags'?!r.count:scope==='log'?!r.state:scope==='local'?!r.spot||r.spot[1]!==library.here:scope&&scope!==key[0])continue;
+  const name=r.name.toLowerCase();
+  if(term&&(key.slice(1)===term||name===term))exact.push(key);
+  else if(!term||name.includes(term)||r.spot?.[0].toLowerCase().includes(term))found.push(key);
+ }
+ const list=exact.concat(found);
+ return `<div class="pair"><b>${fmt(list.length)} matches</b><div>${offset?btn('Previous','refPrev'):''} ${offset+pageSize<list.length?btn('Next','refNext'):''}</div></div>
+ ${list.slice(offset,offset+pageSize).map(recordButton).join('')||'<p>Try a different name, number or category.</p>'}`;
+}
+function reference(){
+ entries??=Object.entries(book).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+ if(!entries.length)return '<section><h2>Reference unavailable</h2><p>Check the local Forever world file.</p></section><div id="goals">'+milestones()+'</div>';
+ const filters=[['i','Items'],['q','Quests'],['n','NPCs'],['o','Objects'],['','All']];
+ if(library.bags)filters.unshift(['bags','In bags']);
+ if(library.here&&entries.some(([,r])=>r.spot))filters.push(['local','Saved zone']);
+ filters.push(['log','Matched log']);
+ return `<section><div class="pair"><h2>Field guide</h2>${btn('Achievements','showGoals')}</div>
+ <p>Search QuestieDB by name, ID or mapped zone. Follow a source to its location or an earlier quest.</p>
+ <div class="tools"><label class="grow">Search<input id="findRef" type="search" placeholder="Light Leather, 2320, Ashenvale…" value="${esc(searchText)}"></label>
+ <label>Show<select id="scope">${opts(filters,scope)}</select></label></div>
+ <small>Reference leads only. Check access, faction, quest choices and availability in game.</small></section>
+ <section id="refResults">${reading?detail():matches()}</section><div id="goals">${milestones()}</div>`;
+}
+function detail(){
+ const r=book[reading],spot=r.spot;
+ const used=reading[0]==='i'&&data.crafts.uses.find(m=>m.id===Number(reading.slice(1)));
+ const priority=['Buy from','Loot from','Gather from','Quest reward','Open'];
+ const linked=Object.entries(r.links||{}).sort(([a],[b])=>Number(priority.includes(b))-Number(priority.includes(a)));
+ const related=linked.filter(([title])=>['Quest objective for','Related quests','Provided for quest','Required for quest'].includes(title)).flatMap(([,keys])=>keys);
+ const active=[...new Set(related.filter(k=>book[k].state))];
+ const required=reading[0]==='i'?data.crafts.recipes.reduce((sum,recipe)=>sum+(basket.get(recipe.id)||0)*
+  (recipe.materials.find(m=>m.id===Number(reading.slice(1)))?.need||0),0):0;
+ const pin=spot?btn('Copy TomTom pin','vendorRef'+reading):'';
+ return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
+ <h2 class="gold">${esc(r.name)}</h2>
+ ${r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
+ ${r.text?'<p>'+esc(r.text)+'</p>':''}
+ ${reading[0]==='i'&&library.bags?`<p>${fmt(r.count||0)} in bags${r.price!=null?' · Saved sale price '+fmt(r.price)+' copper each':''}</p>`:''}
+ ${active.length?`<article><b class="gold">${reading[0]==='i'?'Check these quests before you sell':'In your quest log'}</b>${active.map(recordButton).join('')}</article>`:''}
+ ${required?`<p class="mint">Craft list · ${required} needed${library.bags?' · '+Math.max(0,required-(r.count||0))+' missing':''}</p>`:''}
+ ${used?`<article><b>Used in ${esc(data.crafts.profession_name||'saved recipes')}</b><p>${esc(used.recipes.join(' · '))}</p>${btn('Plan crafts','tab6')}</article>`:''}
+ ${spot?`<article><h3>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}</h3><p>One reference position. Check the map and phase.</p>${pin}</article>`:['n','o'].includes(reading[0])?'<p>No verified map point.</p>':''}
+ ${linked.map(([title,keys],i)=>`<details ${i===0?'open':''}><summary>${esc(title)} · ${fmt(keys.length)}</summary><div data-link="${esc(title)}" id="links${i}">${linkPage(i,keys,0)}</div></details>`).join('')||'<p>No linked sources or uses in this reference.</p>'}`;
+}
+function linkPage(i,keys,pos){
+ const local=k=>book[k].spot&&book[k].spot[1]===library.here?0:1;
+ const sorted=[...keys].sort((a,b)=>local(a)-local(b));
+ return sorted.slice(pos,pos+pageSize).map(recordButton).join('')+`<div class="pair">${pos?btn('Previous','refPage'+i+'_'+(pos-pageSize)):''}
+ ${pos+pageSize<keys.length?btn('More','refPage'+i+'_'+(pos+pageSize)):''}</div>`
+}
+function showReference(){
+ tab=7;render();$('refResults')?.scrollIntoView({block:'start'})
+}
 function character(){
  const t=data.talents;
  return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
@@ -258,10 +335,10 @@ function character(){
 function render(){
  const v=data.views[preset].levels[target];
  $('head').innerHTML=`<span class="emblem">${L}</span><div class="grow"><h1>Azeroth</h1><span style="font-size:12px">${esc(p.class_token)} · Saved ${esc(data.captured_at.slice(0,10))}</span></div><span style="font-size:12px">FOREVER &nbsp; / &nbsp; PLAYER DESK</span>`;
- $('nav').innerHTML=['Today','Gear','Routes','Sim','Character','Quests','Craft'].map((t,i)=>btn(t,'tab'+i,i===tab?'on':'')).join('');
+ $('nav').innerHTML=['Today','Gear','Routes','Sim','Character','Quests','Craft','Guide'].map((t,i)=>btn(t,'tab'+i,i===tab?'on':'')).join('');
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
- $('view').innerHTML=notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop][tab](v));
+ $('view').innerHTML=notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
  $('foot').textContent='Offline snapshot · '+data.captured_at+' · Reload this page after a new save. No live actions.';
 }
 async function copy(text){
@@ -272,6 +349,21 @@ async function copy(text){
 document.addEventListener('click',e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
+ if(act==='showGoals'){tab=7;render();$('goals')?.scrollIntoView();return}
+ if(act.startsWith('openRef')){
+  if(reading&&tab===7)trail.push(reading);else trail=[];
+  reading=act.slice(7);showReference();return
+ }
+ if(act.startsWith('refPage')){
+  const [i,pos]=act.slice(7).split('_').map(Number),el=$('links'+i);
+  el.innerHTML=linkPage(i,book[reading].links[el.dataset.link],pos);el.scrollIntoView();return
+ }
+ if(act==='refNext'||act==='refPrev'){offset+=act==='refNext'?pageSize:-pageSize;showReference();return}
+ if(act==='refList'||act==='refBack'){
+  if(act==='refList')trail=[];
+  reading=trail.pop()||'';showReference();return
+ }
+ if(act==='tab7'||act==='findItem'){tab=7;reading='';trail=[];searchText='';scope=act==='findItem'?'i':'';offset=0}
  if(act.startsWith('tree'))treeIndex=n;
  if(act.startsWith('rank')){
   const node=talentState(data.talents,talentSteps)[treeIndex].nodes.find(r=>r.definition_id===n);
@@ -290,7 +382,7 @@ document.addEventListener('click',e=>{
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
  if(act.startsWith('vendor')){
-  const pin=data.pins[act.slice(6)];
+  const pin=act.startsWith('vendorRef')?{command:book[act.slice(9)].spot[4]}:data.pins[act.slice(6)];
   let feedback=e.target.nextElementSibling;
   if(!feedback||!feedback.matches('textarea')){
    feedback=document.createElement('textarea');feedback.readOnly=true;feedback.rows=2;
@@ -311,9 +403,14 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  const el=e.target;if(el.tagName!=='SELECT'||el.id==='recipe')return;
+ if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
  if(el.id==='goal')preset=el.value;if(el.id==='level')target=Number(el.value);
  if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
 });
-document.addEventListener('input',e=>{if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
+document.addEventListener('input',e=>{
+ if(e.target.id==='findRef'){
+  searchText=e.target.value;reading='';trail=[];offset=0;$('refResults').innerHTML=matches();return
+ }
+ if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
 render();
 </script></body></html>

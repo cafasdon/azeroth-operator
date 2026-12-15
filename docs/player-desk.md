@@ -30,6 +30,34 @@ chat preview is a snapshot and does not poll the computer.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## Find a source, a use or an achievement
+
+**Guide** works offline. Search by item, quest, NPC or object name or ID.
+**In bags** uses saved stacks. **Saved zone** selects records with a
+representative point in that zone. **Matched log** needs the saved quest
+ID and title to agree with the reference. Follow **Buy from**, **Loot from**,
+**Gather from**, **Open** or **Quest reward** and select a source to inspect
+its other items. Copy a TomTom pin when one is available. **Back** retraces
+the links. **Search results** returns to the same page of matches.
+
+The pinned reference contains 23,858 items, 5,682 quests, 15,559 NPCs
+and 7,258 objects. Some have no source or position. The guide follows
+positive IDs with known destinations. Earlier quests and alternatives
+are leads, not proof of unlocks. The guide filters vendors with known
+opposing faction flags. It cannot certify access, respawn, drop chance or
+stock. A listed point can be one of several spawns.
+
+The item page checks saved quest links and the current craft list before
+a sale. Absence of a warning does not establish that an item is safe to sell.
+The guide excludes bank stock and hides conflicting or unknown sale prices.
+**Find sources** also opens the guide from gear and material comparisons.
+
+**Achievements** shows the saved player tracker and unfinished counters.
+Account completion and personal credit are separate. The live addon shows
+names and descriptions directly from the current tracker. The export does
+not contain criterion names, and a zero count of tracked entries says
+nothing about other available achievements.
+
 ## Plan a session
 
 **Gear → Target outfit** selects one compatible combination across all 17
@@ -138,12 +166,12 @@ retain the per-operation detail.
 |---|---|---|
 | Progression and build | XP, named talent paths, rank search, gear comparison | Role models, levelling rotations, encounter validation |
 | Equipment and inventory | Local saved stock, slot alternatives, compatible target outfits, level previews | Joint set and proc effects, wider catalogue, training checks |
-| Quests and travel | Objectives, item leads, ready hand-ins, mapped contacts, TomTom exports | Prerequisite chains, flight costs, travel graph, dungeon entrances |
+| Quests and travel | Objectives, item leads, chain references, ready hand-ins, mapped contacts, TomTom exports | Unlock validation, flight costs, travel graph, dungeon entrances |
 | Professions and crafting | Skill ranks, recipe dependencies, shared shopping lists and source leads | Route by cost, skill gains and accessible recipes |
 | Economy and mail | Saved vendor, wallet, auction and mail observations where available | Reliable market history, price age and purchase advice |
 | Reputation and instances | Saved progress, lockout and source information | Unlock plans, groups and encounter-specific preparation |
 | PvP and pets | Saved flags, queues, rank and pet observations | Role-aware practice plans and pet comparisons |
-| Achievements and collections | Capture coverage, tracked goals and available collection views | Missing collection targets by zone and shared routes |
+| Achievements and collections | Tracked player counts, in-game criterion names and available collection views | Missing collection targets by zone and shared routes |
 | Controls | Explicit menu actions, passive counters, optional integrations | In-game usability and performance qualification on supported builds |
 
 ## Local operation and verification
@@ -170,5 +198,5 @@ replay, HTML escaping, file permissions, paired simulation, contact conflict
 handling and source links. The independent installed check matched all four
 files for Forever 0.58.0-dev. Archive SHA-256
 `6b9fc66a8046f846279ab08c2b6abbe68962b18d2532066599f54d4f2bc19e32`.
-The browser checks exercised all seven views with networking disabled.
+The subsequent field guide checks exercised all eight views with networking disabled.
 No live game qualification or universal coverage claim follows.

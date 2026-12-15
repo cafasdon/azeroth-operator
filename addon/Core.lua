@@ -279,7 +279,8 @@ if AO.family == "forever" then
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
         local extra = AO.GearPanel and 130 or 0
-        panel:SetSize(334, 328 + extra)
+        local guideSpace = AO.AchievementPanel and 38 or 0
+        panel:SetSize(334, 328 + extra + guideSpace)
         panel:SetPoint("CENTER")
         panel:SetFrameStrata("DIALOG")
         local background = panel:CreateTexture(nil, "BACKGROUND")
@@ -306,7 +307,7 @@ if AO.family == "forever" then
         label(-12, "GameFontNormalLarge", "Azeroth Operator")
         local status = label(-40, "GameFontHighlight", "")
         local feedback = label(-224 - extra, "GameFontHighlightSmall", "")
-        label(-272 - extra, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
+        label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
         local function button(parent, y, title, hint, action)
             local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
             b:SetSize(290, 28)
@@ -355,7 +356,7 @@ if AO.family == "forever" then
             if TomTomPaste and TomTomPaste:IsShown() then panel:Hide() end
             return "Review the route in TomTom before you paste."
         end)
-        local close = button(panel, -296 - extra, "Close", "Hide this menu.", function() end)
+        local close = button(panel, -296 - extra - guideSpace, "Close", "Hide this menu.", function() end)
         close:SetScript("OnClick", function() panel:Hide() end)
         local launcher = button(UIParent, -175, "Azeroth", "Click to open your companion. Drag to move.", function()
             if panel:IsShown() then panel:Hide() else panel:Show() end
@@ -365,6 +366,7 @@ if AO.family == "forever" then
         launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
         movable(launcher)
         if AO.GearPanel then AO.GearPanel(panel,button,label) end
+        if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
             status:SetText("Inventory refresh: " .. state .. "\nLast capture: " .. (lastCapture or "None this session"))

@@ -76,7 +76,7 @@ async def build(source,selected):
     xp=snapshot['sections'].get('experience',{})
     pins=companion_routes.gear_pins([v for group in views.values() for v in group['levels'].values()],
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
-    from tools import quest_guide, desk_crafts
+    from tools import quest_guide, desk_crafts, desk_library
     try:
         world=companion_routes.World(LOCAL/'world-reference/forever-world.jsonl')
     except (OSError,ValueError):
@@ -87,7 +87,7 @@ async def build(source,selected):
         areas={}
     quests,points=quest_guide.guide(snapshot,world,areas)
     pins.update(points)
-    return dict(quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    return dict(library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
@@ -136,7 +136,7 @@ def main():
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
     for name in ('player_desk','upgrade_finder','companion_profile','companion_routes','companion_sim',
-                 'talent_builds','forever_talent_identity','quest_guide','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
+                 'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     key.update(TEMPLATE.read_bytes())
     addons=source.export.parents[4]/'Interface/AddOns'
@@ -146,8 +146,10 @@ def main():
     if args.sync and ordinary(OUTPUT).exists():
         refresh_owned._private(OUTPUT)
         with OUTPUT.open('rb') as stream:
-            content=stream.read(4*1024*1024)
-            if marker.encode() in content[:180] and content.rstrip().endswith(b'</html>'):
+            start=stream.read(180)
+            if stream.seek(0,os.SEEK_END)>=180:
+                stream.seek(-180,os.SEEK_END)
+            if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
     page=html(asyncio.run(build(source,selected)))

@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-15 December 2026 · 0.59.0-dev · interface 16001
+15 December 2026 · 0.60.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -51,6 +51,15 @@ locked bag items and equipped identities. Missing optional fields such as
 uncached item stats remain unknown. This is an observation of available
 client data, not proof of server state. No additional SavedVariables keys
 or commands from the desktop are accepted.
+
+## Achievement guide
+
+Track a goal in the game, then click **Azeroth → Achievement guide**.
+The tooltip shows the current description and up to five outstanding
+criteria. Click again to move to the next page or the next tracked goal.
+Hover to refresh the current view. Missing counts stay unknown. This
+feature only reads the tracker outside combat. It never tracks, removes
+or completes goals. The saved player tracker excludes guild achievements.
 
 ## Gear review
 
