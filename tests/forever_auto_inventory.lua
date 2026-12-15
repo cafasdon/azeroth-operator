@@ -133,6 +133,86 @@ refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
 local initial=AzerothOperatorExport
+-- Test the event without bag or equipment updates. Exercise the packaged
+-- bank readers, including a slot that is still locked during a transfer.
+local bankShown,bankLocked,accountVisible,accountEmpty=false,false,false,false
+BankFrame={IsShown=function() return bankShown end}
+Enum={BankType={Character=0,Account=2}}
+C_Bank={
+    CanViewBank=function(k) return k==0 or accountVisible end,
+    FetchNumPurchasedBankTabs=function(k) return k==2 and accountEmpty and 0 or 1 end,
+    FetchPurchasedBankTabData=function(k)
+        if k==2 and accountEmpty then return {} end
+        return {{ID=k==0 and 7 or 8,bankType=k}}
+    end,
+}
+local normalSlots,normalFree,normalInfo=C_Container.GetContainerNumSlots,C_Container.GetContainerNumFreeSlots,C_Container.GetContainerItemInfo
+C_Container.GetContainerNumSlots=function(bag)
+    if bag==7 or bag==8 then return 2 end
+    return normalSlots(bag)
+end
+C_Container.GetContainerNumFreeSlots=function(bag)
+    if bag==7 or bag==8 then return 1 end
+    return normalFree(bag)
+end
+C_Container.GetContainerItemInfo=function(bag,slot)
+    if bag==7 or bag==8 then
+        if slot==2 then return {itemID=800+bag,stackCount=3,hyperlink="item:"..(800+bag),isLocked=bankLocked} end
+        return
+    end
+    return normalInfo(bag,slot)
+end
+bankShown=true
+for i=1,5 do fire("BANKFRAME_OPENED") end
+assert(labels[2].text:find("Pending") and #timers==1)
+tick()
+assert(AzerothOperatorExport~=initial and labels[2].text:find("Banks: Character"))
+local bankExport=AzerothOperatorExport
+fire("BANKFRAME_OPENED"); bankShown=false; tick()
+assert(AzerothOperatorExport==bankExport and labels[2].text:find("Incomplete"))
+bankShown,bankLocked,accountVisible,accountEmpty=true,true,true,true
+fire("BANKFRAME_OPENED"); tick()
+assert(AzerothOperatorExport==bankExport)
+bankLocked,accountEmpty=false,false
+combat=true; fire("BANKFRAME_OPENED")
+assert(#timers==0 and AzerothOperatorExport==bankExport)
+combat=false; fire("PLAYER_REGEN_ENABLED"); tick()
+assert(labels[2].text:find("Banks: Both") and wallet==0)
+local bankFile=assert(io.open("bank-export.lua","wb"))
+bankFile:write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')
+bankFile:close()
+local bothBanks=AzerothOperatorExport
+bankShown=false
+fire("BANKFRAME_OPENED"); fire("BAG_UPDATE_DELAYED"); tick()
+assert(AzerothOperatorExport==bothBanks and labels[2].text:find("Banks: Both"))
+fire("BAG_UPDATE_DELAYED"); fire("BANKFRAME_OPENED"); tick()
+assert(AzerothOperatorExport==bothBanks)
+fire("BAG_UPDATE_DELAYED"); tick()
+assert(AzerothOperatorExport==bothBanks)
+-- A bank that closes during a mixed burst must not discard real bag changes.
+fire("BANKFRAME_OPENED"); bankShown=false; quantity=7; fire("BAG_UPDATE_DELAYED"); tick()
+assert(labels[2].text:find("Banks: None"))
+local mixed=AzerothOperatorExport
+quantity=8; fire("BAG_UPDATE_DELAYED"); fire("BANKFRAME_OPENED"); tick()
+assert(AzerothOperatorExport~=mixed and labels[2].text:find("Banks: None"))
+-- Logout should honour the same bank-only condition and invalidate its timer.
+local beforeFlush=AzerothOperatorExport
+bankShown=true
+fire("BANKFRAME_OPENED"); fire("PLAYER_LOGOUT")
+assert(not next(events))
+local flushed=AzerothOperatorExport
+assert(flushed~=beforeFlush)
+local flushedFile=assert(io.open("logout-bank.lua","wb"))
+flushedFile:write('AzerothOperatorExport = "'..flushed..'"\n')
+flushedFile:close()
+bankShown=false; quantity=9; tick()
+assert(AzerothOperatorExport==flushed)
+refresh:click()
+local priorLogout=AzerothOperatorExport
+fire("BANKFRAME_OPENED"); quantity=10; fire("PLAYER_LOGOUT"); tick()
+assert(not next(events) and AzerothOperatorExport==priorLogout)
+refresh:click()
+initial=AzerothOperatorExport
 quantity=3; equipped=701
 for i=1,12 do fire("BAG_UPDATE_DELAYED"); fire("PLAYER_EQUIPMENT_CHANGED") end
 assert(labels[2].text:find("Pending"))

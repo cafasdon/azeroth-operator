@@ -1,14 +1,14 @@
 # Inventory refresh in the Forever addon
 
-15 December 2026 · 0.60.0-dev · interface 16001
+16 December 2026 · 0.66.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
 commands are necessary.
 
 **Start inventory refresh** requests a full snapshot without the wallet now and
-after changes to carried bags or equipped gear for this session. The ordinary
-export can include other available observations such as an open bank. Each
+after changes to carried bags or equipped gear for this session. Opening a
+bank also requests a capture. Keep it open until **Pending** clears. Each
 success replaces the single export in memory. There is no inventory history
 inside the addon. Save a special snapshot before starting another capture.
 
@@ -16,6 +16,22 @@ The menu shows the last capture time and pending or incomplete status.
 **Stop inventory refresh** keeps the last capture. **Capture now** and
 **Include wallet** stop refresh and take a single snapshot. Refresh remains
 off even if a manual capture fails.
+
+**Banks** describes the last successful capture this session. **Both**,
+**Character** and **Account** indicate which bank sections the client
+supplied. **None** means no bank section. A bank may be empty. The client
+must expose the tabs, slot counts must reconcile and no observed bank item
+can be locked. Each bank is independent. A partial capture replaces the
+previous export and includes only readable sections.
+
+If a bank visit alone yields no readable tabs, the previous capture stays
+intact. Reopen the bank or select **Capture now** if the status says
+**Incomplete**. A later automatic capture without bank tabs preserves the
+last bank export if its bags, equipment and bag capacity sections are
+identical. A change to those sections can replace the export without
+bank data. The addon never combines older bank data with a newer snapshot.
+Use **Stop inventory refresh** after a successful bank capture to keep it
+until a normal reload or logout.
 
 **Next turn-in** asks TomTom to mark a ready quest when the required
 quest and location data are available. **TomTom Paste** opens the optional
@@ -39,6 +55,7 @@ change. The addon never calls reload, logout, movement or gameplay functions.
 
 Only the Forever adapter registers the menu. Existing `/aoinventory` and
 `/aoexport` aliases remain available. The addon listens for
+[`BANKFRAME_OPENED`](https://warcraft.wiki.gg/wiki/Event%3ABANKFRAME_OPENED),
 `BAG_UPDATE_DELAYED` and `PLAYER_EQUIPMENT_CHANGED` after opt-in. One
 five-second timer covers a burst. Combat defers pending work to
 `PLAYER_REGEN_ENABLED`. At `PLAYER_LOGOUT` a pending batch gets one last

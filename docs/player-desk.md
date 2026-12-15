@@ -123,9 +123,11 @@ a craft.
 
 ### Plan bank withdrawals
 
-With the bank open, select **Capture now** in the addon. This stops inventory
-refresh. Reload the interface or log out to save and let the desk task read
-the export. The client must supply complete readable bank tabs. A later
+With **Start inventory refresh** active, open the bank. Keep it open
+until **Pending** clears. Check **Banks** in the addon for the captured
+sections. For a single capture, select **Capture now** with the bank open.
+This stops inventory refresh. Reload the interface or log out to save and
+let the desk task read the export. The client must supply complete readable bank tabs. A later
 export without the bank open can replace the bank observation. The desk
 does not reuse older bank data.
 

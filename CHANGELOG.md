@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.66.0-dev captures bank visits during optional inventory refresh. Show which banks were captured and keep the previous bank export on unchanged bag notifications.
+
 - Show recorded bank locations in Guide and Routes. Plan withdrawals in Craft before the desk calculates component batches and supply stops. Shared bank gear stays separate from owned items.
 
 - Track item IDs per character across desk reloads. Check saved gear, equipped bags and carried items. Compare eligible tracked targets with bag swaps in Sim.

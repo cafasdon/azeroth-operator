@@ -1304,11 +1304,12 @@ AO.collectors.equipment_sets = function()
     return result
 end
 
-local function containerItems(bag, capacity)
+local function containerItems(bag, capacity, bank)
     local slots,occupied = {},0
     for slot = 1, capacity do
         local info = C_Container.GetContainerItemInfo(bag, slot)
         if info then
+            if bank then assert(not info.isLocked, "Bank item is moving") end
             slots[tostring(slot)] = itemRequiredLevel({item_id=info.itemID,count=info.stackCount,link=info.hyperlink,guid=itemGUID(bag,slot)})
             occupied=occupied+1
         end
@@ -1451,7 +1452,7 @@ local function bankItems(kind)
             and not containers[tostring(bag)], "Invalid bank tab")
         local capacity=C_Container.GetContainerNumSlots(bag)
         assert(type(capacity)=="number" and capacity%1==0 and capacity>=1 and capacity<=1024, "Bank slots not loaded")
-        local slots,occupied=containerItems(bag,capacity)
+        local slots,occupied=containerItems(bag,capacity,true)
         assert(C_Container.GetContainerNumFreeSlots(bag)==capacity-occupied, "Bank slots do not reconcile")
         for _,item in pairs(slots) do
             assert(type(item.item_id)=="number" and item.item_id%1==0 and item.item_id>=1 and item.item_id<=4294967295

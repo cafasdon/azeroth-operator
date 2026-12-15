@@ -22,7 +22,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.64.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.66.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -59,6 +59,17 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(snapshot['sections']['equipment']['16']['item_id'],701)
             self.assertEqual(snapshot['sections']['bags']['0']['1']['count'],6)
             self.assertNotIn('wallet',snapshot['sections'])
+            self.assertNotIn('character_bank',snapshot['sections'])
+            from tools.player_desk import tracked_inventory
+            for filename in ('bank-export.lua','logout-bank.lua'):
+                bank = subprocess.run([str(binary),'decode-export',str(stage/filename)],
+                                      capture_output=True,timeout=10)
+                self.assertEqual(bank.returncode,0,bank.stderr)
+                captured=json.loads(bank.stdout)
+                self.assertNotIn('wallet',captured['sections'])
+                inv=tracked_inventory(captured,'synthetic')
+                self.assertEqual(inv['character_bank'],[dict(container=7,slot=2,id=807,count=3)])
+                self.assertEqual(inv['account_bank'],[dict(container=8,slot=2,id=808,count=3)])
 
             from tools import fight_meter
             raw=fight_meter.read(export)

@@ -37,6 +37,7 @@ local function json(value, encoded)
 end
 
 local lastCapture, redraw
+local capturedBanks = "None"
 local function updatePanel()
     if redraw then pcall(redraw) end
 end
@@ -125,9 +126,11 @@ local function capture(includeWallet, beforePublish)
     }
     local payload = json(snapshot, encoded)
     assert(#payload <= 4 * 1024 * 1024, "Export too large")
-    if beforePublish then beforePublish(snapshot) end
+    if beforePublish and beforePublish(snapshot, encoded) == false then return nil end
     AzerothOperatorExport = payload:gsub('.', hexByte)
     lastCapture = snapshot.captured_at
+    capturedBanks = sections.character_bank and (sections.account_bank and "Both" or "Character")
+        or (sections.account_bank and "Account" or "None")
     return snapshot
 end
 
@@ -198,10 +201,26 @@ if AO.family == "forever" then
             and UnitName("player") == state.name and GetRealmName() == state.realm)
     end
 
-    local function refresh(state)
+    local function refresh(state, bankOnly)
         assert(session == state and state.previous == AzerothOperatorExport and not InCombatLockdown())
         assert(UnitName("player") == state.name and GetRealmName() == state.realm)
-        local result = capture(false, function(snapshot) checkInventory(state, snapshot) end)
+        local signature
+        local result = capture(false, function(snapshot, encoded)
+            checkInventory(state, snapshot)
+            local s = snapshot.sections
+            signature = {bags=encoded[s.bags], gear=encoded[s.equipment], capacity=encoded[s.bag_capacity]}
+            local previous = state.banked
+            if next(s.character_bank or {}) or next(s.account_bank or {}) then return true end
+            -- Opening the bank alone never replaces an export with a bankless one.
+            assert(not bankOnly, "No readable bank tabs")
+            -- Closing a bank can coincide with a bag notification. Preserve the
+            -- whole prior export if all three carried sections are identical.
+            if previous and previous.bags == signature.bags and previous.gear == signature.gear
+                and previous.capacity == signature.capacity then return false end
+            signature = nil
+        end)
+        if not result then return end
+        state.banked = signature
         state.previous, state.last, state.failed = AzerothOperatorExport, result.captured_at, false
     end
 
@@ -213,9 +232,13 @@ if AO.family == "forever" then
             if session ~= state then return end
             state.pending = false
             if InCombatLockdown() then return end
-            state.dirty = false
-            if not pcall(refresh, state) then
-                if not state.failed then notice("Inventory incomplete. Previous capture retained. Check the Azeroth button.") end
+            local bankOnly = state.bankOnly
+            state.dirty, state.bankOnly = false, false
+            if not pcall(refresh, state, bankOnly) then
+                if not state.failed then
+                    notice(bankOnly and "Bank capture incomplete. Previous capture retained. Reopen the bank and keep it open."
+                        or "Inventory incomplete. Previous capture retained. Check the Azeroth button.")
+                end
                 state.failed = true
             end
             updatePanel()
@@ -232,16 +255,23 @@ if AO.family == "forever" then
             if event == "PLAYER_LOGOUT" then
                 -- The player initiated this save. Cover the debounce interval
                 -- only when the inventory is still accessible outside combat.
-                if session.dirty and not InCombatLockdown() then pcall(refresh, session) end
+                if session.dirty and not InCombatLockdown() then pcall(refresh, session, session.bankOnly) end
                 stopInventory()
                 return
             end
-            if event ~= "PLAYER_REGEN_ENABLED" and not session.dirty then
-                session.dirty = true
-                updatePanel()
+            if event ~= "PLAYER_REGEN_ENABLED" then
+                -- A real bag or equipment change takes priority in a mixed burst.
+                if not session.dirty then
+                    session.bankOnly = event == "BANKFRAME_OPENED"
+                    session.dirty = true
+                    updatePanel()
+                elseif event ~= "BANKFRAME_OPENED" then
+                    session.bankOnly = false
+                end
             end
             if session.dirty then schedule(session) end
         end)
+        frame:RegisterEvent("BANKFRAME_OPENED")
         frame:RegisterEvent("BAG_UPDATE_DELAYED")
         frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -390,7 +420,7 @@ if AO.family == "forever" then
             return b
         end
         local refreshButton = button(panel, -82, "Inventory refresh",
-            "Capture now and after bag or gear changes. Full snapshots exclude wallet. Click again to stop.", function()
+            "Capture now, after gear or bag changes and on bank visits. Keep the bank open until Pending clears. Excludes wallet. Click again to stop.", function()
                 local start = not session
                 toggle(start and "on" or "off")
                 if start and not session then return "Refresh unavailable. Check your inventory and try again." end
@@ -430,7 +460,7 @@ if AO.family == "forever" then
         if planRow then planRow(-394-guideSpace) end
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
-            status:SetText("Inventory refresh: " .. state .. "\nLast capture: " .. (lastCapture or "None this session"))
+            status:SetText("Refresh: " .. state .. "   Banks: " .. capturedBanks .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
             route:SetEnabled(type(AO.NextTurnIn) == "function")
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")
