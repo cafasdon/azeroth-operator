@@ -169,6 +169,17 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+**One new item + bags** is the default. It tests each selected target
+in its slot with all compatible swaps in other supported slots. Each
+target keeps its own result, even if another item has identical stats.
+Open the result to see the source, other swaps and DPS changes against
+both equipped gear and the best eligible owned set. A positive change
+against equipped can still lose to an item in the bags. Exact ties
+favour owned gear. The estimates use one fixed spell priority, talent
+selection and encounter. The results do not model set bonuses.
+The target trials share up to 16,384 distinct mana, power and MP5 totals
+per run. Narrow the catalogue selection if the search exceeds the limit.
+
 Select **Bags only** for upgrades you already own, or **Bags + potential gear**
 for the combined search. The catalogue filters only affect potential gear.
 The bag check uses the saved copy's stats and shows its bag and slot. Bank

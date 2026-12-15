@@ -26,6 +26,56 @@ def simulate(ids, *, talent=None, groups=None, **options):
 
 
 class SpellTests(unittest.TestCase):
+    def compare_drops(self, powers, mana=120, boots=None, **changes):
+        def item(key,power,**kw):
+            return dict(id=key,mana=0,power=power,intellect=0,mp5=0,**kw)
+        bags=[item(1,10,slot=1,bag=0,index=4),item(2,3,slot=8,bag=0,index=5)]
+        options=[item(i,p) for i,p in powers.items()]
+        f=dict(mana=mana,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+        f.update(changes)
+        data=dict(s=level_spells.profile(save(915))['spells'],f=f,bags=bags,
+                  gear=[dict(slot=1,options=options)],rules=level_spells.modifiers()['shaman'])
+        if boots is not None:
+            data['bags'].pop(0)
+            data['gear'].append(dict(slot=8,options=[item(8,boots)]))
+        return js('castSequence','spellTalents','''(()=>{
+            const t=talentEffects({},d.rules);
+            const owned=compareSpells(d.s,d.f,t,poolGroups(d.bags,[]));
+            return oneUpgrade(d.s,d.f,t,d.bags,d.gear,owned)
+        })()''',data)
+
+    def test_drop_must_beat_free_swaps(self):
+        result=self.compare_drops({1:99,3:5,4:12,5:10,6:12,7:-4})
+        self.assertEqual(result['count'],12)  # four owned + four valid drops with/without boots
+        self.assertEqual(result['skipped'],2)
+        best,duplicate,tie,weaker,invalid=result['targets']
+        self.assertEqual([r['item']['id'] for r in result['targets']],[4,6,5,3,7])
+        self.assertEqual([i['id'] for i in best['winner']['set']['items']],[4,2])
+        self.assertAlmostEqual(best['delta'],(12-10)*.714*2/10)
+        self.assertEqual(duplicate['delta'],best['delta'])
+        self.assertEqual(tie['delta'],0)
+        self.assertLess(weaker['delta'],0)
+        self.assertGreater(weaker['winner']['dps'],result['current']['dps'])
+        self.assertIsNone(invalid['delta'])
+
+    def test_bag_swap_can_restore_valid_stats(self):
+        result=self.compare_drops({7:-1})
+        self.assertEqual(result['skipped'],1)
+        self.assertEqual(result['targets'][0]['winner']['power'],2)
+
+    def test_tied_targets_prefer_fewer_swaps(self):
+        result=self.compare_drops({3:7},boots=10)
+        self.assertEqual([r['delta'] for r in result['targets']],[result['targets'][0]['delta']]*2)
+        self.assertEqual(result['targets'][0]['item']['id'],8)
+        self.assertEqual(result['rows'][0],result['targets'][0]['winner'])
+
+    def test_tie_keeps_free_gear_and_uses_same_fight(self):
+        result=self.compare_drops({3:10})
+        self.assertEqual([i['id'] for i in result['rows'][0]['set']['items']],[1,2])
+        missed=self.compare_drops({4:100},miss=100)
+        self.assertEqual(missed['rows'][0],missed['current'])
+        self.assertEqual(missed['targets'][0]['delta'],0)
+
     def test_identity(self):
         snapshot=save(915,8045,8052,8056,99999,403)
         book=snapshot['sections']['spellbook']['entries']
