@@ -10,3 +10,4 @@ clients/forever/talent-labels.json text eol=lf
 clients/forever/gear-rules.json text eol=lf
 clients/forever/fixtures/public-hunter-256.json text eol=lf
 addon/meter/* text eol=lf
+clients/forever/level-spells.json text eol=lf

@@ -1,5 +1,7 @@
 # Changelog
 
+- Add level-specific spell and gear comparisons in the offline Forever desk. Compare 166 learned ranks across five classes with adjustable fight assumptions and selected Shaman talents.
+
 - Add an opt-in Forever 0.61.0-dev local fight recorder, damage breakdown, measured weapon projections and a chronological prediction check.
 
 - Add the offline Forever field guide, quest chains, item uses, TomTom source pins and tracked progress. The 0.60.0-dev menu shows achievement descriptions and outstanding criteria.

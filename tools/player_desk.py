@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from tools import level_spells, spell_gear
 from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
@@ -52,7 +53,7 @@ def talent_trees(snapshot):
             for tree,t in zip(rules['classes'][name],labels,strict=True)]
 
 
-async def build(source,selected,meter_raw=b''):
+async def build(source,selected,meter_raw=b'',spell_table=None):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -98,7 +99,10 @@ async def build(source,selected,meter_raw=b''):
         areas={}
     quests,points=quest_guide.guide(snapshot,world,areas)
     pins.update(points)
-    return dict(meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    lab=level_spells.profile(snapshot,spell_table)
+    if lab.get('spells'):
+        lab['gear']=spell_gear.choices(snapshot,views)
+    return dict(lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas),quests=quests,crafts=desk_crafts.guide(snapshot,world),captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level)
 
@@ -146,12 +150,17 @@ def main():
         refresh_owned.refresh(CONFIG)
     selected=source.select()
     key=hashlib.sha256(selected['snapshot_id'].encode())
-    for name in ('player_desk','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
+    for name in ('player_desk','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
     key.update(hashlib.sha256(meter_raw).digest())
     key.update(TEMPLATE.read_bytes())
+    try:
+        spell_table=level_spells.reference()
+        key.update(b'spells')
+    except (ValueError,OSError):
+        spell_table={}
     addons=source.export.parents[4]/'Interface/AddOns'
     references=reference_state(addons)
     key.update(references)
@@ -165,7 +174,7 @@ def main():
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    page=html(asyncio.run(build(source,selected,meter_raw)))
+    page=html(asyncio.run(build(source,selected,meter_raw,spell_table)))
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
     if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:

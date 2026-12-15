@@ -155,6 +155,46 @@ from decimal definitionId to fancyName. Serialise with sorted keys,
 compact separators, ASCII escapes and one LF. The existing WoWSims licence
 applies. The desk checks the bundled digest before use.
 
+## Compare spell damage
+
+Open **Sim**, check the character sheet totals under **Fight, buffs and target
+debuffs**, then select **Compare sets**. The spell model always uses the
+saved level. The Gear tab's future level does not grant unlearned spells.
+Use the priority menus to choose up to three distinct spells and their ranks.
+A lower priority spell fills idle time when the first is unavailable.
+The top result shows casts, possible ticks and expected damage by spell.
+Where the exact item ID and name match the Guide, use **Find** for sources.
+
+The comparison keeps worn items as the baseline and adds selected alternatives
+from the caster shortlist. It only varies independent armour, cloak and neck
+slots with known deltas. It excludes unique or limited items and candidates
+with set or item effects. It assumes 15 mana per intellect above 20 and
+compares generic spell damage, mana and MP5. Check the initial totals.
+Missing full mana defaults to an explicit 1,000. Other default inputs are
+assumptions. A negative derived power or regeneration, or non-positive
+mana pool, excludes that set. Equivalent totals share a representative.
+Above 16,384 distinct totals, narrow the item selections. No automatic
+equip, purchase or respec follows a result.
+
+The model uses 21 spells from Druid, Mage, Priest, Shaman and Warlock.
+It schedules casts in milliseconds, pays on completion, shares shock
+cooldowns, and counts impacts and ticks through the end of the fight.
+It uses mean values with a fixed hit probability and conditional direct
+and periodic crit chance. Fireball refreshes on hit. Other periodic spells wait out the
+duration even on a miss. Static power buffs and damage taken modifiers
+are manual. Aura IDs do not prove uptime. The only automatic talent effects
+are Shaman Convection, Concussion on Lightning Bolt and Earth Shock,
+Reverberation and Ancestral Knowledge on intellect deltas. All other talents,
+ratings, school-specific effects, pets, melee, resists and procs are outside
+this model. Results are partial estimates, not measured DPS or global BiS.
+
+Reproduce the 166 ranks from the same pinned, MIT-licensed
+[WoWSims Forever source](https://github.com/wowsims/forever/tree/9dc32ac8ca0d8d1b76337861d38b93c0f884af11/sim)
+as the talent data with
+`python -m tools.build_level_spells --source-zip local-data/forever/reference.zip --check clients/forever/level-spells.json`.
+The desktop checks the table digest and exact learned spell IDs.
+The native level-60 simulator retains its existing separate checks.
+
 ## Compare measured fights
 
 [Record fights](forever-fight-meter.md) to add a breakdown to **Sim**.

@@ -1,0 +1,54 @@
+"""Bind a level-scaled spell model to learned ranks in one save."""
+import hashlib
+import json
+import struct
+from pathlib import Path
+
+TABLE = Path(__file__).resolve().parents[1]/'clients/forever/level-spells.json'
+DIGEST = '823dacc77a69ee46b9e0634fefa0eb131b46aa8a3379f088e81132c5a31941fa'
+
+
+def reference():
+    raw = TABLE.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != DIGEST:
+        raise ValueError('Changed spell reference')
+    return json.loads(raw)['classes']
+
+
+def f32(n):
+    return struct.unpack('f', struct.pack('f', n))[0]
+
+
+def at_level(effect, level):
+    if not effect:
+        return None
+    gain = max(0, min(level, effect['cap'] or level) - effect['start'])
+    return dict(base=f32(effect['base'] + f32(gain * effect['ppl'])), coef=effect['coef'])
+
+
+def profile(snapshot, table=None):
+    sections = snapshot['sections']
+    stats = sections['stats']
+    level, name = stats['level'], stats['class'].lower()
+    if type(level) is not int or not 1 <= level <= 60:
+        return {}
+    known = (reference() if table is None else table).get(name, {})
+    spells = {}
+    for entry in sections.get('spellbook', {}).get('entries', {}).values():
+        key = str(entry.get('spell_id'))
+        spell = known.get(key)
+        if not spell or spell['level'] > level or entry.get('passive') or entry.get('off_spec'):
+            continue
+        if entry.get('level_learned') not in (None, 0, spell['level']):
+            continue
+        spells[key] = dict(spell, id=int(key), direct=at_level(spell['direct'], level),
+                           dot=at_level(spell['dot'], level))
+    power = sections.get('player_resources', {}).get('primary_power', {})
+    mana = power.get('maximum') if power.get('power_type') == 0 else None
+    if type(mana) is not int or not 0 < mana <= 100000:
+        mana = None
+    groups = sections.get('player_auras', {}).get('groups', {})
+    auras = [row['spell_id'] for row in groups.get('helpful', {}).get('entries', {}).values()
+             if type(row.get('spell_id')) is int]
+    return dict(spells=sorted(spells.values(), key=lambda x: (x['name'], -x['rank'])),
+                mana=mana, auras=auras, shaman=name == 'shaman')
