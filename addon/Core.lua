@@ -36,7 +36,11 @@ local function json(value, encoded)
     return '{' .. table.concat(parts, ',') .. '}'
 end
 
-function AO.Capture(includeWallet)
+local lastCapture, redraw
+local function updatePanel()
+    if redraw then pcall(redraw) end
+end
+local function capture(includeWallet, beforePublish)
     assert(not InCombatLockdown(), "Export unavailable in combat")
     local version, build, _, interface = GetBuildInfo()
     assert(AO.family and AO.variant, "Client adapter missing")
@@ -121,16 +125,255 @@ function AO.Capture(includeWallet)
     }
     local payload = json(snapshot, encoded)
     assert(#payload <= 4 * 1024 * 1024, "Export too large")
+    if beforePublish then beforePublish(snapshot) end
     AzerothOperatorExport = payload:gsub('.', hexByte)
+    lastCapture = snapshot.captured_at
     return snapshot
 end
 
-SLASH_AZEROTHOPERATOR1 = "/aoexport"
-SlashCmdList.AZEROTHOPERATOR = function(message)
+local function stopInventory() end
+function AO.Capture(includeWallet)
+    stopInventory()
+    return capture(includeWallet)
+end
+
+local function manualExport(message)
     local ok, result = pcall(AO.Capture, message == "wallet")
+    updatePanel()
     if ok then
-        print("Azeroth Operator: snapshot captured. Use /reload or log out to save it to disk.")
+        print("Azeroth Operator: snapshot captured. Reload the interface or log out to save it to disk.")
     else
         print("Azeroth Operator: export failed; previous snapshot retained. " .. tostring(result))
     end
+    return ok
 end
+
+if AO.family == "forever" then
+    -- Session-only permission. No persistent toggle or background disk writes.
+    local session, frame
+    local function notice(message) print("Azeroth Operator: " .. message) end
+    stopInventory = function()
+        session = nil
+        if frame then frame:UnregisterAllEvents() end
+    end
+
+    local function itemReady(item)
+        assert(type(item.item_id) == "number" and item.item_id > 0 and item.item_id % 1 == 0)
+        assert(type(item.link) == "string" and #item.link > 0 and #item.link <= 4096)
+        assert(C_Item.GetItemInfoInstant(item.link) == item.item_id)
+    end
+
+    local function checkInventory(state, snapshot)
+        local s = snapshot.sections
+        assert(s.stats and s.stats.level > 0 and s.stats.class and s.stats.race)
+        assert(s.bags and s.equipment and s.bag_capacity)
+        local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+        for bag = 0, last do
+            local slots, capacity = s.bags[tostring(bag)], s.bag_capacity[tostring(bag)]
+            assert(C_Container.GetContainerNumSlots(bag) == capacity.total_slots)
+            local occupied = 0
+            for slot = 1, capacity.total_slots do
+                local item = slots[tostring(slot)]
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                if item then
+                    itemReady(item)
+                    assert(item.count > 0 and item.count % 1 == 0)
+                    assert(info and not info.isLocked and info.itemID == item.item_id
+                        and info.stackCount == item.count and info.hyperlink == item.link)
+                    occupied = occupied + 1
+                else assert(not info) end
+            end
+            assert(occupied + capacity.free_slots == capacity.total_slots)
+        end
+        for slot = 1, 19 do
+            local item = s.equipment[tostring(slot)]
+            if item then
+                itemReady(item)
+                assert(GetInventoryItemLink("player", slot) == item.link)
+            end
+            assert(GetInventoryItemID("player", slot) == (item and item.item_id))
+        end
+        assert(session == state and state.previous == AzerothOperatorExport and not InCombatLockdown())
+        assert(snapshot.character.name == state.name and snapshot.character.realm == state.realm
+            and UnitName("player") == state.name and GetRealmName() == state.realm)
+    end
+
+    local function refresh(state)
+        assert(session == state and state.previous == AzerothOperatorExport and not InCombatLockdown())
+        assert(UnitName("player") == state.name and GetRealmName() == state.realm)
+        local result = capture(false, function(snapshot) checkInventory(state, snapshot) end)
+        state.previous, state.last, state.failed = AzerothOperatorExport, result.captured_at, false
+    end
+
+    local function schedule(state)
+        if state.pending or InCombatLockdown() then return end
+        state.pending = true
+        -- Coalesce bursts into one capture. Do not poll or retry incomplete data.
+        C_Timer.After(5, function()
+            if session ~= state then return end
+            state.pending = false
+            if InCombatLockdown() then return end
+            state.dirty = false
+            if not pcall(refresh, state) then
+                if not state.failed then notice("Inventory incomplete. Previous capture retained. Check the Azeroth button.") end
+                state.failed = true
+            end
+            updatePanel()
+        end)
+    end
+
+    local function enable()
+        assert(not InCombatLockdown() and C_Timer and type(C_Timer.After) == "function")
+        local state = {name=UnitName("player"), realm=GetRealmName(), previous=AzerothOperatorExport}
+        assert(type(state.name) == "string" and #state.name > 0 and type(state.realm) == "string" and #state.realm > 0)
+        frame = frame or CreateFrame("Frame")
+        frame:SetScript("OnEvent", function(_, event)
+            if not session then return end
+            if event == "PLAYER_LOGOUT" then
+                -- The player initiated this save. Cover the debounce interval
+                -- only when the inventory is still accessible outside combat.
+                if session.dirty and not InCombatLockdown() then pcall(refresh, session) end
+                stopInventory()
+                return
+            end
+            if event ~= "PLAYER_REGEN_ENABLED" and not session.dirty then
+                session.dirty = true
+                updatePanel()
+            end
+            if session.dirty then schedule(session) end
+        end)
+        frame:RegisterEvent("BAG_UPDATE_DELAYED")
+        frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        frame:RegisterEvent("PLAYER_LOGOUT")
+        session = state
+        refresh(state)
+    end
+
+    SLASH_AZEROTHOPERATORINVENTORY1 = "/aoinventory"
+    local function toggle(message)
+        if message == "on" then
+            stopInventory()
+            if pcall(enable) then
+                notice("Inventory refresh on this session. Full snapshots exclude wallet. Reload or log out to save.")
+            else
+                stopInventory()
+                notice("Inventory refresh unavailable. Previous capture retained. Try again outside combat.")
+            end
+        elseif message == "off" then
+            stopInventory()
+            notice("Inventory refresh off. Last capture retained.")
+        elseif session then
+            local status = session.dirty and "pending" or session.failed and "incomplete" or "current session"
+            notice("Inventory refresh on (" .. status .. "). Last capture " .. session.last .. ". /aoinventory off to stop.")
+        else
+            notice("Off. /aoinventory on takes a full export without wallet now and after inventory changes until reload or logout.")
+        end
+        updatePanel()
+    end
+    SlashCmdList.AZEROTHOPERATORINVENTORY = toggle
+
+    -- Keep the data path usable even on a client without the expected UI.
+    local function createPanel()
+        if not CreateFrame or not UIParent or InCombatLockdown() then return end
+        local panel = CreateFrame("Frame", nil, UIParent)
+        panel:Hide()
+        panel:SetSize(334, 328)
+        panel:SetPoint("CENTER")
+        panel:SetFrameStrata("DIALOG")
+        local background = panel:CreateTexture(nil, "BACKGROUND")
+        background:SetAllPoints()
+        background:SetColorTexture(0.04, 0.07, 0.12, 0.98)
+        local function movable(widget)
+            widget:SetMovable(true)
+            widget:SetClampedToScreen(true)
+            widget:EnableMouse(true)
+            widget:RegisterForDrag("LeftButton")
+            widget:SetScript("OnDragStart", function(self)
+                if not InCombatLockdown() then self:StartMoving() end
+            end)
+            widget:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        end
+        movable(panel)
+        local function label(y, font, text)
+            local line = panel:CreateFontString(nil, "OVERLAY", font)
+            line:SetPoint("TOP", 0, y)
+            line:SetWidth(302)
+            line:SetText(text)
+            return line
+        end
+        label(-12, "GameFontNormalLarge", "Azeroth Operator")
+        local status = label(-40, "GameFontHighlight", "")
+        local feedback = label(-224, "GameFontHighlightSmall", "")
+        label(-272, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
+        local function button(parent, y, title, hint, action)
+            local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+            b:SetSize(290, 28)
+            b:SetPoint("TOP", 0, y)
+            b:SetText(title)
+            b:SetScript("OnEnter", function(self)
+                if GameTooltip then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(title)
+                    GameTooltip:AddLine(hint, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end
+            end)
+            b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            b:SetScript("OnClick", function()
+                if InCombatLockdown() then notice("Available outside combat."); return end
+                local ok, text = pcall(action)
+                if not ok then text = "This action is unavailable." end
+                if type(text) == "string" then feedback:SetText(text:gsub("[%c|]", " "):sub(1,180)) end
+                updatePanel()
+            end)
+            return b
+        end
+        local refreshButton = button(panel, -82, "Inventory refresh",
+            "Capture now and after bag or gear changes. Full snapshots exclude wallet. Click again to stop.", function()
+                local start = not session
+                toggle(start and "on" or "off")
+                if start and not session then return "Refresh unavailable. Check your inventory and try again." end
+                return session and "Refresh is on for this session." or "Refresh stopped. Last capture retained."
+            end)
+        local manual = button(panel, -116, "Capture now", "Take one full snapshot without wallet and stop inventory refresh.", function()
+            return manualExport("") and "Captured. Inventory refresh is off." or "Capture failed. Previous snapshot retained."
+        end)
+        local wallet = button(panel, -116, "Include wallet", "Capture now with wallet information. Stops inventory refresh.", function()
+            return manualExport("wallet") and "Capture finished. Check wallet availability in the companion." or "Capture failed."
+        end)
+        for i, b in ipairs({manual, wallet}) do
+            b:SetSize(142, 28)
+            b:ClearAllPoints()
+            b:SetPoint("TOP", i == 1 and -74 or 74, -116)
+        end
+        local route = button(panel, -150, "Next turn-in", "Send the next ready quest to TomTom. No movement.",
+            function() return AO.NextTurnIn() end)
+        local paste = button(panel, -184, "TomTom Paste", "Open the TomTom window to review and paste your own route.", function()
+            if not (TomTomPaste and TomTomPaste:IsShown()) then SlashCmdList.TOMTOM_PASTE("") end
+            if TomTomPaste and TomTomPaste:IsShown() then panel:Hide() end
+            return "Review the route in TomTom before you paste."
+        end)
+        local close = button(panel, -296, "Close", "Hide this menu.", function() end)
+        close:SetScript("OnClick", function() panel:Hide() end)
+        local launcher = button(UIParent, -175, "Azeroth", "Click to open your companion. Drag to move.", function()
+            if panel:IsShown() then panel:Hide() else panel:Show() end
+        end)
+        launcher:SetSize(112, 27)
+        launcher:ClearAllPoints()
+        launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
+        movable(launcher)
+        redraw = function()
+            local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
+            status:SetText("Inventory refresh: " .. state .. "\nLast capture: " .. (lastCapture or "None this session"))
+            refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
+            route:SetEnabled(type(AO.NextTurnIn) == "function")
+            paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")
+        end
+        updatePanel()
+    end
+    pcall(createPanel)
+end
+
+SLASH_AZEROTHOPERATOR1 = "/aoexport"
+SlashCmdList.AZEROTHOPERATOR = manualExport

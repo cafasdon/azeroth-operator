@@ -1,0 +1,129 @@
+-- Exercise the real packaged adapter, collectors, event callback and export.
+local AO, events, timers = {}, {}, {}
+local combat, locked, missing, badCount, changed, wallet = false, false, false, false, false, 0
+local name, quantity, equipped, reads = "Synthetic", 2, 700, 0
+SlashCmdList = {}
+local notice
+function print(text) notice = text end
+function GetBuildInfo() return "1.60.1", "70938", "", 16001 end
+function UnitName() return name end
+function GetRealmName() return "Offline" end
+function InCombatLockdown() return combat end
+function GetServerTime() return 1735689600 end
+function date() return "2025-01-01T00:00:00Z" end
+function UnitLevel() return 22 end
+function UnitClass() return "Shaman", "SHAMAN" end
+function UnitRace() return "Dwarf", "Dwarf" end
+function GetMoney() wallet=wallet+1; return 50 end
+function GetInventoryItemID(_, slot) if slot==16 then return equipped end end
+function GetInventoryItemLink(_, slot) if slot==16 then return "item:"..equipped end end
+C_Item = {GetItemInfoInstant=function(link) return tonumber(link:match("^item:(%d+)$")) end}
+NUM_TOTAL_EQUIPPED_BAG_SLOTS=4
+C_Container = {
+    GetContainerNumSlots=function(bag) return bag==0 and 2 or 0 end,
+    GetContainerNumFreeSlots=function() return badCount and 2 or 1,0 end,
+    GetContainerItemInfo=function(bag,slot)
+        reads=reads+1
+        if bag==0 and slot==1 then
+            local link
+            if not missing then link="item:600" end
+            return {itemID=600,stackCount=quantity,hyperlink=link,isLocked=locked}
+        end
+    end,
+}
+C_Timer={After=function(delay, callback)
+    assert(delay==5); timers[#timers+1]=callback
+end}
+local function fire(event) assert(events[event]); events[event](nil,event) end
+local function tick() assert(#timers==1); table.remove(timers,1)() end
+for _,file in ipairs({"Adapter.lua","Collectors.lua"}) do
+    assert(loadfile(file))("AzerothOperator", AO)
+end
+local buttons, labels = {}, {}
+local function noop() end
+local function widget()
+    local frame={scripts={},enabled=true,shown=true}
+    for _,method in ipairs({"SetSize","SetPoint","SetFrameStrata","SetAllPoints","SetColorTexture","SetMovable",
+        "SetClampedToScreen","EnableMouse","RegisterForDrag","SetWidth","SetOwner","ClearAllPoints"}) do
+        frame[method]=noop
+    end
+    function frame:SetScript(kind, fn) self.scripts[kind]=fn end
+    function frame:RegisterEvent(event) events[event]=self.scripts.OnEvent end
+    function frame:UnregisterAllEvents() events={} end
+    function frame:CreateTexture() return widget() end
+    function frame:CreateFontString() local f=widget(); labels[#labels+1]=f; return f end
+    function frame:SetText(value) self.text=value end
+    function frame:SetEnabled(value) self.enabled=value end
+    function frame:AddLine(value) self.hint=value end
+    function frame:StartMoving() self.moving=true end
+    function frame:StopMovingOrSizing() self.moving=false end
+    function frame:Show() self.shown=true end
+    function frame:Hide() self.shown=false end
+    function frame:IsShown() return self.shown end
+    function frame:click() assert(self.enabled); self.scripts.OnClick(self) end
+    return frame
+end
+UIParent,GameTooltip=widget(),widget()
+local panel
+function CreateFrame(kind,_,parent)
+    local f=widget()
+    if kind=="Button" then buttons[#buttons+1]=f elseif parent==UIParent then panel=f end
+    return f
+end
+AO.NextTurnIn=nil
+assert(loadfile("Core.lua"))("AzerothOperator", AO)
+local refresh,manual,includeWallet,route,paste,close,launcher=unpack(buttons)
+assert(launcher and launcher.text=="Azeroth" and not panel.shown and not paste.enabled and not route.enabled)
+launcher.scripts.OnEnter(launcher); assert(GameTooltip.shown and GameTooltip.hint:find("Drag"))
+launcher.scripts.OnLeave(); assert(not GameTooltip.shown)
+launcher.scripts.OnDragStart(launcher); assert(launcher.moving)
+launcher.scripts.OnDragStop(launcher); assert(not launcher.moving)
+launcher:click(); assert(panel.shown and labels[2].text:find("Off"))
+close:click(); assert(not panel.shown)
+local calls,imports=0,0
+AO.NextTurnIn=function() calls=calls+1; return "Ready | guard" end
+SLASH_TOMTOM_PASTE1="/ttpaste"
+SlashCmdList.TOMTOM_PASTE=function(value) assert(value==""); imports=imports+1; TomTomPaste=widget() end
+launcher:click(); assert(panel.shown and paste.enabled and route.enabled)
+combat=true; route:click(); paste:click(); manual:click(); refresh:click()
+assert(calls==0 and imports==0 and reads==0)
+combat=false; route:click(); assert(calls==1 and labels[3].text=="Ready   guard")
+paste:click(); assert(imports==1 and not panel.shown)
+launcher:click(); paste:click(); assert(imports==1 and not panel.shown)
+launcher:click()
+local toggle=SlashCmdList.AZEROTHOPERATORINVENTORY
+toggle("status"); assert(not next(events) and not AzerothOperatorExport and reads==0)
+combat=true; toggle("on"); assert(not next(events) and reads==0)
+combat=false; refresh:click(); assert(AzerothOperatorExport,notice)
+assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("On"))
+local initial=AzerothOperatorExport
+quantity=3; equipped=701
+for i=1,12 do fire("BAG_UPDATE_DELAYED"); fire("PLAYER_EQUIPMENT_CHANGED") end
+assert(labels[2].text:find("Pending"))
+assert(initial==AzerothOperatorExport)
+local oldReads=reads
+combat=true; tick(); fire("BAG_UPDATE_DELAYED")
+assert(reads==oldReads and #timers==0)
+combat=false; fire("PLAYER_REGEN_ENABLED"); tick()
+local latest=AzerothOperatorExport
+assert(latest~=initial and wallet==0)
+toggle("status"); assert(notice:find("Last capture"))
+quantity=4
+for _,condition in ipairs({"locked","missing","badCount","identity"}) do
+    locked,missing,badCount=condition=="locked",condition=="missing",condition=="badCount"
+    name=condition=="identity" and "Other" or "Synthetic"
+    fire("BAG_UPDATE_DELAYED"); tick()
+    assert(AzerothOperatorExport==latest, condition)
+end
+name="Synthetic"
+fire("PLAYER_EQUIPMENT_CHANGED"); refresh:click(); tick()
+assert(AzerothOperatorExport==latest and not next(events))
+toggle("on"); manual:click(); assert(not next(events) and wallet==0 and labels[2].text:find("Off"))
+toggle("on"); fire("BAG_UPDATE_DELAYED")
+includeWallet:click()
+local explicit=AzerothOperatorExport
+assert(wallet>0 and not next(events))
+quantity=5; tick(); assert(AzerothOperatorExport==explicit)
+toggle("on"); quantity=6; fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LOGOUT"); tick()
+assert(not next(events))
+io.write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')

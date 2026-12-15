@@ -4222,3 +4222,93 @@ AO.collectors.gossip_options = function()
     context()
     return {coverage="visible_gossip_options",entries=first}
 end
+
+-- Optional player-clicked route. Never create a pin from a timer or a saved command.
+if AO.family == "forever" then
+    local function visible(v)
+        assert(not issecretvalue or not issecretvalue(v))
+        return v
+    end
+
+    local function only(t)
+        assert(type(visible(t)) == "table")
+        local k, v = next(t)
+        assert(visible(k) and not next(t,k))
+        return k, visible(v)
+    end
+
+    local function destination(id, refs)
+        local row = refs.entries[tostring(id)]
+        if not row or not row.finished_by then return end
+        local kind, entity
+        for name,group in pairs(row.finished_by) do
+            if group.distinct_id_count>0 then
+                assert(not kind and group.distinct_id_count==1)
+                kind,entity=name,tonumber((only(group.entries)))
+            end
+        end
+        if not kind then return end
+        local api = kind == "npcs" and LibQuestieDB.Npc or LibQuestieDB.Object
+        assert(visible(api.Exists(entity)) == true)
+        local area, points = only(api.Get(entity,"spawns"))
+        local _, point = only(points)
+        local zones = QuestieLoader:ImportModule("ZoneDB")
+        local map = visible(zones:GetUiMapIdByAreaId(area))
+        assert(visible(zones:GetAreaIdByUiMapId(map)) == area)
+        local x, y = visible(point[1]), visible(point[2])
+        assert(type(map)=="number" and map>0 and map%1==0 and x>0 and x<100 and y>0 and y<100)
+        local phase=visible(point[3])
+        assert(phase==nil or phase==0)
+        return map, x/100, y/100
+    end
+
+    local function nextPin()
+        if InCombatLockdown() then return "Wait until combat ends." end
+        if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end
+        local api, ready, unknown = C_QuestLog, {}, false
+        local size = visible(api.GetNumQuestLogEntries())
+        assert(size>=0 and size<=512 and size%1==0)
+        for i=1,size do
+            local info = visible(api.GetInfo(i))
+            if info and visible(info.isHeader)==false then
+                local id = visible(info.questID)
+                local isReady=questFlag(api,"ReadyForTurnIn",id)
+                if isReady==nil then unknown=true end
+                if isReady and questFlag(api,"IsFailed",id)~=true then
+                    ready[tostring(id)]={title=visible(info.title)}
+                end
+            end
+        end
+        if not next(ready) then return unknown and "Quest readiness unavailable." or "No ready quests found." end
+        local refs = AO.collectors.quest_giver_references(ready)
+        local ok,pos = pcall(AO.collectors.player_map_position)
+        local best
+        for key,q in pairs(ready) do
+            local id=tonumber(key)
+            local found,map,x,y=pcall(destination,id,refs)
+            if found and map and type(q.title)=="string" and #q.title<=120 and not q.title:find("[|%c]") then
+                local distance=3
+                if ok and pos.map_id==map then distance=(pos.x-x)^2+(pos.y-y)^2 end
+                if not best or distance<best.distance or (distance==best.distance and id<best.id) then
+                    best={id=id,map=map,x=x,y=y,title=q.title,distance=distance}
+                end
+            end
+        end
+        if not best then return "No single mapped turn-in. Check Questie or the desktop route." end
+        assert(not InCombatLockdown() and questFlag(api,"ReadyForTurnIn",best.id) and questFlag(api,"IsFailed",best.id)~=true)
+        local uid=TomTom:AddWaypoint(best.map,best.x,best.y,
+            {title="AO - "..best.title,from="Azeroth Operator",persistent=false,crazy=false,silent=true})
+        if not uid then return "TomTom did not confirm a pin." end
+        -- AddWaypoint may return a pre-existing pin without selecting it.
+        if type(TomTom.SetCrazyArrow)=="function" then
+            TomTom:SetCrazyArrow(uid,uid.arrivaldistance,uid.title)
+        end
+        return "TomTom: "..best.title
+    end
+
+    function AO.NextTurnIn()
+        local ok, message = pcall(nextPin)
+        if ok then return message end
+        return "Check Questie, QuestieDB and TomTom, then try again."
+    end
+end

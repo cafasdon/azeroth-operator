@@ -1,5 +1,9 @@
 # Changelog
 
+- Forever 0.58.0-dev adds a movable Azeroth menu, hover help, optional
+  session inventory refresh and a direct QuestieDB to TomTom turn-in button.
+  No chat command is necessary. See [the menu guide](docs/forever-auto-inventory.md).
+
 - Optimise saved gear and additional talent ranks from levels 1 to 60.
   The owned MCP now scores observed stats without a simulation model.
   Standalone gear generation checks the supplied level. Native DPS still
