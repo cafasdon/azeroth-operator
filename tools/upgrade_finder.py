@@ -1,0 +1,176 @@
+"""Rank fixed, level-gated catalogue variants against a saved Forever loadout."""
+from collections import Counter
+import hashlib
+import json
+
+from tools import gear_builds as gear, run_forever_sim as adapter, level_gear, companion_sim
+from tools.sync_exports import absolute, ordinary
+
+SLOTS = (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)
+STATS = {str(i): 'ITEM_MOD_'+name+'_SHORT' for i,name in {
+    0:'STRENGTH',1:'AGILITY',2:'STAMINA',3:'INTELLECT',13:'SPIRIT',
+    14:'ATTACK_POWER',15:'RANGED_ATTACK_POWER',17:'HIT_RATING',18:'CRIT_RATING',
+    19:'HASTE_RATING',29:'HEALTH',30:'MANA'}.items()}
+STATS['27']='RESISTANCE0_NAME'
+DPS = 'ITEM_MOD_DAMAGE_PER_SECOND_SHORT'
+SOURCES = ('drop','quest','crafted','soldBy','rep','pvp','unknown')
+PRESETS = {
+    'balanced':level_gear.DEFAULT,
+    'melee':{'ITEM_MOD_STRENGTH_SHORT':10,'ITEM_MOD_AGILITY_SHORT':8,'ITEM_MOD_STAMINA_SHORT':3,
+             'ITEM_MOD_ATTACK_POWER_SHORT':5,DPS:55},
+    'caster':{'ITEM_MOD_INTELLECT_SHORT':10,'ITEM_MOD_SPIRIT_SHORT':6,'ITEM_MOD_STAMINA_SHORT':3},
+    'survival':{'ITEM_MOD_STAMINA_SHORT':15,'ITEM_MOD_HEALTH_SHORT':1,'RESISTANCE0_NAME':1},
+}
+
+
+def load(path):
+    with ordinary(absolute(str(path))).open('rb') as stream:
+        data=stream.read(gear.MAX_BYTES+1)
+    gear.verify(data)
+    rules=gear.RULES_PATH.read_bytes()
+    if hashlib.sha256(rules).hexdigest()!=gear.RULES_SHA256:
+        raise ValueError('Gear rules changed')
+    return json.loads(data), json.loads(rules)
+
+
+def options_schema():
+    scenario={k:dict(type='integer',minimum=a,maximum=b) for k,(a,b) in companion_sim.BOUNDS.items()}
+    return dict(type='object',additionalProperties=False,properties=dict(
+        target_level=dict(type='integer',minimum=1,maximum=60),
+        slot=dict(type='integer',enum=list(SLOTS)),source=dict(type='string',enum=list(SOURCES)),
+        preset=dict(type='string',enum=list(PRESETS)),per_slot=dict(type='integer',minimum=1,maximum=5),
+        item_ids=dict(type='array',uniqueItems=True,minItems=1,maxItems=12,items=dict(type='integer',minimum=1,maximum=2147483647)),
+        scenario=dict(type='object',properties=scenario,required=list(scenario),additionalProperties=False)),
+        description='Saved profile, level upgrade finder and turn-in route. Optional physical main-hand swing scenario.')
+
+
+def weapon(item):
+    base=item['scalingOptions']['0']
+    if (item.get('type')==13 and item.get('handType') in (1,2,4) and not item.get('spellSchool')
+            and item.get('weaponSpeed') and base.get('weaponDamageMin') and base.get('weaponDamageMax')):
+        return dict(item_id=item['id'],speed=item['weaponSpeed'],low=base['weaponDamageMin'],high=base['weaponDamageMax'])
+
+
+def find(snapshot, path, options, weights):
+    from jsonschema import validate
+    validate(options,options_schema())
+    if 'scenario' in options:
+        scenario=options['scenario']
+        if any(type(v) is not int for v in scenario.values()) or scenario['miss_percent']+scenario['crit_percent']>100:
+            raise ValueError('Invalid scenario')
+    data,rules=load(path)
+    sections=snapshot['sections']
+    stats=sections['stats']
+    level=options.get('target_level',stats['level'])
+    if (type(level) is not int or level<stats['level'] or
+            any(type(n) is not int for n in options.get('item_ids',[])) or
+            any(type(options[k]) is not int for k in ('per_slot','slot') if k in options) or
+            ('scenario' in options and options.get('slot',16)!=16)):
+        raise ValueError('Invalid level or item selection')
+    class_id=adapter.CLASS_IDS.get(stats.get('class','').lower())
+    actor=rules['classes'].get(str(class_id))
+    faction={'Alliance':1,'Horde':2}.get(stats.get('faction'))
+    if not actor or 'equipment' not in sections:
+        return dict(status='unavailable',reason='missing_class_or_equipment')
+    unsupported=sorted(set(weights)-set(STATS.values())-{DPS})
+    if unsupported:
+        return dict(status='unavailable',reason='unsupported_catalogue_weights',unsupported=unsupported)
+    profs={adapter.PROFESSIONS.get(p.get('skill_line'),(None,))[0] for p in sections.get('professions',{}).values()}
+    items={i['id']:i for i in data['items']}
+    npcs={i['id']:i['name'] for i in data['npcs']}
+    zones={i['id']:i['name'] for i in data['zones']}
+    equipped={int(k):v for k,v in sections['equipment'].items()}
+    worn={s:items.get(v['item_id'],{}) for s,v in equipped.items()}
+    armour=max([1]+[v.get('armorType',0) for s,v in worn.items() if s in (1,3,5,6,7,8,9,10)])
+    def score(values):
+        return round(sum(values.get(k,0)*n for k,n in weights.items()),5)
+    def current(slot):
+        row=equipped.get(slot)
+        if not row:
+            return dict(score=0,empty=True)
+        return dict(item_id=row['item_id'],name=worn[slot].get('name'),empty=False,
+                    score=score(row['native_stats']) if 'native_stats' in row else None)
+    def sources(item):
+        rows=[]
+        vendors=[s['soldBy'] for s in item.get('sources',[]) if 'soldBy' in s]
+        for entry in item.get('sources',[]):
+            kind,info=next(iter(entry.items()))
+            if kind=='pvp' and vendors and all(v.get('faction') and v['faction']!=faction for v in vendors):
+                continue
+            if info.get('faction') and info['faction']!=faction:
+                continue
+            if options.get('source',kind)!=kind:
+                continue
+            rows.append(dict(kind=kind,detail=info,npc=npcs.get(info.get('npcId')),zone=zones.get(info.get('zoneId'))))
+        if not item.get('sources') and options.get('source','unknown')=='unknown':
+            rows.append(dict(kind='unknown'))
+        return rows
+    def exclude(i):
+        if 'reqLvl' not in i: return 'unknown_level'
+        if i['reqLvl']>level: return 'above_target'
+        # Quarantine implausible levelling records such as reqLvl 1 / ilvl 48.
+        if level<60 and i['scalingOptions']['0'].get('ilvl',999)>level+10: return 'outside_level_band'
+        if i.get('classAllowlist') and class_id not in i['classAllowlist']: return 'class'
+        if i.get('factionRestriction') and i['factionRestriction']!=faction: return 'faction'
+        if i.get('requiredProfession') and i['requiredProfession'] not in profs: return 'profession'
+        if i.get('randomSuffixOptions'): return 'random_variant'
+        if i.get('type')==13:
+            if str(i.get('weaponType')) not in actor['weapons']: return 'weapon'
+            if i.get('handType')==4 and not actor['weapons'][str(i['weaponType'])]: return 'two_hand'
+        elif i.get('type')==14:
+            if i.get('rangedWeaponType') not in actor['ranged']: return 'ranged'
+        elif i.get('armorType',0)>min(armour,max(actor['armor'])): return 'unconfirmed_armour'
+        if not sources(i): return 'source'
+    chosen=options.get('item_ids',[])
+    missing={str(i):'not_in_catalogue' for i in chosen if i not in items}
+    slots={s:[] for s in SLOTS if s==options.get('slot',s)}
+    counts=Counter()
+    for i in data['items']:
+        if chosen and i['id'] not in chosen: continue
+        reason=exclude(i)
+        if reason:
+            counts[reason]+=1
+            if chosen: missing[str(i['id'])]=reason
+            continue
+        base=i['scalingOptions']['0']
+        values={STATS[k]:v for k,v in base.get('stats',{}).items() if k in STATS}
+        if i.get('weaponSpeed') and 'weaponDamageMin' in base and 'weaponDamageMax' in base:
+            values[DPS]=(base['weaponDamageMin']+base['weaponDamageMax'])/(2*i['weaponSpeed'])
+        grade=score(values)
+        indices=(rules['hand_slots'].get(str(i.get('handType')),[]) if i.get('type')==13
+                 else rules['slots'].get(str(i.get('type')),[]))
+        accepted=False
+        for index in indices:
+            slot=SLOTS[index]
+            if slot not in slots: continue
+            if slot==17:
+                if equipped.get(16,{}).get('equip_location') in (None,'INVTYPE_2HWEAPON'): continue
+                if i.get('weaponType') not in (5,7) and equipped.get(17,{}).get('equip_location') not in ('INVTYPE_WEAPON','INVTYPE_WEAPONOFFHAND'): continue
+            displaced=[slot]
+            if slot==16 and i.get('handType')==4 and 17 in equipped: displaced.append(17)
+            if any(s not in displaced and (equipped[s]['item_id']==i['id'] or
+                   i.get('limitCategory') and r.get('limitCategory')==i['limitCategory']) for s,r in worn.items()): continue
+            old=[current(s)['score'] for s in displaced]
+            delta=None if None in old else round(grade-sum(old),5)
+            if current(slot).get('item_id')==i['id']: delta=0
+            slots[slot].append(dict(item_id=i['id'],name=i['name'],level=i['reqLvl'],quality=i['quality'],
+                score=grade,delta=delta,stats=values,displaced=displaced,sources=sources(i)[:3],
+                effects_unscored=bool(i.get('itemEffects') or i.get('setId')),future=i['reqLvl']>stats['level']))
+            accepted=True
+        if not accepted and chosen: missing[str(i['id'])]='slot_or_conflict'
+    result=[]
+    simulation=None
+    for slot,rows in slots.items():
+        rows.sort(key=lambda r:(r['delta'] is None,-(r['delta'] or 0),-r['score'],r['item_id']))
+        limit=len(chosen) or options.get('per_slot',3)
+        result.append(dict(slot=slot,equipped=current(slot),eligible_count=len(rows),choices=rows[:limit]))
+        if slot==16 and 'scenario' in options:
+            start=weapon(worn[16]) if worn.get(16) else None
+            others=[w for r in rows if r['item_id']!=current(16).get('item_id') and (w:=weapon(items[r['item_id']]))]
+            simulation=(companion_sim.simulate([start]+others[:12],options['scenario']) if start and others else
+                        dict(status='unavailable',reason='need_catalogued_physical_main_hand_and_alternative'))
+            for row in simulation.get('results',[]): row['name']=items[row['item_id']]['name']
+    return dict(status='compared',target_level=level,weights=weights,slots=result,simulation=simulation,
+        excluded=dict(counts),unmatched_items=missing,armour_ceiling=armour,catalogue_size=len(items),
+        catalogue_sha256=gear.CATALOGUE_SHA256,source_availability_verified=False,
+        scope='Independent slot alternatives against saved gear. Base stats only. Training, effects, sets, availability and BiS unverified.')
