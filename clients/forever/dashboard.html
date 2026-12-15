@@ -36,14 +36,9 @@ header{background:radial-gradient(ellipse at 50% 110%,#a53e23a6,transparent 68%)
 header .identity{display:flex;align-items:center;gap:12px}header .seal{text-align:center}header small{font:small-caps bold 14px Georgia,serif;color:#f1c788;letter-spacing:2px}header time{justify-self:end;text-align:right;font-size:13px;color:var(--dim)}
 h1,h2,h3,summary,button,legend{font-family:Georgia,"Times New Roman",serif;color:var(--gold);text-shadow:0 1px 2px #000}h1{font-size:34px;color:#ffe3a3;letter-spacing:3px;font-variant:small-caps;line-height:1}h2{font-size:23px}h3{font-size:17px}h1:before,h1:after{content:"✦";font-size:17px;vertical-align:middle;margin:0 13px;color:#dcaf5e}
 .emblem{height:46px;width:46px;background:radial-gradient(#403269,#140f22 70%);border:3px ridge #ffd782;box-shadow:0 0 0 2px #211005,0 0 0 3px #977543,inset 0 0 6px #000;font-size:21px}
-nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:6px 0 12px;padding:4px;background:#090807;border-bottom:2px ridge #ba9459}
 button,select,input,textarea{border:2px ridge #96723b;border-radius:3px;background:#100e0c;color:#fff2d3;box-shadow:inset 0 1px 5px #000;padding:7px 10px;min-width:0}
 button{background:linear-gradient(#534439,#302721 49%,#251e19 51%,#352a20);box-shadow:inset 0 0 0 1px #16100a,0 2px 2px #0009;color:#ffdc91;font-weight:bold}
-nav button{display:grid;justify-items:center;gap:5px;padding:9px 1px 7px;font-size:15px;background:linear-gradient(#36302b,#1b1815);color:#e7cc92;position:relative}
-nav svg{width:39px;height:39px;border:1px solid #190e08;border-radius:4px;box-shadow:0 0 0 1px #ac8952,0 2px 4px #000}
 button.on,.go{color:#fff0ae;border-color:#edba58;background:linear-gradient(#b03b27,#812016 48%,#5e110e 52%,#81241c);box-shadow:inset 0 0 0 1px #2c0a02,inset 0 1px 5px #ec8545,0 2px 2px #0008}
-nav button.on:after{content:"";position:absolute;bottom:-6px;width:8px;height:8px;background:#ffd478;transform:rotate(45deg);border:1px solid #663413;box-shadow:0 0 6px #ffc048}
-nav .on svg,nav button:hover svg{box-shadow:0 0 0 2px #ffd570,0 0 14px #ff942a88}
 button:hover,button.on:hover,.go:hover,select:hover{background:linear-gradient(#945023,#562813);border-color:#ffcf70;color:#fff3c3}button:active{box-shadow:inset 0 3px 8px #130500}button:disabled{filter:grayscale(1);opacity:.65;cursor:default}
 select option{background:#211a16;color:#ffdf98}select{color-scheme:dark;color:#ffdb8b}input::placeholder{color:#c0ae94}
 section,article,.chart{border:1px solid var(--edge);box-shadow:var(--rim);background:radial-gradient(ellipse at top left,#48372866,transparent 77%),repeating-linear-gradient(39deg,#241e18 0 1px,#211c18 1px 4px);padding:19px}
@@ -53,12 +48,65 @@ summary{font-weight:bold;padding:5px 0}summary::marker{color:#dca044}summary:hov
 .hero{background:linear-gradient(95deg,#f2d8a0,#dbb573 70%,#b68745);border:2px ridge #dbb05e;box-shadow:inset 0 0 0 4px #58320e,inset 0 0 0 5px #dbb16c,inset 0 0 42px #5f300ec2;padding:26px}
 .hero h2,.hero p,.hero .label,.hero #message{color:#3c230e;text-shadow:none}.hero h2{font-size:30px;font-weight:bold}.hero .label{color:#773814;font-size:12px}.hero svg{color:#3f2309;right:2%;width:29%;transform:rotate(-12deg)}
 footer{color:#d4bd8f;padding:4px;text-align:center}
-@media(max-width:820px){nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{font-size:14px;gap:4px;padding:7px 0}nav svg{width:30px;height:30px}header{padding:13px}header time{font-size:12px}header small{letter-spacing:1px}h1:before,h1:after{display:none}}
 @media(max-width:620px){body{padding:4px}main{padding:5px;border-width:2px}header{display:flex;justify-content:space-between;gap:4px;padding:13px 10px}header .seal{order:-1}header time{display:none}h1{font-size:24px;letter-spacing:1px}header small{font-size:12px}header .identity{gap:7px}.emblem{height:36px;width:36px;font-size:17px}nav{padding:1px;gap:4px}nav button{font-size:clamp(11px,3.5vw,14px)}section,article,.chart{padding:13px}.hero{padding:19px}.hero h2{font-size:24px}.hero svg{width:58%}button{padding:8px}fieldset{padding:6px}.tools>*{max-width:100%}}
 .hero .hills{top:auto;bottom:5px;right:5px;width:58%;transform:none;height:calc(100% - 10px);opacity:.64}
 .hero svg:not(.hills){filter:drop-shadow(0 2px 1px #ffda8f)}
 @media(max-width:820px){.hero .hills{opacity:.24}}
 @media(max-width:620px){.hero .hills{opacity:.15;width:90%}header time{display:block;width:100%;text-align:center;font-size:11px}header time br{display:none}header time span{margin-left:4px}}
+/* An action bar set into a riveted iron frame. */
+nav{
+ --stud:radial-gradient(circle,#ffe097 0 1px,#976637 2px,#120c08 3px,transparent 4px);
+ display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;
+ background:var(--stud) left top/14px 14px no-repeat,var(--stud) right top/14px 14px no-repeat,
+ var(--stud) left bottom/14px 14px no-repeat,var(--stud) right bottom/14px 14px no-repeat,
+ repeating-linear-gradient(133deg,#ffffff05 0 1px,transparent 2px 4px),linear-gradient(#454141,#19191c 16%,#100f11 80%,#353233);
+ border:3px ridge #ad9170;box-shadow:inset 0 0 0 2px #100b08,0 2px 5px #000;padding:0 10px;margin:0 0 14px
+}
+nav button,nav button:hover,nav button.on,nav button.on:hover{
+ position:relative;display:grid;justify-items:center;align-content:start;gap:7px;
+ background:none;box-shadow:none;border:0;padding:13px 0 9px;color:#e5c990;
+ font:bold 15px Georgia,serif;text-shadow:0 2px 2px black;isolation:isolate
+}
+nav button.on:before{
+ content:"";position:absolute;inset:-3px 4% -10px;z-index:-1;
+ background:linear-gradient(90deg,#330605,#eda345 3%,#65100e 5%,transparent 16% 84%,#65100e 95%,#eda345 97%,#330605),
+ repeating-linear-gradient(90deg,#ffbd7b0a 0 1px,transparent 1px 3px),linear-gradient(#5a0e0b,#a82c15 56%,#5d0909 89%,#cf8d33 90%,#ffdf80 91%,#5d0909 92%);
+ clip-path:polygon(0 0,100% 0,100% 90%,50% 100%,0 90%)
+}
+nav button.on,nav button:hover,nav button:focus-visible{color:#fff5bf;text-shadow:0 0 7px #ff9300,0 1px 2px black}
+nav svg{
+ width:49px;height:49px;border:2px solid #140f0b;border-radius:5px;
+ box-shadow:0 0 0 1px #f0c684,0 0 0 3px #69533b,0 0 0 4px #090807,0 4px 6px #000
+}
+nav .on svg,nav button:hover svg,nav button:focus-visible svg{
+ box-shadow:0 0 0 2px #ffeb8e,0 0 0 4px #bc711a,0 0 16px #ff9b29;filter:brightness(1.18)
+}
+nav button:active svg{transform:translateY(2px)}
+nav button:hover,nav button:focus-visible{z-index:3}
+nav button:is(:focus-visible,:hover):after{
+ content:attr(aria-description);position:absolute;top:calc(100% + 6px);width:190px;
+ background:#090c1afa;border:2px ridge #b6a58a;border-radius:5px;box-shadow:0 3px 8px black;
+ pointer-events:none;color:#ffda69;font:14px/1.35 "Trebuchet MS",sans-serif;
+ text-shadow:0 1px #000;white-space:normal;text-align:left;padding:9px 12px
+}
+nav button:first-child:after{left:0}nav button:last-child:after{right:0}
+@media(max-width:820px){
+ nav{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:7px;padding:0 4px}
+ nav svg{width:35px;height:35px}
+ nav button,nav button:hover,nav button.on,nav button.on:hover{font-size:clamp(11px,3.4vw,14px);padding:9px 0 6px}
+ nav button:nth-child(4n+1):after,nav button:nth-child(4n+2):after{left:0}
+ nav button:nth-child(4n):after,nav button:nth-child(4n+3):after{right:0}
+ nav button:is(:focus-visible,:hover):after{width:min(170px,55vw)}
+}
+@media(hover:none){nav button:hover:not(:focus-visible):after{display:none}}
+header{margin-bottom:0}
+header .seal{display:flex;align-items:center;gap:12px}
+header .seal svg{width:clamp(55px,8vw,105px);color:#d6a252;filter:drop-shadow(0 2px 1px #260401)}
+header .seal svg:last-child{transform:scaleX(-1)}
+h1:before,h1:after{display:none}
+@media(max-width:820px){header{padding:13px}header time{font-size:12px}header small{letter-spacing:1px}header .seal svg{display:none}}
+#view button:not(:disabled):not(:hover){background:linear-gradient(#9a3828,#732019 49%,#52110e 51%,#751e16);border-color:#b6945e;box-shadow:inset 0 0 0 1px #260500,inset 0 0 4px #260500,0 2px 2px #0008}
+#view button.go:not(:disabled):not(:hover),#view button.on:not(:disabled):not(:hover){border-color:#ffda73;color:#fff3bd;background:linear-gradient(#d35028,#932012 49%,#6c0f08 51%,#972819)}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
@@ -1313,16 +1361,18 @@ const emblems=[
  ['#b2643d','#421c16','<path d="M6 31L27 9l4 4-21 22z" fill="#bd7745"/><path d="M17 5l5 1 13 13-8 8L12 12z"/><path d="M6 13l4-4 24 23-4 4z" fill="#d6c0a5"/><path d="M4 15L14 5l4 4L8 19z"/>'],
  ['#7673b2','#241c53','<path d="M3 10q9-4 17 1 8-5 17-1v23q-9-4-17 1-8-5-17-1z" fill="#a94c32"/><path d="M6 7q8-3 14 2 6-5 14-2v21q-8-3-14 3-6-6-14-3z"/><path d="M20 9v22M9 12l7 2m-7 3 7 2m-7 3 7 2m8-10 7-2m-7 7 7-2m-7 7 7-2" fill="none"/>']
 ];
+const wing='<svg aria-hidden="true" viewBox="0 0 108 48" fill="currentColor" stroke="#3d1a08"><path d="M2 5Q32 16 65 12L95 24 69 20 47 22 17 15ZM18 19L48 25 69 22 87 26 48 33 31 29ZM39 34L52 36 84 29 62 42 53 42Z"/><path fill="#ffdf8a" d="M86 24L97 10 106 24 97 38Z"/><path fill="#820d09" d="M91 24L97 16 102 24 97 32Z"/></svg>';
+const hints=['See your next stop and upgrades.','Compare your equipment and plan upgrades.','Follow a route or copy pins for TomTom.','Test spells and equipment in a fight.','Check your talents, skills and saved stats.','Find quest objectives and turn-ins.','Plan recipes and track missing supplies.','Look up items, locations and achievements.'];
 function menuTab(title,i){
  const [light,dark,mark]=emblems[i];
- return `<button data-act="tab${i}">
+ return `<button data-act="tab${i}" aria-label="${title}" aria-description="${hints[i]}">
  <svg aria-hidden="true" viewBox="0 0 40 40"><defs><radialGradient id="stone${i}" cy=".3" r=".8"><stop stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient>
  <linearGradient id="metal${i}" x2=".25" y2="1"><stop stop-color="#fffad8"/><stop offset=".52" stop-color="#f2be66"/><stop offset="1" stop-color="#a96b2a"/></linearGradient></defs>
- <rect width="40" height="40" fill="url(#stone${i})"/><g fill="url(#metal${i})" stroke="#462714" stroke-width="1.2" stroke-linejoin="round">${mark}</g></svg>${title}</button>`
+ <rect width="40" height="40" fill="url(#stone${i})"/><g fill="url(#metal${i})" stroke="#462714" stroke-width="1.2" stroke-linejoin="round">${mark}</g><path d="M0 0H40L0 19Z" fill="#fff" opacity=".13"/><rect width="40" height="40" fill="none" stroke="#090405" stroke-width="4" opacity=".4"/></svg>${title}</button>`
 }
 function render(){
  const v=data.views[preset].levels[target];
- $('head').innerHTML=`<div class="identity"><span class="emblem" aria-label="Level ${L}">${L}</span><small>${esc(p.class_token)}</small></div><div class="seal"><h1>Azeroth</h1><small>Forever</small></div><time>Last save<br><span>${esc(data.captured_at.slice(0,10))}</span></time>`;
+ $('head').innerHTML=`<div class="identity"><span class="emblem" aria-label="Level ${L}">${L}</span><small>${esc(p.class_token)}</small></div><div class="seal">${wing}<div><h1>Azeroth</h1><small>Forever</small></div>${wing}</div><time>Last save<br><span>${esc(data.captured_at.slice(0,10))}</span></time>`;
  const nav=$('nav');
  if(!nav.childElementCount)nav.innerHTML=['Today','Gear','Routes','Sim','Character','Quests','Craft','Guide'].map(menuTab).join('');
  nav.querySelectorAll('button').forEach((button,i)=>{

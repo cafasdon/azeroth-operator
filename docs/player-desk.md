@@ -9,9 +9,10 @@ template belongs in Git. Open the generated file in a browser. The embedded
 chat preview is a snapshot and does not poll the computer.
 
 The illustrated menu uses local SVG artwork. Select the icon or its text
-to open a section. A red tab with a gold diamond marks the current page.
+to open a section. A red banner marks the current page. Hover over a
+button or use Tab to see its description.
 Narrow screens show two rows of four tabs. The Forever addon uses a
-matching title bar with native game buttons. Drag the frame to move it
+matching title bar, native action icons and quickslot frames. Drag the frame to move it
 and hover over a button to read its tooltip.
 
 ## Play loop

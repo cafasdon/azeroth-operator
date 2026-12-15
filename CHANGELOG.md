@@ -1,5 +1,6 @@
 # Changelog
 
+- Give the Forever desk and interactive preview an illustrated action bar. The 0.65.0-dev addon uses native action icons and tooltip titles that follow the current command.
 - Build TomTom supply routes for missing craft materials. Group shared stops, filter vendors and keep unmapped items visible.
 
 - Compare saved caster recipes against worn gear and eligible bag swaps. Plan the materials for a result, make missing components and copy the shopping list.

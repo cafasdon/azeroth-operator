@@ -287,6 +287,10 @@ if AO.family == "forever" then
         local background = panel:CreateTexture(nil, "BACKGROUND")
         background:SetAllPoints()
         background:SetColorTexture(0.105, 0.081, 0.067, 0.98)
+        local leather = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+        leather:SetAllPoints()
+        leather:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
+        leather:SetAlpha(0.68)
         -- Paint the frame behind native controls without adding mouse targets.
         local function plate(x, y, w, h, red, green, blue)
             local piece = panel:CreateTexture(nil, "BORDER")
@@ -313,6 +317,32 @@ if AO.family == "forever" then
             plate(x, 17, 10, 10, 0.88, 0.64, 0.26)
             plate(x + 2, 19, 6, 6, 0.16, 0.34, 0.52)
         end
+        -- Draw the client's own action icons in their quickslot frames. Textures
+        -- have no click handlers, so the whole row remains one native button.
+        local function slot(parent, icon)
+            local text = parent:GetFontString()
+            text:ClearAllPoints()
+            text:SetPoint("LEFT", parent, "LEFT", 26, 0)
+            text:SetPoint("RIGHT", parent, "RIGHT", -5, 0)
+            local art = parent:CreateTexture(nil, "ARTWORK")
+            art:SetSize(17, 17)
+            art:SetPoint("LEFT", parent, "LEFT", 7, 0)
+            art:SetTexture("Interface\\Icons\\" .. icon)
+            art:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+            local trim = parent:CreateTexture(nil, "OVERLAY")
+            trim:SetSize(30, 30)
+            trim:SetPoint("CENTER", art, "CENTER")
+            trim:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        end
+        local icons = {
+            ["Inventory refresh"]="INV_Misc_Bag_10", ["Capture now"]="INV_Misc_Book_09",
+            ["Include wallet"]="INV_Misc_Coin_01", ["Next turn-in"]="INV_Misc_Map_01",
+            ["TomTom Paste"]="INV_Scroll_03", ["Scan bags"]="INV_Misc_Spyglass_03",
+            ["Balanced"]="INV_Shield_06", ["Next option"]="INV_Helmet_03",
+            ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
+            ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
+            ["Azeroth"]="INV_Misc_Orb_01",
+        }
         local function movable(widget)
             widget:SetMovable(true)
             widget:SetClampedToScreen(true)
@@ -331,7 +361,7 @@ if AO.family == "forever" then
             line:SetText(text)
             return line
         end
-        label(-12, "GameFontNormalLarge", "Azeroth Operator")
+        label(-12, "GameFontNormalLarge", "|TInterface\\Icons\\INV_Misc_Orb_01:18|t  Azeroth Operator")
         local status = label(-40, "GameFontHighlight", "")
         local feedback = label(AO.GearPanel and -354 or -224, "GameFontHighlightSmall", "")
         label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
@@ -340,10 +370,11 @@ if AO.family == "forever" then
             b:SetSize(290, 28)
             b:SetPoint("TOP", 0, y)
             b:SetText(title)
+            if icons[title] then slot(b, icons[title]) end
             b:SetScript("OnEnter", function(self)
                 if GameTooltip then
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    GameTooltip:SetText(title)
+                    GameTooltip:SetText(self:GetText() or title, 1, 0.82, 0)
                     GameTooltip:AddLine(hint, 1, 1, 1, true)
                     GameTooltip:Show()
                 end

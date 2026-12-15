@@ -47,7 +47,8 @@ local function noop() end
 local function widget()
     local frame={scripts={},enabled=true,shown=true}
     for _,method in ipairs({"SetSize","SetPoint","SetFrameStrata","SetAllPoints","SetColorTexture","SetMovable",
-        "SetClampedToScreen","EnableMouse","RegisterForDrag","SetWidth","SetOwner","ClearAllPoints"}) do
+        "SetClampedToScreen","EnableMouse","RegisterForDrag","SetWidth","SetOwner","ClearAllPoints",
+        "SetAlpha","SetTexCoord"}) do
         frame[method]=noop
     end
     function frame:SetScript(kind, fn) self.scripts[kind]=fn end
@@ -55,8 +56,14 @@ local function widget()
     function frame:UnregisterAllEvents() events={} end
     function frame:SetSize(w,h) self.w,self.h=w,h end
     function frame:SetPoint(_,_,_,x,y) self.x,self.y=x,y end
+    function frame:GetFontString()
+        self.caption=self.caption or widget()
+        return self.caption
+    end
+    function frame:SetTexture(path) self.texture=path end
     function frame:CreateTexture(_,layer)
         local texture=widget()
+        self[layer]=texture
         if layer=="BORDER" then plates[#plates+1]=texture end
         return texture
     end
@@ -88,6 +95,14 @@ AO.NextTurnIn=nil
 assert(loadfile("Core.lua"))("AzerothOperator", AO)
 local refresh,manual,includeWallet,route,paste,close,launcher=unpack(buttons)
 assert(launcher and launcher.text=="Azeroth" and not panel.shown and not paste.enabled and not route.enabled)
+assert(panel.BACKGROUND.texture=="Interface\\DialogFrame\\UI-DialogBox-Background")
+for _,b in ipairs(buttons) do
+    if b~=close then
+        assert(b.caption and b.caption.x==-5)
+        assert(b.ARTWORK and b.ARTWORK.texture:find("Interface\\Icons\\",1,true)==1,b.text)
+        assert(b.OVERLAY.texture=="Interface\\Buttons\\UI-Quickslot2")
+    end
+end
 assert(#plates>0)
 for _,piece in ipairs(plates) do
     assert(piece.x>=0 and piece.y<=0 and piece.x+piece.w<=panel.w and piece.h-piece.y<=panel.h)
@@ -114,6 +129,9 @@ toggle("status"); assert(not next(events) and not AzerothOperatorExport and read
 combat=true; toggle("on"); assert(not next(events) and reads==0)
 combat=false; refresh:click(); assert(AzerothOperatorExport,notice)
 assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("On"))
+refresh.scripts.OnEnter(refresh)
+assert(GameTooltip.text=="Stop inventory refresh")
+refresh.scripts.OnLeave()
 local initial=AzerothOperatorExport
 quantity=3; equipped=701
 for i=1,12 do fire("BAG_UPDATE_DELAYED"); fire("PLAYER_EQUIPMENT_CHANGED") end
