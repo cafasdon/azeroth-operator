@@ -82,6 +82,10 @@ class OwnedBuildOptimizerTests(unittest.IsolatedAsyncioTestCase):
         report=await self.optimizer.prepare(model=self.model)
         self.assert_unready(report);self.assertIn('unsupported_character_level',report['blocked_reasons'])
         self.assertEqual(report['snapshot_id'],self.identifier)
+        self.assertEqual(await self.optimizer.evaluate(report['search_id']),report)
+        self.export.write_bytes(b'')
+        with self.assertRaises(ValueError):
+            await self.optimizer.evaluate(report['search_id'])
 
     async def test_missing_model_does_not_substitute_public_hunter_case(self):
         report=await self.optimizer.prepare()

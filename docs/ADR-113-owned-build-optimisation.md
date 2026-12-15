@@ -30,6 +30,10 @@ It selects the source again and rejects changed capture, account, client,
 configured source path or default exported character before native execution.
 Process restart loses prepared cases; prepare again after restart.
 
+The same eight-case limit includes blocked plans. At offset zero the evaluator
+returns the original report after the same source checks, without simulation.
+The MCP refreshes the capture age on output. Other offsets fail.
+
 Unsupported levels, absent models, missing sections, incomplete talent coverage
 and unresolved equipment produce bound `plan_only` reports without scores.
 The native model remains level-60 DPS only. No public hunter fixture substitutes

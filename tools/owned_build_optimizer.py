@@ -74,8 +74,6 @@ class OwnedBuildOptimizer:
     def _remember(self, report, manifest, selected, character, binding):
         if self._binding(selected) != binding:
             raise ValueError(ERROR)
-        if manifest is None:
-            return bounded(report, wire.MAX_BYTES-1024)
         record = bounded(dict(report=report, manifest=manifest, binding=binding,
                               character=character), 4*1024*1024)
         key = report['search_id']

@@ -27,6 +27,12 @@ def private_file(path):
 
 
 class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
+    def assert_plan_replay(self,original,replay):
+        expected=deepcopy(original)
+        expected['selection']['age_seconds']=replay['selection']['age_seconds']
+        self.assertGreaterEqual(expected['selection']['age_seconds'],original['selection']['age_seconds'])
+        self.assertEqual(replay,expected)
+
     def setUp(self):
         self.fixture=fixtures.OwnedBuildOptimizerTests();self.fixture.setUp();self.addCleanup(self.fixture.temp.cleanup)
         self.config=self.fixture.root/'source.json'
@@ -48,6 +54,10 @@ class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('account_key',json.dumps(characters));self.assertNotIn(str(self.fixture.root),json.dumps(characters))
             blocked=await call('prepare_owned_build_search',{})
             self.assertEqual(blocked['status'],'plan_only');self.assertEqual(blocked['snapshot_id'],self.fixture.identifier)
+            plan_args=dict(expected_search_id=blocked['search_id'])
+            self.assert_plan_replay(blocked,await call('evaluate_owned_build_window',plan_args))
+            invalid=await session.call_tool('evaluate_owned_build_window',dict(plan_args,offset='1'))
+            self.assertTrue(invalid.isError)
             gear=self.fixture.model['raid']['parties'][0]['players'][0]['equipment']
             request=dict(model=self.fixture.model,gear_choices=[dict(slot=0,items=[gear['items'][0],{}])])
             prepared=await call('prepare_owned_build_search',request)
@@ -104,6 +114,9 @@ class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(explicit['selection']['selection_basis'],'explicit_saved_character')
             self.assertFalse(default['game_execution']);self.assertFalse(default['active_character_verified'])
             self.assertEqual(default['status'],'plan_only');self.assertIn('unsupported_character_level',default['blocked_reasons'])
+            replay=await session.call_tool('evaluate_owned_build_window',dict(expected_search_id=default['search_id']))
+            self.assertFalse(replay.isError)
+            self.assert_plan_replay(default,json.loads(replay.content[0].text))
             if os.environ.get('AZEROTH_OWNED_MCP_EVIDENCE'):
                 Path(os.environ['AZEROTH_OWNED_MCP_EVIDENCE']).write_bytes((json.dumps(dict(all_three_tools_discovered=True,
                     actual_saved_default_and_explicit_same_capture=True,unsupported_level_preserved=True,

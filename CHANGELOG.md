@@ -1,5 +1,8 @@
 # Changelog
 
+- Keep blocked owned searches in the bounded process cache. A caller can
+  retrieve the original reasons at offset zero after a fresh source check.
+
 - Add the owner-specific optimiser MCP with saved-character lists, owned matrix
   preparation and guarded native windows. Register only the three intended
   tools, enforce private source configuration, preserve other MCP settings and
