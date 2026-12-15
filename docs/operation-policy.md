@@ -1,5 +1,13 @@
 # Operation scope and evidence
 
+## Forever personal damage measurements, 15 December 2026
+
+The [optional meter](forever-fight-meter.md) observes combat events during
+a player-enabled session. It aggregates the player's own damage locally.
+It cannot request actions, change targets, trigger gear changes or send data.
+The desktop compares matching gear outside the game. The sample excludes
+any opening damage before combat entry. Live event ordering is unverified.
+
 ## Forever local equipment review, 15 December 2026
 
 The Forever live 16001 adapter adds one player-clicked, locally calculated

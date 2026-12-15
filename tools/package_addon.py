@@ -22,7 +22,7 @@ def render_entries(family, variant, interface, version):
     # external operation importer and its SavedVariables out of Forever.
     gear_panel = family == "forever" and variant == "live" and interface == 16001
     if gear_panel:
-        for module in ("ForeverGear.lua","ForeverAchievements.lua"):
+        for module in ("ForeverGear.lua","ForeverAchievements.lua","ForeverFightEvents.lua","ForeverMeter.lua"):
             adapter += (ROOT / "addon" / module).read_text(encoding="utf-8")+"\n"
     local_only = family == "forever"
     notes = "Read-only character export" if local_only else "Character export and player-applied macros"
@@ -39,6 +39,8 @@ Adapter.lua
 Collectors.lua
 Core.lua
 """
+    if gear_panel:
+        toc = toc.replace("Adapter.lua\n","## OptionalDeps: AzerothOperatorMeter\nAdapter.lua\n")
     if not local_only:
         toc += """MacroOperations.lua
 BindingOperations.lua

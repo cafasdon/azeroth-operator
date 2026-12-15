@@ -18,6 +18,9 @@ function GetMoney() wallet=wallet+1; return 50 end
 function GetInventoryItemID(_, slot) if slot==16 then return equipped end end
 function GetInventoryItemLink(_, slot) if slot==16 then return "item:"..equipped end end
 C_Item = {GetItemInfoInstant=function(link) return tonumber(link:match("^item:(%d+)$")) end}
+ItemLocation={CreateFromBagAndSlot=function(_,b,s) return b.."/"..s end,
+    CreateFromEquipmentSlot=function(_,slot) return "worn"..slot end}
+C_Item.GetItemGUID=function(loc) if loc=="worn16" then return "instance" end end
 NUM_TOTAL_EQUIPPED_BAG_SLOTS=4
 C_Container = {
     GetContainerNumSlots=function(bag) return bag==0 and 2 or 0 end,

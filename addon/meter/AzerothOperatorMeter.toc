@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: Azeroth Operator Meter
+## Version: 0.61.0-dev
+## SavedVariables: AzerothOperatorMeterData
+
+Store.lua

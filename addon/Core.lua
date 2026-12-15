@@ -279,7 +279,7 @@ if AO.family == "forever" then
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
         local extra = AO.GearPanel and 130 or 0
-        local guideSpace = AO.AchievementPanel and 38 or 0
+        local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 36 or 0)
         panel:SetSize(334, 328 + extra + guideSpace)
         panel:SetPoint("CENTER")
         panel:SetFrameStrata("DIALOG")
@@ -367,6 +367,7 @@ if AO.family == "forever" then
         movable(launcher)
         if AO.GearPanel then AO.GearPanel(panel,button,label) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
+        if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
             status:SetText("Inventory refresh: " .. state .. "\nLast capture: " .. (lastCapture or "None this session"))
