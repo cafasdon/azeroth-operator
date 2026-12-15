@@ -308,7 +308,7 @@ if AO.family == "forever" then
         if not CreateFrame or not UIParent or InCombatLockdown() then return end
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
-        local extra = AO.GearPanel and 166 or 0
+        local extra = AO.GearPanel and 200 or 0
         local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 36 or 0)
         local width, height = 334, 336 + extra + guideSpace
         panel:SetSize(width, height)
@@ -373,7 +373,7 @@ if AO.family == "forever" then
             ["Balanced"]="INV_Shield_06", ["Next option"]="INV_Helmet_03",
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
-            ["Azeroth"]="INV_Misc_Orb_01",
+            ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01",
         }
         local function movable(widget)
             widget:SetMovable(true)

@@ -57,6 +57,51 @@ C_Item.EquipItemByName=function(item,slot)
 end
 locked=false
 do
+    local rewards=assert(buttons[15])
+    assert(rewards.text=="Quest rewards")
+    local api,info=C_QuestLog,C_Item.GetItemInfo
+    local oldCount,oldKind,oldChoice=GetNumQuestLogChoices,GetQuestLogChoiceInfoLootType,GetQuestLogChoiceInfo
+    local selected=126
+    C_QuestLog={GetSelectedQuest=function() return selected end,ShouldShowQuestRewards=function() return true end}
+    GetNumQuestLogChoices=function() return 2 end
+    GetQuestLogChoiceInfoLootType=function() return 0 end
+    GetQuestLogChoiceInfo=function(i) return nil,nil,1,nil,nil,602-i end
+    C_Item.GetItemInfo=function(key)
+        if key==600 then return "Boots","item:600" end
+        if key==601 then return nil end
+        return info(key)
+    end
+    rewards:click()
+    assert(labels[5].text:find("Feet  +24.00 pts",1,true),labels[5].text.." "..labels[3].text)
+    assert(labels[5].text:find("Choice 2: Boots",1,true))
+    rewards:click()
+    assert(labels[5].text:find("No comparison",1,true))
+    required=23
+    rewards:click()
+    rewards:click()
+    assert(labels[5].text:find("Requires level 23",1,true))
+    required=22
+    target=nil -- Still occupied according to ItemLocation.
+    rewards:click()
+    assert(labels[3].text:find("0 scored",1,true),labels[3].text)
+    target=500
+    local originalInfo=C_Item.GetItemInfo
+    C_Item.GetItemInfo=function(key)
+        if key==601 then return "Other","item:601" end
+        return originalInfo(key)
+    end
+    rewards:click()
+    assert(labels[3].text:find("2 scored",1,true) and labels[5].text:find("Choice 2: Boots",1,true))
+    selected=nil
+    rewards:click()
+    assert(labels[3].text:find("Select a quest") and not apply.enabled and effects==0)
+    selected=126
+    rewards:click()
+    assert(labels[5].text:find("Choice 2: Boots",1,true))
+    C_QuestLog,C_Item.GetItemInfo=api,info
+    GetNumQuestLogChoices,GetQuestLogChoiceInfoLootType,GetQuestLogChoiceInfo=oldCount,oldKind,oldChoice
+end
+do
     local match=assert(buttons[14])
     assert(match.text=="Match plan" and planInput)
     local originalExists,originalGUID=C_Item.DoesItemExist,C_Item.GetItemGUID

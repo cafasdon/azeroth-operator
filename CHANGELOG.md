@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.68.0-dev compares selected quest item choices with equipped gear. The Quest rewards button cycles through weighted changes and unscored items.
+
 - Follow a possible quest reward from Quests, Guide or Routes to an earlier quest, saved objective or turn-in contact. Distinguish branches by quest ID.
 
 - Find mapped Guide leads in Gear and Sim. Group tracked item IDs into a TomTom hunt with alternate stops and a vendor filter.

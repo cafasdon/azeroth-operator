@@ -2968,6 +2968,28 @@ local function questSelectedRewards(api,id)
     end
 end
 
+-- Read only the selected quest. Never change the player's selection to populate the cache.
+function AO.SelectedGearChoices()
+    local api=C_QuestLog
+    local id=api.GetSelectedQuest()
+    if not questRewardInteger(id,1,4294967295) then return end
+    local _,items=questSelectedRewards(api,id)
+    if not items then return end
+    local choices={}
+    for index,row in pairs(items) do
+        local name,link=C_Item.GetItemInfo(row.item_id)
+        local item={item_id=row.item_id,index=tonumber(index)}
+        if questRewardAccessible(name) and type(name)=="string" and questRewardAccessible(link) then
+            item.name=name
+            item.link=link
+            itemRequiredLevel(item)
+        end
+        choices[#choices+1]=item
+    end
+    table.sort(choices,function(a,b) return a.index<b.index end)
+    if api.GetSelectedQuest()==id then return id,choices end
+end
+
 AO.collectors.quests = function()
     assert(C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo, "Quest API unavailable")
     local result = {}

@@ -180,11 +180,34 @@ local function confirmed(op)
         and C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(op.bag,op.pos))==op.old.guid
 end
 
+local function rewardScore(item,worn,goal)
+    local slots=targets[(item.equip_location or ""):sub(9)]
+    if not slots or not item.required_level or not item.native_stats then return end
+    if item.required_level>UnitLevel("player") then return "Requires level "..item.required_level end
+    local best,destination
+    for _,slot in ipairs(slots) do
+        -- Hand combinations need a separate compatibility check.
+        if slot==16 or slot==17 then return "Check hand compatibility in game." end
+        local old=worn[tostring(slot)]
+        local location=ItemLocation:CreateFromEquipmentSlot(slot)
+        if C_Item.DoesItemExist(location)~=(old~=nil)
+            or GetInventoryItemID("player",slot)~=(old and old.item_id)
+            or GetInventoryItemLink("player",slot)~=(old and old.link) then return end
+        local current=score(old,goal)
+        if not current then return end
+        local gain=score(item,goal)-current
+        if not best or gain>best then best,destination=gain,slot end
+    end
+    return ("%s  %+.2f pts"):format(names[destination],best),best
+end
+
 function AO.GearPanel(panel,button,label)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
     local apply,cycle,nextItem,input
+    local previousOrder,position
     local function reset()
+        previousOrder=nil
         review=nil
         index=0
         apply:SetEnabled(false)
@@ -270,6 +293,38 @@ function AO.GearPanel(panel,button,label)
     panel:SetScript("OnHide",reset)
     reset()
     return function(y)
+        local function rewards()
+            local prior=previousOrder
+            previousOrder=nil
+            if pending then return "Scan to verify the last change first." end
+            reset()
+            local id,items=AO.SelectedGearChoices()
+            if not id then return "Select a quest in the log. Wait for reward data, then try again." end
+            if #items==0 then return "No item choices reported for this quest." end
+            local worn=AO.collectors.equipment()
+            local scored=0
+            for _,candidate in ipairs(items) do
+                candidate.result,candidate.gain=rewardScore(candidate,worn,goal)
+                if candidate.gain then scored=scored+1 end
+            end
+            table.sort(items,function(a,b)
+                if a.gain==b.gain then return a.index<b.index end
+                return (a.gain or -math.huge)>(b.gain or -math.huge)
+            end)
+            local order={id,goal}
+            for _,candidate in ipairs(items) do
+                order[#order+1]=candidate.index.."/"..candidate.item_id.."/"..(candidate.result or "-")
+            end
+            local signature=table.concat(order,":")
+            local i=prior==signature and position%#items+1 or 1
+            local item=items[i]
+            if C_QuestLog.GetSelectedQuest()~=id then return "Quest changed. Check again." end
+            previousOrder,position=signature,i
+            description:SetText(("%s  %d/%d  Quest #%d\nChoice %d: %s  #%d\n%s"):format(
+                goals[goal],i,#items,id,item.index,(item.name or "Item"):gsub("[|%c]"," "):sub(1,25),
+                item.item_id,item.result or "No comparison. Check the tooltip."))
+            return scored.." scored, highest first. Base stats only. Check usability. Click again for next."
+        end
         input=CreateFrame("EditBox",nil,panel,"InputBoxTemplate")
         input:SetSize(130,26)
         input:SetPoint("TOP",-72,y)
@@ -292,5 +347,6 @@ function AO.GearPanel(panel,button,label)
         match:SetSize(142,28)
         match:ClearAllPoints()
         match:SetPoint("TOP",74,y)
+        button(panel,y-34,"Quest rewards","Select a quest in the log. Click to cycle item choices against equipped gear. Uses cached base stats and the selected goal. No reward is claimed.",rewards)
     end
 end

@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.67.0-dev · interface 16001
+16 December 2026 · 0.68.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -81,6 +81,17 @@ feature only reads the tracker outside combat. It never tracks, removes
 or completes goals. The saved player tracker excludes guild achievements.
 
 ## Gear review
+
+Select a quest in the game log and click **Quest rewards** outside combat.
+Click again to cycle through the item choices. The panel shows the
+highest scored change first and preserves the original choice number.
+It uses the selected gear goal and cached base item stats. Check the
+actual tooltip for variants, usability, effects and restrictions. Points
+are a weighted estimate. A positive change does not predict a DPS gain.
+The comparison skips hand slots and withholds a score for missing data.
+If the cache is cold, inspect the item tooltip and try again. Fixed rewards
+and currency choices stay outside this review. The button clears any
+unapplied bag selection and never claims a reward or equips an item.
 
 Select **Balanced**, **Melee**, **Caster** or **Survival** with the goal
 button. **Scan bags** ranks single changes with the corresponding player
