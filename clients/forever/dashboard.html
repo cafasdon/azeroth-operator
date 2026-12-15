@@ -959,7 +959,7 @@ function spellLab(){
  <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
  ${mixControls()}
  ${fightEffects(lab.effects)}
- ${changes.length?`<label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>`:''}
+ <label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${talentSteps.length?`<option value="-2">Character plan · +${talentSteps.length} points</option>`:''}${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
  <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, movement, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
@@ -1131,6 +1131,60 @@ function bindJointSearch(box,lab,f,t,report,owned){
   setTimeout(advance,0)
  }
 }
+function talentAdvice(trial){
+ const t=data.talents,room=51-t.points_spent-talentSteps.length;
+ if(!t.trees||!Object.keys(data.lab.modifiers).length)return '';
+ if(trial)return '<p>Select Saved build before you search for more points.</p>';
+ if(room<=0)return '<p>All 51 points allocated. Use Character to undo planned points.</p>';
+ const count=Math.min(5,room);
+ return `<section id="talentAdvice"><h3>Plan your next talents</h3>
+ <p>Start from saved ranks${talentSteps.length?' plus '+talentSteps.length+' points in Character':''}. Test additions with equipped gear and the selected spell order. Keep today’s stats, spells and fight settings. This estimates spell damage only.</p>
+ <div class="tools"><label>Points to explore<select>${opts(Array.from({length:count},(_,i)=>[i+1,'Up to '+(i+1)]),count)}</select></label>
+ <button type="button" class="go">Find a talent path</button></div><div data-advice></div></section>`
+}
+function testTalentPlan(){
+ tab=3;render();
+ const form=$('spellForm');
+ form.elements.namedItem('trial').value='-2';
+ form.requestSubmit();
+ $('spellResult').scrollIntoView()
+}
+function bindTalentAdvice(box,priority,f){
+ const panel=box.querySelector('#talentAdvice');
+ if(!panel)return;
+ const button=panel.querySelector('button'),select=panel.querySelector('select'),out=panel.querySelector('[data-advice]');
+ button.onclick=()=>{
+  const rules=data.lab.modifiers,prefix=talentSteps.slice();
+  const {result,search}=talentSearch(data.talents,prefix,+select.value,rules,
+   ranks=>fightScore(priority,f,talentEffects(ranks,rules)).dps);
+  button.disabled=select.disabled=true;
+  out.textContent='Checking legal paths…';
+  function advance(){
+   if(!panel.isConnected)return;
+   const until=performance.now()+12;
+   while(!search.next().done){
+    if(performance.now()>=until){
+     out.textContent='Through '+result.depth+' points · '+result.count.toLocaleString()+' allocations';
+     setTimeout(advance,0);return
+    }
+   }
+   button.disabled=select.disabled=false;
+   const {base,best,count}=result;
+   out.innerHTML=`<p>${count.toLocaleString()} allocations · start ${fmt(base)} DPS. Only supported passive effects count. Check healing, survival and omitted effects before spending points.</p>`;
+   if(!best){out.innerHTML+='<p>No tested addition improved spell DPS.</p>';return}
+   out.innerHTML+=`<h3>${fmt(best.dps)} DPS · ${difference(best.dps-base)} over start</h3>
+    <ol>${best.history.map((step,i)=>`<li>Level ${Math.max(L,data.talents.points_spent+prefix.length+10+i)} · ${esc(step.name)} ${step.rank} · ${fmt(step.dps)} DPS${step.supported?'':' · effect omitted'}</li>`).join('')}</ol>
+    <button type="button">Add to Character and compare gear</button>`;
+   out.querySelector('button').onclick=()=>{
+    talentSteps=best.steps.slice();
+    treeIndex=data.talents.trees.findIndex(tree=>tree.nodes.some(n=>n.definition_id===talentSteps.at(-1)));
+    testTalentPlan()
+   }
+  }
+  advance()
+ }
+ select.onchange=()=>{out.textContent=''}
+}
 let lastSpellRun;
 function runSpells(form){
  toggleMix(form);
@@ -1160,7 +1214,10 @@ function runSpells(form){
   <small>Uses the lowest recorded school as the base plus per-school differences. Edits change the base for all schools. Extra power stacks with recorded values. Other fight settings remain assumptions.</small>
   <button type="button" data-forgetfight>Drop school differences</button></article>`
  }
- const changes=talentChanges(),trial=changes[f.trial],t=trial?talentEffects(trial.ranks,lab.modifiers):saved;
+ const changes=talentChanges(),trial=changes[f.trial];
+ const planned=f.trial===-2&&talentSteps.length;
+ const t=planned?talentEffects(planRanks(data.talents,talentSteps),lab.modifiers):
+  trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  if(!owned){box.textContent='The bag search exceeds 16,384 stat sets.';return}
  const pool=values.get('pool');
@@ -1184,7 +1241,8 @@ function runSpells(form){
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
- <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ ${talentAdvice(trial)}
  <section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
  <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
@@ -1203,6 +1261,7 @@ function runSpells(form){
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
+ bindTalentAdvice(box,priority,f);
  bindJointSearch(box,lab,f,t,report,owned)
 }
 function pullPanel(chain,best,current,priority,f,t){
@@ -1614,6 +1673,52 @@ function talentState(t,steps){
  }
  return built
 }
+function planRanks(t,steps){
+ return Object.fromEntries(talentState(t,steps).flatMap(tree=>tree.nodes.filter(n=>n.rank).map(n=>[n.name,n.rank])))
+}
+function talentSearch(t,prefix,limit,rules,score){
+ // Legal continuations depend only on ranks. Keep the path with the best
+ // intermediate scores when different orders reach the same allocation.
+ const cache=new Map(),names=Object.keys(rules);
+ function evaluate(steps){
+  const ranks=planRanks(t,steps);
+  const key=names.map(n=>ranks[n]||0).join('/');
+  if(!cache.has(key))cache.set(key,score(ranks));
+  return cache.get(key)
+ }
+ const base=evaluate(prefix),result={base,best:null,count:0,depth:0};
+ function* search(){
+  let frontier=[{steps:prefix,history:[],sum:0,omitted:0,dps:base}];
+  for(let depth=1;depth<=Math.min(limit,51-t.points_spent-prefix.length);depth++){
+   const next=new Map();
+   for(const path of frontier){
+    for(const tree of talentState(t,path.steps))for(const node of tree.nodes){
+     if(node.lock)continue;
+     const steps=[...path.steps,node.definition_id];
+     const key=steps.slice(prefix.length).sort((a,b)=>a-b).join('/');
+     const prior=next.get(key);
+     if(prior&&prior.parentSum>=path.sum)continue;
+     const dps=prior?.dps??evaluate(steps);
+     const supported=!!rules[node.name];
+     const step={name:node.name,rank:node.rank+1,dps,supported};
+     next.set(key,{steps,history:[...path.history,step],dps,sum:path.sum+dps,
+      parentSum:path.sum,omitted:path.omitted+Number(!supported)})
+    }
+    yield
+   }
+   frontier=next.values();
+   result.count+=next.size;
+   result.depth=depth;
+   for(const path of next.values()){
+    if(path.dps<=base)continue;
+    const best=result.best;
+    if(!best||path.dps>best.dps||path.dps===best.dps&&path.steps.length===best.steps.length&&
+       (path.omitted<best.omitted||path.omitted===best.omitted&&path.sum>best.sum))result.best=path
+   }
+  }
+ }
+ return {result,search:search()}
+}
 function talents(t){
  if(!t.trees)return '<section><h2>Talent planner</h2><p>No complete, validated talent allocation in this save.</p></section>';
  const trees=talentState(t,talentSteps),tree=trees[treeIndex],spent=t.points_spent+talentSteps.length;
@@ -1623,7 +1728,7 @@ function talents(t){
  <div class="tools">${trees.map((tr,i)=>btn(tr.name+' · '+tr.total,'tree'+i,i===treeIndex?'on':'')).join('')}</div>
  ${bar(100*spent/51)}
  <div class="pair"><h3>${esc(tree.name)}</h3><span>${spent} / 51 total</span></div>
- ${talentSteps.length?`<div class="tools">${btn('Undo last point','undoTalent')}${btn('Reset plan','resetTalents')}</div>
+ ${talentSteps.length?`<div class="tools">${data.lab?.spells?.length?btn('Compare plan in Sim','testTalentPlan','go'):''}${btn('Undo last point','undoTalent')}${btn('Reset plan','resetTalents')}</div>
  <details><summary>Plan · ${talentSteps.length} points</summary>${talentSteps.map((id,i)=>`<p>Level ${Math.max(L,t.points_spent+10+i)} · ${esc(trees.flatMap(tr=>tr.nodes).find(n=>n.definition_id===id).name)}</p>`).join('')}</details>`:''}
  ${[...new Set(tree.nodes.map(n=>n.row))].map(row=>`<p class="label">Row ${row+1}</p><div class="grid">${tree.nodes.filter(n=>n.row===row).map(n=>`<button data-act="rank${n.definition_id}" ${n.lock?'disabled':''} style="text-align:left;opacity:${n.lock&&!n.rank ? 0.65 : 1}">
  <b>${esc(n.name)}</b> · ${n.rank}/${n.max_rank}${bar(100*n.rank/n.max_rank)}
@@ -1814,6 +1919,7 @@ document.addEventListener('click',e=>{
   reading=trail.pop()||'';showReference();return
  }
  if(act==='tab7'||act==='findItem'){tab=7;reading='';trail=[];searchText='';scope=act==='findItem'?'i':'';offset=0}
+ if(act==='testTalentPlan'){testTalentPlan();return}
  if(act.startsWith('tree'))treeIndex=n;
  if(act.startsWith('rank')){
   const node=talentState(data.talents,talentSteps)[treeIndex].nodes.find(r=>r.definition_id===n);
@@ -1822,6 +1928,7 @@ document.addEventListener('click',e=>{
  }
  if(act==='undoTalent')talentSteps.pop();
  if(act==='resetTalents')talentSteps=[];
+ if(!talentSteps.length&&lastSpellRun?.get('trial')==='-2')lastSpellRun.set('trial','-1');
  if(act==='defaultfight')customFight=null;
  if(act==='supplyOpen'){$('supplyPath').scrollIntoView();return}
  if(act==='include_character_bank'||act==='include_account_bank'){
@@ -1904,7 +2011,7 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
- const el=e.target;if(el.closest('#spellForm')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#spellForm,#talentAdvice')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

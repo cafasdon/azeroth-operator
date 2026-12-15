@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare up to five further talent points with equipped spell damage, then test the selected Character plan against gear alternatives.
+
 - Forever 0.67.0-dev adds a colour-coded refresh strip. The player desk uses spellbook chapter bars and framed drop-down menus.
 
 - Forever 0.66.0-dev captures bank visits during optional inventory refresh. Show which banks were captured and keep the previous bank export on unchanged bag notifications.

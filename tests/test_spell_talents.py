@@ -21,6 +21,29 @@ class SpellTalents(unittest.TestCase):
         self.assertEqual(build_spell_talents.build(SOURCE),
                          level_spells.TABLE.with_name('spell-talents.json').read_bytes())
 
+    def test_search_through_prerequisite_and_manual_prefix(self):
+        def node(i, name, prev=None):
+            return dict(definition_id=i, name=name, row=0, rank=0, max_rank=1, prerequisite=prev)
+
+        tree=dict(nodes=[node(1,'Small'),node(2,'Unlock'),node(3,'Large',1)])
+        def search(prefix, depth, spent=0):
+            return js('talentState','talents', """(()=>{
+              const {result,search}=talentSearch(d.t,d.prefix,d.depth,{Small:1,Large:1},
+                r=>(r.Small||0)+10*(r.Large||0));
+              for(const _ of search){}
+              return result
+            })()""", dict(t=dict(points_spent=spent,trees=[tree]),prefix=prefix,depth=depth))
+
+        self.assertEqual(search([],1)['best']['steps'],[1])
+        result=search([],2)
+        self.assertEqual(result['best']['steps'],[2,3])
+        self.assertEqual(result['count'],4)  # Two first points and two distinct pairs
+        self.assertFalse(result['best']['history'][0]['supported'])
+        self.assertEqual(search([2],1)['best']['steps'],[2,3])
+        self.assertEqual(search([],5,50)['best']['steps'],[1])
+        self.assertIsNone(search([1],1)['best'])
+        self.assertIsNone(search([],5,51)['best'])
+
     def test_reference_rejects_changed_bytes(self):
         with patch.object(Path,'read_bytes',return_value=b'{}'), self.assertRaises(ValueError):
             level_spells.modifiers()

@@ -451,6 +451,23 @@ Rebuild the checksum-verified reference with
 `python -m tools.build_spell_auras --source-zip local-data/forever/reference.zip --output clients/forever/spell-auras.json`.
 The generator uses the same WoWSims Forever revision as the spell ranks.
 
+### Plan up to five more points
+
+In Sim, select **Saved build**, then **Compare sets**. Choose the number
+of points and select **Find a talent path**. The search extends any
+existing Character plan. It checks each distinct legal allocation up to
+that depth or the 51-point cap. A prerequisite with no modelled effect
+can still unlock a useful rank. Equal final scores favour fewer points,
+then fewer omitted effects and higher intermediate scores.
+
+Select **Add to Character and compare gear** to test that path with the
+same fight settings. You can also allocate points by hand in Character
+and select **Compare plan in Sim**. Undo or reset the path in Character.
+These plans last only until page reload. Future levels indicate when
+points become available. The model holds current gear, base stats and
+learned spells fixed for the path search. It estimates supported passive
+spell effects only. It does not spend points in the game.
+
 ### Test talent changes at the saved level
 
 Open **One-point comparisons** after a run. The desktop uses an unspent
