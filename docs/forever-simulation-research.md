@@ -1,4 +1,37 @@
-# Forever simulation research — 2026-11-08
+# Forever simulation research
+
+## Upstream compatibility check, 15 December 2026
+
+GitHub reported [3,385 commits ahead of our catalogue revision](https://github.com/wowsims/forever/compare/9dc32ac8ca0d8d1b76337861d38b93c0f884af11...484de468f8243a6ab54a219d2515521a0103db4e).
+This was a source check. No new engine ran against a character.
+
+* **Player level.** Forever still defines [CharacterLevel as 60](https://github.com/wowsims/forever/blob/484de468f8243a6ab54a219d2515521a0103db4e/sim/core/constants.go)
+  and [assigns it in the constructor](https://github.com/wowsims/forever/blob/484de468f8243a6ab54a219d2515521a0103db4e/sim/core/character.go).
+  WoWSims Season of Discovery [reads the player level](https://github.com/wowsims/sod/blob/0e3f6eff5fa3ad356664a1c2abbd02903d4cc97e/sim/core/character.go),
+  but its [crit conversion tables](https://github.com/wowsims/sod/blob/0e3f6eff5fa3ad356664a1c2abbd02903d4cc97e/sim/core/base_stats.go)
+  use 25, 40, 50 and 60. Reuse the approach, with Forever data for
+  each supported level. Never substitute the nearest breakpoint.
+* **Batch comparison.** The new [ranking algorithm](https://github.com/wowsims/forever/blob/484de468f8243a6ab54a219d2515521a0103db4e/sim/core/bulk/ranking.go)
+  keeps equipped gear as a baseline, uses common seeds, drops weak
+  contenders and compares finalists over the same iterations. The new
+  [protocol](https://github.com/wowsims/forever/blob/484de468f8243a6ab54a219d2515521a0103db4e/proto/api.proto)
+  reports tie groups and stepMetrics. Our [adapter](../tools/run_forever_sim.py)
+  reads stageMetrics and uses those stages for cache validation.
+  A binary swap would break that contract. Test a separate build with a
+  new cache namespace, the same equipment and fixed seeds. Check baseline
+  identity, ties, rejected gear and old versus new results before migration.
+* **Player decision.** [Ask Mr. Robot's Upgrade Finder](https://blog.askmrrobot.com/wotlk-upgrade-finder/)
+  starts from a chosen Best in Bags setup and filters by source. Compare
+  three outfits in the same encounter — equipped, best owned and best
+  with the proposed drop. Show both gains so a free bag swap never counts
+  as a reason to farm. Test a drop that beats equipped but loses to owned,
+  and one that wins only with a second set piece. Repeat for short fights,
+  pulls with movement and bosses. Keep each outcome visible before any
+  weighted score. Use statistical ties only for sampled results. The
+  [desk's spell model](player-desk.md) uses expected values and needs
+  checks against recorded fights instead.
+
+## Pinned engine review, 8 November 2026
 
 ## Iterations and encounter accuracy
 
@@ -29,7 +62,7 @@ already supports staged precision and carries prior samples forward using
 iteration seed offsets. Replacing it with independent full runs would discard
 that benefit.
 
-## Current local implementation
+## Local implementation at the pinned revision
 
 The ranker already rejects unresolved gear, deduplicates identical simulator
 inputs, calls the engine's bulk path, reuses identical encounter exports within
