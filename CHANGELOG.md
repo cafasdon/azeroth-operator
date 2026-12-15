@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim can test a timed spell power effect from one equipped trinket or quest reward. Gear and spell comparisons keep the bonus with its source.
+
 - Sim compares each captured ring or trinket reward in both eligible slots. Results identify the displaced item and show the change in caster stats.
 
 - Forever 0.69.0-dev adds an optional local Rewards store. Sim tests each supported captured quest choice separately with compatible bag changes.

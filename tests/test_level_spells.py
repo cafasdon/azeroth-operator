@@ -36,6 +36,40 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class TrinketTests(unittest.TestCase):
+    def test_finish_boundaries_and_reuse(self):
+        run=simulate([915],useSource=13,useAt=2.5,useFor=2.5,useEvery=5,usePower=100)
+        normal=simulate([915])['events'][0]['amount']
+        boosted=simulate([915],power=100)['events'][0]['amount']
+        self.assertGreater(boosted,normal)
+        self.assertEqual([e['amount'] for e in run['events']],[boosted,normal]*2)
+        run=simulate([915],useSource=13,useAt=.93,useFor=4.07,usePower=100)
+        self.assertEqual([e['usePower'] for e in run['events']],[100,0,0,0])
+
+    def test_linked_pulls_share_the_clock(self):
+        run=chain(mana=500,gap=2,useSource=14,useAt=7.5,useFor=1,usePower=100)
+        self.assertEqual([p['events'][0]['usePower'] for p in run['pulls']],[0,100])
+
+    def test_same_stats_different_source(self):
+        f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,
+               miss=0,mp5=0,useFor=10,usePower=100)
+        items=[dict(id=100+i,choice=i,slot=slot,power=0,mana=0,mp5=0,intellect=0)
+               for i,slot in [(1,13),(1,14),(2,13)]]
+        result=js('castSequence','spellTalents','''[13,-2].map(useSource=>{
+            const t=talentEffects({},{}),f={...d.f,useSource};
+            const owned=compareSpells(d.s,f,t,[]);
+            const report=oneUpgrade(d.s,f,t,[],d.items.map(x=>({slot:x.slot,options:[x]})),owned);
+            const search=jointSearch(d.s,f,t,report,owned);
+            for(const step of search.trials){}
+            if(useSource<0&&search.state.best.row.set.items[0]?.choice!==2)throw Error('lost source');
+            return d.items.map(x=>report.targets.find(y=>y.item===x).delta)
+        })''',dict(s=level_spells.profile(save(915))['spells'],f=f,items=items))
+        worn,choice=result
+        self.assertLess(worn[0],0)
+        self.assertEqual(worn,[worn[0],0,worn[0]])
+        self.assertEqual(choice,[0,0,-worn[0]])
+
+
 class AcquisitionTests(unittest.TestCase):
     def plan(self, items, checked=(), effort=(), **options):
         f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)

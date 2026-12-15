@@ -153,8 +153,21 @@ number and destination visible without a Guide entry.
 A missing stat record on an occupied slot excludes
 that placement. The desk skips already equipped reward IDs and known
 limit-category conflicts with retained equipment. Unknown restrictions
-can still apply. A trinket with an on-use effect can look weaker than
-it is because the estimate uses only passive base stats.
+can still apply.
+
+Open **Trinket · timed spell power** in Sim when a saved trinket or
+eligible quest trinket is available. Select one source and enter the
+flat spell power and duration from the tooltip. Enter a first use time
+and a repeat interval in seconds. Zero interval means one activation.
+Leave the bonus out of starting spell power. Choose the quest pool to
+test a reward. Swapping out the source removes the bonus.
+
+The model assumes instant activation at the scheduled times, even in
+gaps between linked fights. Independent trials reset the clock. Casts
+that finish from the start up to, but excluding, expiry keep the bonus
+through travel and subsequent ticks. The cast log marks these spells.
+This is a manual estimate. It omits shared cooldowns, procs, stacking,
+school-specific effects and set bonuses.
 Check class, armour, unique restrictions and effects before choosing.
 The model estimates spell damage only. No choice is made in the game.
 
