@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Azeroth • Interactive design study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--foreground,#3e4755)}
+main{max-width:1000px;margin:auto;--ink:#e4edf8;--dim:#adc3dc;--sea:#83e3c4;--gold:#efca85;--line:#33485c;--sky:#8ad7ff;--slate:#142237}
+.intro,.line,header,nav,.item,.flex{display:flex;align-items:center;gap:9px}.line,.intro{justify-content:space-between}.intro{padding:5px 0 13px;flex-wrap:wrap}
+small{font-size:11px}.cap,.intro{font:700 10px/1.5 var(--font-sans,system-ui);letter-spacing:1.45px;text-transform:uppercase}
+.columns{display:grid;grid-template-columns:minmax(0,1.17fr) minmax(292px,1fr);gap:12px}
+section{min-width:0;border-radius:var(--radius,15px);padding:16px;overflow:hidden;color:var(--ink)}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:Georgia,serif;line-height:1.2}
+h1{font-size:25px}h2{font-size:22px}h3{font-size:18px}p,small{color:var(--dim)}
+button,select{cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line);background:#192e46;border-radius:8px;padding:8px 10px;min-width:0}
+button:hover,select:hover{filter:brightness(1.22)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.48;cursor:default}
+.desk{background:radial-gradient(ellipse at 95% 0,#183448,transparent 40%),#0b1523;border:1px solid #263548}
+header{margin:13px 0}.medal{width:44px;height:44px;background:#163047;color:var(--gold);border-radius:50%;border:1px solid var(--gold);box-shadow:inset 0 0 0 4px #0c1c2c;display:grid;place-items:center;font:bold 20px Georgia}
+nav{gap:4px;flex-wrap:wrap;margin-bottom:13px}nav button{padding:7px 5px;flex:auto;font-size:11px}
+.mint,.gain{color:var(--sea)}.gold{color:var(--gold)}.on,.primary{background:var(--sea);color:#07221f;border-color:transparent;font-weight:650}
+article{background:var(--slate);border:1px solid #273f59;border-radius:12px;padding:13px;margin:10px 0}
+.item{padding:11px 0}.art{flex:none;width:46px;height:46px;border-radius:8px;border:1px solid currentColor;background:radial-gradient(ellipse at 30% 20%,#46665f,#101729 88%);box-shadow:inset 0 0 0 2px #0d1726}
+.item b{display:block;font-size:13px}.item small{display:block;margin-top:2px}.gain{font-size:22px;font-weight:650}
+.bar{background:#25394b;height:6px;border-radius:6px;margin:7px 0 12px;overflow:hidden}.bar i{display:block;background:var(--sea);height:100%;border-radius:6px}
+.divider{border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.desk .primary{width:100%;margin-top:10px}.step{color:var(--sky);font-size:12px}
+#view{min-height:350px}#view p{margin:6px 0;font-size:12px}
+.world{position:relative;isolation:isolate;background:#1e3b49;padding:14px;box-shadow:inset 0 0 0 1px #314959}
+.scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.world>.line{margin-bottom:36px;text-shadow:0 2px 4px #102431}
+.game{background:linear-gradient(120deg,#101c2aef,#081321f7);border:1px solid #8b7957;box-shadow:0 0 0 2px #241d18,0 0 0 3px #65553e,0 12px 27px #031217aa,inset 0 0 17px #020712;border-radius:6px;padding:13px 12px;text-align:center;color:#fff3c9;font:13px/1.3 Georgia,serif}
+.game h3{color:#ffd66e;text-shadow:0 2px 1px black;margin-bottom:6px}
+.game button,.launch{background:linear-gradient(#982e27,#62120f 47%,#480b0c 54%,#7d251a);border:1px solid #aa8655;box-shadow:inset 0 0 0 2px #350d0c,0 1px 2px #000;border-radius:4px;color:#ffde8b;text-shadow:1px 1px 2px #000;padding:7px 4px;font:600 12px Georgia,serif;width:100%}
+.game button:hover{border-color:#f6d17a}.game small,.game p{font:11px/1.4 var(--font-sans,system-ui);color:#e1ebf4}.game .flex{gap:6px;margin:5px 0}.game .flex button{flex:1}
+.game #result{border-top:1px solid #58462d;margin-top:9px;padding:8px 0 5px;color:#9ee8bf;min-height:62px}
+#tip{color:#edcf94;min-height:42px;margin:4px 0}.launch{width:82px}.compass{width:52px;height:52px}.dim{color:var(--dim)}
+#message{font-size:12px;margin-top:7px}.game .equip{border-color:#ffd668}
+footer{padding-top:10px;font-size:11px;opacity:.82}
+@media(max-width:654px){.columns{grid-template-columns:1fr}.world{min-height:552px}.game{max-width:325px;margin:auto}.desk{padding:13px}}
+</style></head><body><main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="boot" viewBox="0 0 64 64">
+<path d="M29 7L53 12 45 36 49 47 41 55 14 56 6 49 11 42 22 39 29 31Z" fill="#805337" stroke="#221c28" stroke-width="3"/>
+<path d="M33 12L48 15 41 31 30 28Z" fill="#b4774e"/><path d="M22 39L29 31 44 34 41 45 15 50 8 47Z" fill="#af7342"/>
+<path d="M27 6L56 11 53 19 26 13ZM26 24L47 29 45 35 24 30ZM11 43L20 40 26 49 11 51Z" fill="currentColor" stroke="#382629" stroke-width="2"/>
+<path d="M7 49L15 53 46 47 48 53 13 59 6 55Z" fill="#423430" stroke="#120e15" stroke-width="2"/><path d="M35 25L41 26 40 33 33 32Z" fill="#e8bf6e" stroke="#443425" stroke-width="2"/></symbol>
+<symbol id="hood" viewBox="0 0 64 64"><path d="M10 49L14 19 31 5 48 13 54 49 36 57Z" fill="#5e8276" stroke="#101b28" stroke-width="3"/><path d="M16 44L20 24 31 17 42 27 46 50 32 39Z" fill="#0a1520" stroke="currentColor" stroke-width="3"/><path d="M20 48L33 38 49 51 32 57Z" fill="#a07f50"/></symbol>
+<symbol id="pine" viewBox="0 0 40 100"><path d="M18 100V78L0 82 11 62 2 65 14 42 7 46 20 0 32 46 26 42 39 64 29 61 40 83 23 77 23 100Z"/></symbol>
+</defs></svg>
+<div class="intro"><span>01 &nbsp; / &nbsp; Desktop companion</span><span>Interactive concept · Sample gear</span></div>
+<div class="columns">
+<section class="desk">
+<div class="line"><span class="cap mint">Forever &nbsp; / &nbsp; Player desk</span><small>● Saved</small></div>
+<header><div class="medal">22</div><div><h1>Azeroth</h1><small>Dwarf Shaman · Enhancement</small></div></header>
+<nav id="tabs"></nav><div id="view"></div><p id="message" role="status"></p>
+</section>
+<section class="world">
+<svg viewBox="0 0 340 620" class="scene" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#172e4b"/><stop offset=".28" stop-color="#558595"/><stop offset=".59" stop-color="#e6bc87"/><stop offset="1" stop-color="#33666d"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0H340V620H0Z"/><circle cx="248" cy="81" r="31" fill="#eee8c3" opacity=".85"/><circle cx="259" cy="74" r="29" fill="#38607a"/>
+<g fill="#e2f1fb"><circle cx="45" cy="69" r="1.4"/><circle cx="122" cy="54" r="1"/><circle cx="209" cy="42" r="1.4"/><circle cx="177" cy="67" r="1"/><circle cx="90" cy="85" r="1.2"/></g>
+<path fill="#304e65" d="M0 123L55 62 80 85 115 73 211 167 340 103V610H0Z"/><path fill="#9dbcc2" d="M25 96L55 62 80 85 51 77 43 88 42 82Z"/><path fill="#183c47" d="M0 213L79 138 157 179 263 116 340 189V620H0Z"/>
+<g fill="#102e34"><use href="#pine" x="-46" y="48" width="105" height="262"/><use href="#pine" x="266" y="37" width="100" height="250"/><use href="#pine" x="228" y="390" width="133" height="333"/><use href="#pine" x="-15" y="325" width="142" height="356"/></g>
+<path d="M0 571Q110 525 186 580T340 570V620H0Z" fill="#0a2028"/></svg>
+<div class="line"><span class="cap">02 &nbsp; / &nbsp; In game</span><button class="launch" id="launch">Azeroth</button></div>
+<div class="game" id="menu">
+<h3>Azeroth Operator</h3><p id="state">Inventory refresh · On<br>Last capture · Just now</p>
+<div class="flex"><button id="refresh" title="Update the saved inventory after bag or gear changes this session.">Stop inventory refresh</button></div>
+<div class="flex"><button title="Take one snapshot and stop automatic updates." id="capture">Capture now</button><button title="Include wallet balances in this capture." id="wallet">Include wallet</button></div>
+<div class="flex"><button title="Set a TomTom waypoint for the next ready quest." id="route">Next turn-in</button></div>
+<div class="flex"><button title="Open the route import window." id="paste">TomTom Paste</button></div>
+<div class="flex"><button title="Check your carried items for upgrades." id="scan">Scan bags</button><button id="goal" title="Cycle through the four gear goals.">Balanced</button></div>
+<div class="flex"><button id="next" title="Show another independent upgrade.">Next option</button><button class="equip" id="equip" title="Preview the selected swap. This mock cannot change your gear.">Equip item</button></div>
+<p id="result"></p><p id="tip" role="status">Hover over a button for help.<br>Try Equip item to preview the result.</p>
+<small>Reload the interface or log out to save.</small>
+<div class="flex"><button id="close" title="Hide the panel. Click Azeroth to reopen.">Close</button></div>
+</div></section></div>
+<footer>Illustrative items and scores. The controls run only in this preview. <button id="reset" style="background:transparent;color:inherit;border:none;text-decoration:underline;padding:0">Reset demo</button></footer>
+<script>
+const $=id=>document.getElementById(id),tabs=['Today','Gear','Quests','Craft','Sim','Talents'];
+const items=[['Trail Boots','Briarhide Boots','Feet','boot',32,56,'0 / 7'],['Worn Hood','Oakheart Hood','Head','hood',18,35,'1 / 2']];
+let page=1,idx=0,used=new Set(),auto=true;
+const art=(symbol,color)=>'<svg aria-hidden="true" class="art" style="color:'+color+'"><use href="#'+symbol+'"/></svg>';
+const bar=(pct,color)=>'<div class="bar"><i style="width:'+pct+'%;background:'+color+'"></i></div>';
+function draw(){
+ crafts=1;
+ $('tabs').innerHTML=tabs.map((t,i)=>'<button class="'+(page===i?'on':'')+'" onclick="page='+i+';draw()">'+t+'</button>').join('');
+ let [old,name,slot,kind,v,w,bag]=items[idx];
+ if(mode){[v,w]=[[[0,0],[0,0]],[[6,12],[0,0]],[[6,12],[10,20]],[[42,76],[8,15]]][mode][idx]}
+ const gain=w-v;
+ let done=used.has(idx);
+ const pages=[
+ '<h2>Today in Ashenvale</h2><article><span class="cap mint">Next stop · 8 remaining</span><h3>Teronis’ Corpse</h3><p>Raene’s Cleansing · 20.31, 42.33</p><button onclick="route()">Preview TomTom pin</button></article><article><span class="cap gold">Next level</span><h2>8,796 XP left</h2>'+bar(62,'var(--gold)')+'<p>7 quests in progress · 20 recipes</p></article>',
+ '<div class="line"><h2>Gear planner</h2><span class="cap mint">'+slot+'</span></div><article><div class="line"><span class="cap dim">'+(done?'Previous':'Equipped')+'</span><small>'+v+' pts</small></div><div class="item">'+art(kind,'#ac9270')+'<div><b>'+old+'</b><small>+ '+(idx?'1 Intellect':'2 Stamina')+' · '+(idx?8:12)+' Armour</small></div></div>'+bar(w?100*v/w:0,'var(--gold)')+'<div class="line"><span class="cap mint">'+(done?'Equipped in demo':gain?'Best in bags':'No change')+'</span><small>'+w+' pts</small></div><div class="item">'+art(kind,'#7fe5bd')+'<div><b class="mint">'+name+'</b><small>+ '+(idx?'2 Intellect':'4 Stamina')+' · '+(idx?15:16)+' Armour</small></div></div>'+bar(w?100:0,'var(--sea)')+'<div class="line divider"><span class="gain">+'+gain+' pts</span><small>'+['Balanced','Melee','Caster','Survival'][mode]+' · Base stats</small></div></article><div class="line"><span class="step">'+(done?'Demo swap confirmed':'Bag / slot &nbsp; '+bag)+'</span><button onclick="other()">Compare another</button></div><p>Review each swap in the Azeroth menu.</p>',
+ '<h2>Quest help</h2><article><span class="cap gold">The Zoram Strand</span><h3>Collect 20 Wrathtail Heads</h3>'+bar(0,'var(--sea)')+'<p>Look for Wrathtail Myrmidons along the coast. Loot each one and check your counter.</p><p>Return to Shindrell Swiftfire in Astranaar.</p></article><button onclick="route()">Show next turn-in</button>',
+ '<h2>Leatherworking</h2><article><div class="line"><b>Skill</b><b>50 / 75</b></div>'+bar(67,'var(--gold)')+'<h3>Light Armor Kit</h3><p>Light Leather · 1 in bags</p><p class="gold" id="need">Need 1 more for 1 craft</p><button onclick="craft()">Add another craft</button></article><p>Each craft uses two pieces of leather. The shopping list counts bag stock once.</p>',
+ '<h2>Physical swings</h2><article><p>Illustrative 60-second fight</p><b>Equipped · 12 DPS</b>'+bar(75,'var(--gold)')+'<b>Alternative · 16 DPS</b>'+bar(100,'var(--sea)')+'<p>256 paired trials · 5% miss · 5% critical</p></article><p>Example values. Class abilities, effects and off-hand damage are excluded.</p>',
+ '<h2>Talent path</h2><article><span class="cap mint">Enhancement · 13 points</span><p>Thundering Strikes · 5 / 5</p>'+bar(100,'var(--sea)')+'<p>Ancestral Knowledge · 2 / 5</p>'+bar(40,'var(--gold)')+'<p>Elemental Weapons · 2 / 3</p>'+bar(67,'var(--gold)')+'</article><p>Choose your next rank at level 23.</p>'];
+ $('view').innerHTML=pages[page];
+ $('result').innerHTML=done?'✓ '+name+' equipped in demo.<br>Use Next option to continue.':(idx+1)+'/2 · '+slot+' · +'+gain+' pts<br>'+old+' → '+name+'<br>Bag / slot '+bag+' · Base stats only';
+ $('equip').disabled=done||!gain;
+}
+let crafts=1;
+function craft(){crafts++;$('need').textContent='Need '+(2*crafts-1)+' more for '+crafts+' crafts'}
+function other(){idx=1-idx;page=1;draw()}
+function route(){$('tip').textContent='Preview pin · Teronis’ Corpse, Ashenvale 20.31, 42.33';$('menu').hidden=false}
+$('next').onclick=other;$('route').onclick=route;
+$('launch').onclick=()=>$('menu').hidden=!$('menu').hidden;$('close').onclick=()=>$('menu').hidden=true;
+$('scan').onclick=()=>{idx=used.has(0)?1:0;page=1;draw();$('tip').textContent=used.size===2?'No more upgrades in this demo.':'Bag scan complete. Review the highlighted item.'};
+$('equip').onclick=()=>{used.add(idx);page=1;draw();$('tip').textContent='Preview only · No game equipment changed.'};
+$('paste').onclick=()=>$('tip').textContent='TomTom Paste would open here to review your route.';
+let mode=0;
+$('goal').onclick=()=>{mode=(mode+1)%4;$('goal').textContent=['Balanced','Melee','Caster','Survival'][mode];page=1;draw();$('tip').textContent='Scores now use '+$('goal').textContent+' weights.'};
+function refresh(){ $('refresh').textContent=auto?'Stop inventory refresh':'Start inventory refresh';$('state').innerHTML='Inventory refresh · '+(auto?'On':'Off')+'<br>Last capture · Just now'}
+$('refresh').onclick=()=>{auto=!auto;refresh()};
+for(const key of ['capture','wallet'])$(key).onclick=()=>{auto=false;refresh();$('tip').textContent=key==='wallet'?'Preview capture with wallet.':'Preview capture without wallet.'};
+for(const b of document.querySelectorAll('.game button'))b.onmouseenter=b.onfocus=()=>$('tip').textContent=b.title;
+$('reset').onclick=()=>{idx=mode=0;page=1;auto=true;crafts=1;used.clear();$('goal').textContent='Balanced';$('menu').hidden=false;refresh();draw();$('tip').textContent='Ready to review the first upgrade.'};
+draw()
+</script></main></body></html>
