@@ -401,7 +401,16 @@ function reviewCodes(marks,items){
 }
 function swapOrder(a,b){
  const targets=items=>items.filter(x=>x.bag==null).length;
- return targets(a)-targets(b)||a.length-b.length
+ const cost=targets(a)-targets(b)||a.length-b.length;
+ if(cost)return cost;
+ // Keep the same copies when a joint result becomes the selected priority.
+ for(let i=0;i<a.length;i++){
+  for(const key of ['slot','bag','index','id']){
+   const delta=(a[i][key]??-1)-(b[i][key]??-1);
+   if(delta)return delta
+  }
+ }
+ return 0
 }
 function durationLeaders(leaders,rows){
  for(const row of rows)row.samples?.forEach(({dps},i)=>{
@@ -465,7 +474,7 @@ function scoreSets(priority,f,t,sets,cache,required=null){
 }
 function oneUpgrade(priority,f,t,bags,gear,owned){
  // Preserve each target's identity even if a free swap gives identical stats.
- const rows=[...owned.rows],targets=[],cache=new Map();
+ const rows=[...owned.rows],targets=[],cache=new Map(),profiles=new Map();
  const byTime=[...owned.byTime];
  let count=owned.count,skipped=owned.skipped;
  for(const g of gear){
@@ -475,6 +484,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
    if(bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
    const trial=scoreSets(priority,f,t,sets,cache,item);
    if(!trial)return null;
+   keepProfiles(profiles,trial.rows);
    durationLeaders(byTime,trial.byTime);
    count+=trial.count;
    skipped+=trial.skipped;
@@ -483,12 +493,12 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
   }
  }
  targets.sort((a,b)=>a.winner&&b.winner?
-  b.winner.dps-a.winner.dps||a.winner.set.items.length-b.winner.set.items.length:
+  b.winner.dps-a.winner.dps||swapOrder(a.winner.set.items,b.winner.set.items):
   Number(!!b.winner)-Number(!!a.winner));
  for(const target of targets)if(target.winner)rows.push(target.winner);
  // Stable sort keeps owned gear ahead of hypothetical upgrades on a tie.
  rows.sort((a,b)=>b.dps-a.dps);
- return {current:owned.current,rows,count,skipped,targets,byTime}
+ return {current:owned.current,rows,count,skipped,targets,byTime,profiles}
 }
 function poolGroups(bags,gear){
  const slots=new Map();
@@ -502,23 +512,56 @@ function poolGroups(bags,gear){
  }
  return [...slots.values()]
 }
+function* spellOrders(spells,prior=[]){
+ for(const s of spells){
+  if(prior.some(x=>x.name===s.name))continue;
+  const order=[...prior,s];
+  yield order;
+  if(order.length<3)yield* spellOrders(spells,order)
+ }
+}
 function bestPriority(spells,row,f,t){
  const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5};
  let count=0,dps=-1,order=[];
- function test(priority){
-  for(const spell of spells){
-   if(priority.some(x=>x.name===spell.name))continue;
-   const next=[...priority,spell];
-   const result=fightScore(next,fight,t);
-   count++;
-   if(result.dps>dps||result.dps===dps&&next.length<order.length){
-    dps=result.dps;order=next;
-   }
-   if(next.length<3)test(next);
+ for(const next of spellOrders(spells)){
+  const result=fightScore(next,fight,t);
+  count++;
+  if(result.dps>dps||result.dps===dps&&next.length<order.length){
+   dps=result.dps;order=next
   }
  }
- test([]);
  return {count,dps,order}
+}
+function keepProfiles(profiles,rows){
+ for(const row of rows){
+  const key=[row.mana,row.power,row.mp5].join('/'),old=profiles.get(key);
+  if(!old||swapOrder(row.set.items,old.set.items)<0)profiles.set(key,row)
+ }
+}
+function jointSearch(spells,f,t,report,owned){
+ // A fixed-order loser can still win with another spell rank or priority.
+ const profiles=new Map();
+ keepProfiles(profiles,[owned.current,...owned.rows]);
+ keepProfiles(profiles,report.profiles?.values()||report.rows);
+ const orders=[...spellOrders(spells)];
+ const state={profiles:profiles.size,orders:orders.length,total:profiles.size*orders.length,done:0};
+ const better=(a,b)=>!b||a.dps>b.dps||a.dps===b.dps&&
+  (swapOrder(a.row.set.items,b.row.set.items)||a.order.length-b.order.length)<0;
+ function* trials(){
+  for(const row of profiles.values()){
+   const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5};
+   const ownedOnly=row.set.items.every(i=>i.bag!=null);
+   for(const order of orders){
+    const result={row,order,dps:fightScore(order,fight,t).dps};
+    if(better(result,state.best))state.best=result;
+    if(ownedOnly&&better(result,state.owned))state.owned=result;
+    if(!row.set.items.length&&better(result,state.equipped))state.equipped=result;
+    state.done++;
+    yield
+   }
+  }
+ }
+ return {state,trials:trials()}
 }
 function talentEffects(ranks,rules){
  const mods={};
@@ -801,6 +844,47 @@ document.addEventListener('click',async e=>{
  try{await navigator.clipboard.writeText(area.value);area.nextElementSibling.textContent='Copied for the addon'}
  catch{area.select();area.nextElementSibling.textContent='Press Ctrl+C to copy'}
 });
+function bindJointSearch(box,lab,f,t,report,owned){
+ const panel=box.querySelector('#joint'),start=panel.querySelector('button');
+ const output=panel.querySelector('[data-results]');
+ let running=false;
+ start.onclick=()=>{
+  if(running){running=false;start.disabled=true;return}
+  const {state,trials}=jointSearch(lab.spells,f,t,report,owned);
+  running=true;start.textContent='Stop search';
+  output.innerHTML='<div class="bar"><i></i></div><small></small>';
+  const progress=output.querySelector('i'),status=output.querySelector('small');
+  function advance(){
+   if(!panel.isConnected)return;
+   if(running){
+    const until=performance.now()+12;
+    while(state.done<state.total&&performance.now()<until)trials.next();
+    progress.style.width=100*state.done/state.total+'%';
+    status.textContent=state.done.toLocaleString()+' / '+state.total.toLocaleString()+' trials';
+    if(state.done<state.total){setTimeout(advance,0);return}
+   }
+   start.textContent='Search gear and spells';start.disabled=false;
+   if(!running){output.textContent='Stopped. No partial recommendation.';return}
+   running=false;
+   const {best,equipped,owned:bag}=state;
+   const testedBags=owned.count>1;
+   const bagNote=!lab.bags.observed?'No bag snapshot available.':!testedBags?'No valid bag alternative in this search.':'No tested bag swap beats the optimised equipped set.';
+   const reference=testedBags?'optimised owned gear':'optimised equipped gear';
+   const targetNote=report.count>owned.count?'No tested target beats '+reference+'.':'No valid target alternative in this search.';
+   const card=(label,r,base,against)=>`<article><div class="label">${label}</div>
+    <h3>${fmt(r.dps)} DPS · ${difference(r.dps-base)} ${against}</h3>
+    <p>${r.row.set.items.map(x=>esc(x.name)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')||'Equipped'}</p>
+    <p class="gold">${r.order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</p>
+    <button type="button" data-rotation="${r.order.map(x=>x.id).join(',')}">Use priority and compare sets</button></article>`;
+   output.innerHTML=`<p>${state.profiles.toLocaleString()} stat profile${state.profiles===1?'':'s'} × ${state.orders.toLocaleString()} priorities · ${state.done.toLocaleString()} trials</p>
+    <div class="grid">${card('Equipped',equipped,owned.current.dps,'vs selected priority')}
+    ${bag.dps>equipped.dps?card('Best owned',bag,equipped.dps,'vs optimised equipped'):'<article>'+bagNote+'</article>'}
+    ${best.dps>bag.dps?card('Best potential set',best,bag.dps,'vs '+reference):report===owned?'':'<article>'+targetNote+'</article>'}</div>
+    ${bag.dps>equipped.dps?'<p>Use the best owned priority above to refresh the gear plan below.</p>':''}`;
+  }
+  setTimeout(advance,0)
+ }
+}
 let lastSpellRun;
 function runSpells(form){
  toggleMix(form);
@@ -853,6 +937,10 @@ function runSpells(form){
  <h3>${!best.dps?'No damage · check range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  <p>${trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ <section id="joint"><h3>Optimise gear and spells together</h3>
+ <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Keep these talents, buffs and fight settings.</p>
+ <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
+ <h3>Selected priority</h3>
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
  ${pool==='craft'?'<p>Saved recipes only · one supported output at a time, including items outside the catalogue shortlist. Bag copies take priority. Check materials and cooldowns in Craft.</p>':''}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
@@ -863,7 +951,8 @@ function runSpells(form){
  ${singleSwaps(bags,priority,f,t)}
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>(report.targets?'':recipeActions(x.id))+(book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'')).join('')}</div>
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
- ${rankAdvice(lab.spells,leaders,f,t)}`
+ ${rankAdvice(lab.spells,leaders,f,t)}`;
+ bindJointSearch(box,lab,f,t,report,owned)
 }
 function pullPanel(chain,best,current,priority,f,t){
  const baseline=pullSequence(priority,f,t,true);

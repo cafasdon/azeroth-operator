@@ -276,14 +276,29 @@ The plan always uses the best owned set, even if a catalogue item wins
 overall. If the save lacks item identities, use the manual checklist.
 The codes do not validate your combat assumptions or talent selection.
 
-**Optimise your spell priority** tests every ordered selection of one to
+Select **Search gear and spells** after **Compare sets** for a joint search.
+It crosses every valid stat profile in the selected pool with every supported
+order of one to three distinct learned spells, including lower ranks. This
+includes bag combinations that lost for a target under the initial priority.
+Talents, buffs and encounter settings stay fixed. The progress bar counts
+profile and priority pairs. **Stop search** discards partial results.
+
+The first card shows the best priority for your equipped set. The next
+comparison shows whether a bag swap improves on that. Potential gear must
+beat the best owned result, each with its own priority. If no bag alternative
+qualifies, the comparison uses equipped gear. Exact DPS ties favour fewer
+targets, then fewer swaps. Slot, bag, position and item ID break remaining
+gear ties. **Use priority and compare sets** updates the main results and
+gear plan for that priority. The plan always excludes hypothetical gear.
+
+The quick **Optimise your spell priority** section tests every ordered selection of one to
 three different supported spells, including lower ranks. It runs separately
 for equipped gear, the leading bag alternative and the leading set with
 catalogue targets at the selected priority. It tests these alternatives
 even when they tie or lose to your current gear. The individual swap list
 shows the change for each eligible copy against your current equipment. Equal stat profiles share a search. Use the suggested priority to
-repeat the full gear comparison. This does not exhaustively cross every
-priority with every item combination.
+repeat the gear comparison. Only the joint search crosses every valid
+profile with every supported order.
 
 The comparison keeps worn items as the baseline and adds selected alternatives
 from the caster shortlist. It only varies independent armour, cloak and neck

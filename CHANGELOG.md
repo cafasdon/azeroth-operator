@@ -1,5 +1,7 @@
 # Changelog
 
+- Search gear and spell priorities together in Sim. Compare equipped, owned and potential sets with their own best spell orders. Keep the recommended bag copy on ties.
+
 - Give the Forever desk and interactive preview an illustrated action bar. The 0.65.0-dev addon uses native action icons and tooltip titles that follow the current command.
 - Build TomTom supply routes for missing craft materials. Group shared stops, filter vendors and keep unmapped items visible.
 

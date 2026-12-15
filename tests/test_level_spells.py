@@ -36,6 +36,66 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class JointSearchTests(unittest.TestCase):
+    def search(self, *, tie=False, multi=0):
+        data=dict(s=level_spells.profile(save(403,915,8042))['spells'],
+                  f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,
+                         crit=0,miss=0,mp5=0,multi=multi,shortCount=0,longCount=0,mainCount=2,gap=0),
+                  bags=[dict(id=1,slot=8,bag=0,power=8,mana=0,mp5=0,intellect=0),
+                        dict(id=2,slot=8,bag=0,power=0,mana=120,mp5=0,intellect=0)],
+                  gear=[dict(slot=1,options=[dict(id=3,power=0 if tie else 10,mana=0,mp5=0,intellect=0)])])
+        return js('castSequence','spellTalents','''(()=>{
+            d.f.mix=fightMix(d.f);
+            const t=talentEffects({},{}),priority=d.s.filter(s=>s.id===8042);
+            const owned=compareSpells(priority,d.f,t,poolGroups(d.bags,[]));
+            const report=oneUpgrade(priority,d.f,t,d.bags,d.gear,owned);
+            const {state,trials}=jointSearch(d.s,d.f,t,report,owned);
+            for(const _ of trials){}
+            // Independent enumeration of the six sets and seven legal orders.
+            const spells=Object.fromEntries(d.s.map(s=>[s.id,s]));
+            let expected=0;
+            for(const bag of [null,...d.bags])for(const target of [null,...d.gear[0].options]){
+                for(const ids of [[403],[915],[8042],[403,8042],[915,8042],[8042,403],[8042,915]]){
+                    const f={...d.f,mana:60+(bag?.mana||0),power:(bag?.power||0)+(target?.power||0)};
+                    expected=Math.max(expected,fightScore(ids.map(id=>spells[id]),f,t).dps)
+                }
+            }
+            const view=x=>[x.row.set.items.map(i=>i.id),x.order.map(s=>s.id),x.dps];
+            return {done:state.done,expected,best:view(state.best),owned:view(state.owned),
+                    equipped:view(state.equipped),initial:report.rows[0].set.items.map(i=>i.id)}
+        })()''',data)
+
+    def test_lower_rank_search_recovers_discarded_bag_pair(self):
+        result=self.search()
+        self.assertEqual(result['initial'],[3,1])
+        self.assertEqual(result['done'],42)
+        self.assertEqual(result['best'][:2],[[3,2],[915]])
+        self.assertEqual(result['owned'],[[2],[915],22.2])
+        self.assertEqual(result['equipped'],[[],[915],7.4])
+        self.assertEqual(result['best'][2],result['expected'])
+
+    def test_use_priority_keeps_the_recommended_copy(self):
+        data=dict(s=level_spells.profile(save(915,8045))['spells'],
+                  f=dict(mana=60,seconds=3,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0),
+                  bags=[dict(id=i+1,bag=0,index=i+1,slot=8,power=10,mana=30*i,intellect=2*i,mp5=0) for i in range(2)])
+        result=js('castSequence','spellTalents','''(()=>{
+            const t=talentEffects({},{}),groups=poolGroups(d.bags,[]);
+            const owned=compareSpells(d.s.filter(s=>s.id===8045),d.f,t,groups);
+            const {state,trials}=jointSearch(d.s,d.f,t,owned,owned);
+            for(const _ of trials){}
+            const repeat=compareSpells(state.best.order,d.f,t,groups);
+            return [state.best.row.set.items[0].index,repeat.rows[0].set.items[0].index]
+        })()''',data)
+        self.assertEqual(result,[1,1])
+
+    def test_ties_prefer_owned_and_share_profiles(self):
+        for mode in (0,1,2):
+            result=self.search(tie=True,multi=mode)
+            self.assertEqual(result['done'],21)
+            self.assertEqual(result['best'],result['owned'])
+            self.assertEqual(result['best'][2],result['expected'])
+
+
 class PullTests(unittest.TestCase):
     def test_recovery_only_between_pulls_and_capped(self):
         empty=chain()
