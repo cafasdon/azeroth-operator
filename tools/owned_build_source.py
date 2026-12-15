@@ -60,7 +60,8 @@ class OwnedBuildSource:
         with tempfile.TemporaryFile() as output:
             try:
                 subprocess.run([str(self.reader),'decode-export',str(self.export)], stdout=output,
-                               stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, check=True, timeout=15)
+                               stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, check=True, timeout=15,
+                               creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
             except (OSError, subprocess.SubprocessError):
                 raise ValueError(ERROR) from None
             if output.tell() > MAX_BYTES:
