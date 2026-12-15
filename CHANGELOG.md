@@ -1,5 +1,7 @@
 # Changelog
 
+- Restore desktop refresh with a dedicated decoder. Reject positional item arrays and report unavailable vendor totals for malformed inventory sections.
+
 - Compare up to five further talent points with equipped spell damage, then test the selected Character plan against gear alternatives.
 
 - Forever 0.67.0-dev adds a colour-coded refresh strip. The player desk uses spellbook chapter bars and framed drop-down menus.

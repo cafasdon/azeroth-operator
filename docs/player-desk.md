@@ -551,6 +551,13 @@ and stops after one minute. Its output is
 `local-data/player-desk/Azeroth.html`. The separate pre-existing
 AzerothOperator-ExportSync task retains its configured upload destination.
 
+Keep the tested decoder at
+`local-data/runtime/<sha256>/azeroth-operator.exe` and set the private
+config's reader to that absolute path. Use the digest in
+`tools.refresh_owned.DECODER_SHA256`. Cargo can replace its own debug
+executable during tests. For Windows fixture tests after a rebuild, point
+`AZEROTH_TEST_BINARY` to the same dedicated executable.
+
 The config, snapshot root, inventory database, database parent and report
 folder need private ownership and permissions. Use the pinned decoder and a
 single configured export. Unknown clients, missing core sections, newer

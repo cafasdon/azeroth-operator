@@ -33,6 +33,7 @@ fn items(value: &Value, equipment: bool) -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("Slots must be an object"))?;
     for (slot, value) in slots {
         index(slot, 1, if equipment { 19 } else { 1024 })?;
+        ensure!(value.is_object(), "Item must be an object");
         let item = Item::deserialize(value)?;
         if value.get("reported_stack_limit").is_some() {
             ensure!(

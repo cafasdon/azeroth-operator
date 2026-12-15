@@ -12312,7 +12312,7 @@ pub fn summary(s: &Snapshot) -> Value {
             "cast_eligibility_verified":false,"live":false})
     }).unwrap_or(Value::Null);
     summary["captured_vendor_price_values"] = json!(["equipment","bags","character_bank","account_bank"].into_iter().map(|storage| {
-        let value=s.sections.get(storage).map(|section| {
+        let value=s.sections.get(storage).filter(|section| crate::schema::validate(storage, section).is_ok()).map(|section| {
             let rows:Vec<_>=if storage=="equipment" {section.as_object().unwrap().values().collect()}
                 else {section.as_object().unwrap().values().flat_map(|container|container.as_object().unwrap().values()).collect()};
             let mut priced=0usize;let mut observed_units=0u64;let mut priced_units=0u64;let mut subtotal=Some(0u64);
@@ -12479,8 +12479,19 @@ mod tests {
         assert_eq!(result["sections"]["talents"]["status"], "not_comparable");
         a.sections.insert("bags".into(), json!({"0": {}, "1": []}));
         assert!(summary(&a)["carried_item_slots_observed"].is_null());
+        assert!(summary(&a)["captured_vendor_price_values"]["bags"].is_null());
         a.sections.insert("bags".into(), json!({"0": {}}));
         assert_eq!(summary(&a)["carried_item_slots_observed"], 0);
+        assert_eq!(summary(&a)["captured_vendor_price_values"]["bags"]["observed_total_copper"], 0);
+    }
+
+    #[test]
+    fn positional_item_arrays_are_invalid_and_have_no_vendor_value() {
+        let mut s = fixture();
+        let bags = json!({"0":{"1":[1,null,2,null,null,null,null,null,null]}});
+        assert!(crate::schema::validate("bags", &bags).is_err());
+        s.sections.insert("bags".into(), bags);
+        assert!(summary(&s)["captured_vendor_price_values"]["bags"].is_null());
     }
 
     #[test]
@@ -12511,6 +12522,7 @@ mod tests {
         s.sections
             .insert("bags".into(), json!({"0":{"1":{"item_id":1}}}));
         assert!(summary(&s)["carried_item_review"].is_null());
+        assert!(summary(&s)["captured_vendor_price_values"]["bags"].is_null());
         let mut slots = serde_json::Map::new();
         for slot in 1..=462 {
             slots.insert(slot.to_string(), json!({"item_id":(slot-1)/22+1,"count":1}));

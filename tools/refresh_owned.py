@@ -14,7 +14,7 @@ from tools.simulation_cache import private_windows_path
 from tools.sync_exports import absolute, ordinary, exclusive
 
 
-DECODER_SHA256 = '63ce190a56dbfdcf027a09f3bed3524c06d9715b2ca17e9e589558679944c107'
+DECODER_SHA256 = '1c92b0a7754eaabe7dce83c2b0dcad4104701e808b87e0400202566e75b781a7'
 ERROR = 'Private saved export unavailable, changed or invalid'
 
 
