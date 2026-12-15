@@ -103,6 +103,30 @@ copies appear as shared leads. Withdraw gear and refresh the inventory
 to compare its actual stats in the bag search. No equipment changes
 or simulated DPS values carry over from a previous export.
 
+**Item hunt** in Routes groups missing targets by direct Guide source.
+It uses the exact item ID and checks the name when a catalogue match
+exists. It skips known item level requirements above the saved character
+level. It also skips known friendly loot sources and enemies with a
+minimum level above yours. It can include unknown levels. A waypoint
+marks a possible vendor, gathering point or drop, with no promise of
+stock, drop chance, instance access or a safe journey.
+
+The route favours the saved map, then the same continent. It can combine
+several targets at one stop. **Avoid this stop** recalculates the route.
+**Vendors only** excludes gathering and loot. **Reset stops** clears both
+filters. These choices last until page reload and leave the separate
+Craft route unchanged. **Copy hunt pins** gives up to 64 waypoints for
+TomTom Paste. Check **No selected stop** for unresolved targets.
+
+Use **Mapped Guide leads** in Gear to filter the shortlist. In Sim,
+**One mapped item + bags** compares each selected catalogue item with a
+direct Guide waypoint against the best compatible bag swaps. This uses
+the saved level and ignores the separate route filters. The standard
+one-item search still includes hypothetical gear without a waypoint.
+Use **Track item** on a result to add it to the hunt. A missing catalogue
+source can still have a matching Guide lead. Recipe and quest links are
+separate from direct waypoints.
+
 **Compare tracked gear** tests unmatched IDs from the current caster
 shortlist and supported learned recipes together with eligible bag swaps.
 It ignores catalogue filters. Missing inventory can leave owned items

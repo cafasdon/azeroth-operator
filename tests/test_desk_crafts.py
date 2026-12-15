@@ -15,6 +15,33 @@ class SupplyRouteTests(unittest.TestCase):
                         new Set(d.skip),new Set(d.done),d.vendorsOnly)
             """,dict(stock=stock,guide=guide,**options))
 
+    def test_item_hunt_exact_variant_level_and_alternate_stops(self):
+        def point(name,**kw):
+            return dict(name=name,spot=['Home',1,10,10,name],**kw)
+
+        drops={'Loot from':['n1','n2','n3','n4']}
+        records={'i1':dict(name='Choker',level=60,links=drops),
+                 'i2':dict(name='Choker',level=1,links=drops),
+                 'i3':dict(name='Other',links=drops),
+                 'i4':dict(name='Boots',links=drops),
+                 'i5':dict(name='Belt',links={'Buy from':['n3']}),
+                 'n1':point('Friendly',skipLoot=True),'n2':point('Too high',minLevel=23),
+                 'n3':point('Shared'),'n4':point('Alternate')}
+        items=[dict(id=i,name='Choker') for i in (1,2,3,6)]
+        items.extend([dict(id=4,name='Boots',level=23),dict(id=5)])
+        def route(skip=(),vendors=False):
+            return js('supplyRoute','supplyPanel',
+                      'itemRoute(d.items,d.guide,22,new Set(d.skip),d.vendors)',
+                      dict(items=items,guide=dict(records=records),skip=skip,vendors=vendors))
+
+        r=route()
+        self.assertEqual([s['key'] for s in r['steps']],['n3'])
+        self.assertEqual([m['id'] for m in r['steps'][0]['items']],[2,5])
+        self.assertEqual({m['id']:m['reason'] for m in r['unmapped']},
+                         {1:'Guide level 60',3:'Guide name differs',4:'Catalogue level 23',6:'No Guide record'})
+        self.assertEqual(route(['n3'])['steps'][0]['key'],'n4')
+        self.assertEqual([m['id'] for m in route(vendors=True)['steps'][0]['items']],[5])
+
     def test_shortfalls_and_shared_stops(self):
         stock=[dict(id=i,total=5,have=1,made=2) for i in range(1,6)]
         stock[2]['have']=None
