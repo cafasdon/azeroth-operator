@@ -73,6 +73,13 @@ class GuideTests(unittest.TestCase):
         self.assertEqual(r['i123']['count'],3)
         self.assertFalse(self.read()['achievements']['available'])
 
+    def test_bank_ids_without_world_records(self):
+        self.sections['character_bank']={'7':{'1':dict(item_id=1,count=50)}}
+        self.sections['account_bank']={'13':{'4':dict(item_id=43,count=3)}}
+        for report in (self.read(),build(dict(sections=self.sections),None,{})):
+            self.assertEqual(report['records']['i1']['count'],5)
+            self.assertEqual(report['records']['i43'],dict(name='Item #43'))
+
     def test_achievement_without_world(self):
         self.sections['tracked_achievements']=dict(entries={'17':dict(name='Explore',points=5,
             completed=False,account_wide=True,earned_by_character=False,criteria={

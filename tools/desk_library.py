@@ -42,7 +42,15 @@ def build(snapshot,world,areas,continents=None):
             item=row['item_id']
             stock[item]+=row['count']
             prices.setdefault(item,set()).add(row.get('sell_price_copper'))
+    for kind in ('character_bank','account_bank'):
+        for slots in sections.get(kind,{}).values():
+            for row in slots.values():
+                item=row['item_id']
+                results.setdefault('i'+str(item),dict(name='Item #'+str(item)))
+    for item,count in stock.items():
+        results['i'+str(item)]=dict(name='Item #'+str(item),count=count)
     if not world:
+        report['inventoryOnly']=True
         return report
     faction=sections.get('stats',{}).get('faction')
     opposite={'Alliance':'H','Horde':'A'}.get(faction)
@@ -76,8 +84,6 @@ def build(snapshot,world,areas,continents=None):
                 entry['state']='Failed' if saved.get('failed') else (
                     'Ready' if saved.get('ready_for_turn_in') else 'In log')
 
-    for item,count in stock.items():
-        results.setdefault('i'+str(item),dict(name='Item #'+str(item),count=count))
     for (kind,identity),(record,_,_) in world.records.items():
         if kind not in ('item','quest'):
             continue

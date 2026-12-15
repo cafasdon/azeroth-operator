@@ -46,15 +46,33 @@ class SupplyRouteTests(unittest.TestCase):
 
 
 class MaterialPlanTests(unittest.TestCase):
-    def plan(self, recipes, orders, expand=True):
+    def plan(self, recipes, orders, expand=True, banks=()):
         return js('materialPlan','workshop','''(()=>{
-            const p=materialPlan(d.recipes,new Map(d.orders),d.expand);
+            const p=materialPlan(d.recipes,new Map(d.orders),d.expand,new Map(d.banks));
             return {steps:p.steps.map(x=>[x.recipe.id,x.count]),stock:Object.fromEntries(p.stock)}
-        })()''', dict(recipes=recipes,orders=orders,expand=expand))
+        })()''', dict(recipes=recipes,orders=orders,expand=expand,banks=banks))
 
     def recipe(self,key,output,materials,yield_min=1):
         return dict(id=key,output_item_id=output,yield_min=yield_min,learned=True,
                     materials=[dict(id=i,need=n,have=h) for i,n,h in materials])
+
+    def test_bank_withdrawals_across_nested_and_direct_demand(self):
+        recipes=[self.recipe(1,101,[(10,2,1),(11,2,0)]),
+                 self.recipe(2,11,[(10,2,1)]),self.recipe(3,10,[(12,2,0)])]
+        banks=[[10,[dict(count=2,slot=3),dict(count=8,slot=5)]],
+               [11,[dict(count=1,slot=1)]]]
+        result=self.plan(recipes,[[1,1]],banks=banks)
+        self.assertEqual(result['steps'],[[2,1]])
+        leather=result['stock']['10']
+        self.assertEqual((leather['total'],leather['carried'],leather['have']),(4,1,4))
+        self.assertEqual([(w['slot'],w['take']) for w in leather['withdrawals']],[(3,2),(5,1)])
+        self.assertNotIn('12',result['stock'])
+        self.assertEqual(self.plan(recipes,[[1,1]])['stock']['12']['total'],10)
+
+    def test_unknown_bags_never_infer_withdrawal(self):
+        result=self.plan([self.recipe(1,101,[(10,3,None)])],[[1,1]],banks=[[10,[dict(count=20)]]])
+        self.assertIsNone(result['stock']['10']['have'])
+        self.assertEqual(result['stock']['10']['withdrawals'],[])
 
     def test_shared_stock_and_nested_production(self):
         recipes=[self.recipe(1,101,[(10,2,1),(11,1,0)]),self.recipe(2,102,[(10,1,1)]),

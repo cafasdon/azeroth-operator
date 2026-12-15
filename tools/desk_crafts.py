@@ -125,7 +125,7 @@ def guide(snapshot, world, *, compare=None):
         truncated |= len(names) > 12
         uses.append(dict(id=item, name=item_info(item)[0],
                          have=stock[item] if bags is not None else None, recipes=names[:12]))
-    limits = ['Each recipe uses the same saved bags independently. Bank stock is excluded.',
+    limits = ['Individual recipe counts use saved bags only. Each recipe uses the same stock independently.',
               'Check tools and stations in game. Skill gains and reference sources are not guaranteed.']
     if bags is None:
         limits.append('Bag contents were not saved. Material shortfalls are unknown.')

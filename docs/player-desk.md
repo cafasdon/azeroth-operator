@@ -56,7 +56,10 @@ stock. A listed point can be one of several spawns.
 
 The item page checks saved quest links and the current craft list before
 a sale. Absence of a warning does not establish that an item is safe to sell.
-The guide excludes bank stock and hides conflicting or unknown sale prices.
+The guide lists saved bank stacks separately from carried stock and hides
+conflicting or unknown sale prices. Select **Character bank** or **Account
+bank** in the Guide filter to browse a captured bank. Items without a world
+record appear by ID.
 **Find sources** also opens the guide from gear and material comparisons.
 
 **Achievements** shows the saved player tracker and unfinished counters.
@@ -90,7 +93,9 @@ can lose targets. A rename or realm change can start a separate list.
 After the desktop task processes a new export, reload the page. **Today**
 shows the number found. Routes checks equipped items, equipped bags and bag
 contents. A match means the same item ID, regardless of quantity, random
-variant or usability. The bank is outside this check. No equipment changes
+variant or usability. Character bank copies count as found. Account bank
+copies appear as shared leads. Withdraw gear and refresh the inventory
+to compare its actual stats in the bag search. No equipment changes
 or simulated DPS values carry over from a previous export.
 
 **Compare tracked gear** tests unmatched IDs from the current caster
@@ -111,10 +116,33 @@ on failed quests, title conflicts and unavailable map references.
 
 **Craft** uses the last saved profession. Add recipe quantities to a session
 list to share bag stock across all crafts. The list resets on page reload.
-Shortfalls exclude bank stock. The recipe details show individual counts,
+Shortfalls exclude bank stock by default. The recipe details show individual counts,
 skill opportunities, material uses and source leads. Known opposing vendors
 are omitted. The game decides if tools, stations and other conditions permit
 a craft.
+
+### Plan bank withdrawals
+
+With the bank open, select **Capture now** in the addon. This stops inventory
+refresh. Reload the interface or log out to save and let the desk task read
+the export. The client must supply complete readable bank tabs. A later
+export without the bank open can replace the bank observation. The desk
+does not reuse older bank data.
+
+**Craft** distinguishes a bank with no recorded stacks from a bank that
+was not captured. Select **Include Character bank** or **Include Account
+bank** to plan withdrawals from the saved stacks. The list uses bags first,
+then the selected character bank, then the selected account bank. Each
+stack contributes at most once across the full batch. Stock of intermediate
+parts reduces the number of subcrafts and their material demand.
+
+**Copy withdrawals** lists each quantity, bank, container ID and slot.
+The shopping list and supply route assume those withdrawals. If bag counts
+are unknown, shortfalls remain unknown. Individual recipe counts always use
+bags alone. Check access, binding and shared stock in game. No item moves
+automatically. A change to bank selection resets supply route progress.
+
+### Compare crafted gear
 
 Select **Compare crafted gear** to test the supported outputs of learned
 recipes in **Sim → Saved recipes + bags**. This search uses the saved

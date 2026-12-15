@@ -143,6 +143,30 @@ function readTargets(value){
   return [...new Set(ids.filter(id=>Number.isInteger(id)&&id>0&&id<=4294967295))]
  }catch{return []}
 }
+function bankLabel(kind){
+ return kind==='character_bank'?'Character bank':'Account bank'
+}
+function bankLocation(row){
+ return bankLabel(row.kind)+' · container '+row.container+', slot '+row.slot
+}
+function bankRows(inventory,enabled=null){
+ const byItem=new Map();
+ for(const kind of ['character_bank','account_bank']){
+  if(enabled&&!enabled.has(kind))continue;
+  for(const row of inventory[kind]||[]){
+   if(!byItem.has(row.id))byItem.set(row.id,[]);
+   byItem.get(row.id).push({...row,kind})
+  }
+ }
+ return byItem
+}
+function bankCoverage(inventory){
+ return ['character_bank','account_bank'].map(kind=>bankLabel(kind)+' · '+
+  (inventory[kind]?inventory[kind].length+' saved stacks':'not captured')).join(' / ')
+}
+function bankDetail(rows){
+ return (rows||[]).map(row=>`<div>${bankLocation(row)} · × ${fmt(row.count)}</div>`).join('')
+}
 function targetStatus(id,inventory){
  const worn=inventory.equipped?.find(x=>x.id===id);
  if(worn)return {found:true,label:'Equipped · '+(names[worn.slot]||'slot '+worn.slot)};
@@ -150,6 +174,9 @@ function targetStatus(id,inventory){
  if(container)return {found:true,label:'Equipped bag '+container.bag};
  const bag=inventory.bags?.find(x=>x.id===id);
  if(bag)return {found:true,label:'Bag '+bag.bag+' · slot '+bag.slot};
+ const bank=inventory.character_bank?.find(x=>x.id===id);
+ if(bank)return {found:true,label:bankLocation({...bank,kind:'character_bank'})};
+ if(inventory.account_bank?.some(x=>x.id===id))return {found:false,label:'Shared stock recorded'};
  return {found:false,label:inventory.bags&&inventory.equipped?'Not seen in recorded slots':'Inventory incomplete'}
 }
 function trackedOptions(ids,lab,inventory){
@@ -167,6 +194,7 @@ function loadTargets(){
  if(canSave)try{trackedIds=readTargets(localStorage.getItem(targetKey))}catch{canSave=false}
 }
 loadTargets();
+const allBanks=bankRows(inventory),useBanks=new Set();
 function saveTargets(ids,remove=false){
  loadTargets();
  const next=new Set(trackedIds);
@@ -191,12 +219,14 @@ function targetPanel(){
  const eligible=trackedOptions(trackedIds,data.lab||{},inventory).flatMap(g=>g.options);
  const choices=Object.values(data.views).flatMap(v=>Object.values(v.levels).flatMap(l=>(l.slots||[]).flatMap(s=>s.choices)));
  return `<section id="tracked"><div class="pair"><h2>Tracked items</h2>${tag(targetSummary())}</div>
- <p>${canSave?'This browser remembers item IDs for this character.':'Browser storage unavailable. These targets last for this tab only.'} Reload after a new export. Matches use item IDs only. Check variants, quantities and eligibility in game. Bank excluded.</p>
+ <p>${canSave?'This browser remembers item IDs for this character.':'Browser storage unavailable. These targets last for this tab only.'} Reload after a new export. Matches use item IDs only. Check variants, quantities and eligibility in game. Shared items do not count as owned.</p>
+ <p>${bankCoverage(inventory)} · Capture with the bank open for updated locations.</p>
  <div class="tools">${eligible.length?btn('Compare tracked gear · '+eligible.length,'watchSim','go'):''} ${btn('Find an item','findItem')}</div>
  <div class="list">${trackedIds.map(id=>{
   const status=targetStatus(id,inventory),record=book['i'+id],entry=choices.find(c=>c.item_id===id);
   const name=entry?.name||record?.name||eligible.find(x=>x.id===id)?.name;
   return `<div><div class="pair"><h3>${esc(name||'Item')} #${id}</h3><b class="${status.found?'mint':'gold'}">${esc(status.label)}</b></div>
+   ${bankDetail(allBanks.get(id)?.filter(row=>row.kind==='account_bank'))}
    <p>${entry?.sources?.map(s=>esc(src(s))).join(' / ')||''}</p>
    ${entry?pinButtons(entry):''} ${record&&record.name===name?lookup('i'+id,'Item guide'):''}
    ${!status.found?recipeActions(id):''} ${targetButton(id)}
@@ -1339,13 +1369,22 @@ function journal(){
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
  ${questRecovery(q)}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
-function materialPlan(recipes,orders,expand){
+function materialPlan(recipes,orders,expand,banks=new Map()){
  const stock=new Map(),steps=[],makers=new Map();
  function add(recipe,count){
   for(const m of recipe.materials){
    const total=(stock.get(m.id)?.total||0)+m.need*count;
    if(!Number.isSafeInteger(total))throw new RangeError('Batch too large');
-   stock.set(m.id,{...m,total,made:0})
+   // Allocate against cumulative demand, including any newly expanded components.
+   let have=m.have;
+   const withdrawals=[];
+   if(have!=null)for(const row of banks.get(m.id)||[]){
+    const take=Math.min(row.count,total-have);
+    if(take<=0)break;
+    withdrawals.push({...row,name:m.name,take});
+    have+=take
+   }
+   stock.set(m.id,{...m,total,made:0,carried:m.have,have,withdrawals})
   }
  }
  for(const r of recipes){
@@ -1398,7 +1437,7 @@ function materialPlan(recipes,orders,expand){
   }
  }catch(e){
   if(!(e instanceof RangeError))throw e;
-  return {...materialPlan(recipes,orders,false),overflow:true}
+  return {...materialPlan(recipes,orders,false,banks),overflow:true}
  }
  return {stock,steps:steps.reverse()}
 }
@@ -1470,23 +1509,40 @@ function supplyPanel(stock){
  ${!steps.length&&!unmapped.length&&!unknown.length?'<p>No outstanding stops. Checkmarks only affect this route.</p>':''}
  <small>Changing the craft list resets this route. Checkmarks leave saved bag counts and the shopping list unchanged.</small></section>`
 }
+function bankPlan(stock){
+ const rows=[...stock.values()].flatMap(m=>m.withdrawals||[]);
+ if(!rows.length)return '';
+ const text=rows.map(r=>bankLocation(r)+' · '+r.take+' × '+r.name+' (#'+r.id+')').join('\n');
+ return `<article id="bankPlan"><h3>Withdraw before crafting</h3>
+ <p>The shopping list assumes these withdrawals. Check access, binding and shared stock in game. Nothing moves automatically.</p>
+ <div class="list">${rows.map(r=>`<div><b>${r.take} × ${esc(r.name)}</b><br>${bankLocation(r)} · ${r.count} saved</div>`).join('')}</div>
+ ${btn('Copy withdrawals','bankCopy')}<textarea id="withdrawals" aria-label="Bank withdrawals" readonly rows="3">${esc(text)}</textarea><small role="status"></small></article>`
+}
+function bankControls(){
+ return `<p>${bankCoverage(inventory)}</p>
+ <div class="tools">${['character_bank','account_bank'].filter(k=>inventory[k]?.length).map(k=>
+  btn((useBanks.has(k)?'Exclude ':'Include ')+bankLabel(k),'include_'+k,useBanks.has(k)?'on':'')).join(' ')}</div>
+ <small>Capture with the bank open to update stock. Only the shopping list uses selected banks. Withdraw the listed items before crafting.</small>`
+}
 function workshop(){
- const c=data.crafts,{stock,steps,overflow}=materialPlan(c.recipes,basket,makeParts);
+ const c=data.crafts,{stock,steps,overflow}=materialPlan(c.recipes,basket,makeParts,bankRows(inventory,useBanks));
  const missing=[...stock.values()].filter(m=>m.have!=null&&m.total>m.have+m.made)
   .map(m=>(m.total-m.have-m.made)+' × '+m.name+' (#'+m.id+')').join('\n');
- const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?'In bags':'Need '+(n-m.have))}</div>
- <small>${fmt(m.have)} in bags · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
+ const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?m.withdrawals?.length?'After withdrawal':'In bags':'Need '+(n-m.have))}</div>
+ <small>${fmt(m.withdrawals?.length?m.carried:m.have)} in bags${m.withdrawals?.length?' · '+fmt(m.have-m.carried)+' from bank':''} · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
  <p>${esc(m.sources.join(' / ')||'No source recorded')}</p>${lookup('i'+m.id)}</article>`;
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  <p>${esc(c.limits.join(' '))}</p>
+ ${bankControls()}
  ${data.lab?.crafted?.length?`<article><h3>Craft or keep?</h3><p>${data.lab.crafted.flatMap(g=>g.options).map(x=>esc(x.name)).join(' · ')}</p>${btn('Compare crafted gear','simCraft','go')}</article>`:''}
  ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
  ${btn('Add to list','addrecipe')}</div>`:''}
  ${basket.size?`<h3 class="gold">Shopping list</h3><p>Shared materials count once across the batch. Quantities are crafts.</p>
  ${c.recipes.filter(r=>basket.has(r.id)).map(r=>`<div class="pair"><b>${esc(r.name)} × ${basket.get(r.id)}</b><div>${btn('−1','less'+r.id)} ${btn('+1','more'+r.id)}</div></div>`).join('')}
+ ${bankPlan(stock)}
  ${btn(makeParts?'Use direct materials':'Make missing parts','parts')}
- ${makeParts?`<h3>Make these first</h3><p>Use bag stock first. Extra crafts use the minimum saved yield. Check cooldowns and tools. Uncertain recipes stay on the shopping list.</p>
- ${overflow?'Batch too large. Direct materials shown.':steps.length?`<ol>${steps.map(s=>`<li>${esc(s.recipe.name)} × ${s.count} · recipe #${s.recipe.id} · ${stock.get(s.recipe.output_item_id).have} in bags</li>`).join('')}</ol>`:'No extra crafts available.'}`:''}
+ ${makeParts?`<h3>Make these first</h3><p>Use bags and selected banks first. Extra crafts use the minimum saved yield. Check cooldowns and tools. Uncertain recipes stay on the shopping list.</p>
+ ${overflow?'Batch too large. Direct materials shown.':steps.length?`<ol>${steps.map(s=>`<li>${esc(s.recipe.name)} × ${s.count} · recipe #${s.recipe.id} · ${stock.get(s.recipe.output_item_id).have} before crafts</li>`).join('')}</ol>`:'No extra crafts available.'}`:''}
  <h3>Materials to gather or use</h3>
  ${missing?`<p>${btn('Open supply route','supplyOpen')} ${btn('Copy missing materials','copySupplies')}</p><textarea id="supplies" aria-label="Missing materials" readonly rows="3">${esc(missing)}</textarea><small role="status"></small>`:''}
  <div class="grid">${[...stock.values()].filter(m=>!m.made).map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
@@ -1553,7 +1609,9 @@ function matches(){
  const term=searchText.trim().toLowerCase().replace(/^#/,'');
  const found=[],exact=[];
  for(const [key,r] of entries){
-  if(scope==='bags'?!r.count:scope==='log'?!r.state:scope==='local'?!r.spot||r.spot[1]!==library.here:scope&&scope!==key[0])continue;
+  if(scope==='character_bank'||scope==='account_bank'){
+   if(key[0]!=='i'||!allBanks.get(Number(key.slice(1)))?.some(row=>row.kind===scope))continue
+  }else if(scope==='bags'?!r.count:scope==='log'?!r.state:scope==='local'?!r.spot||r.spot[1]!==library.here:scope&&scope!==key[0])continue;
   const name=r.name.toLowerCase();
   if(term&&(key.slice(1)===term||name===term))exact.push(key);
   else if(!term||name.includes(term)||r.spot?.[0].toLowerCase().includes(term))found.push(key);
@@ -1566,11 +1624,12 @@ function reference(){
  entries??=Object.entries(book).sort((a,b)=>a[1].name.localeCompare(b[1].name));
  if(!entries.length)return '<section><h2>Reference unavailable</h2><p>Check the local Forever world file.</p></section><div id="goals">'+milestones()+'</div>';
  const filters=[['i','Items'],['q','Quests'],['n','NPCs'],['o','Objects'],['','All']];
+ for(const kind of ['character_bank','account_bank'])if(inventory[kind])filters.push([kind,bankLabel(kind)]);
  if(library.bags)filters.unshift(['bags','In bags']);
  if(library.here&&entries.some(([,r])=>r.spot))filters.push(['local','Saved zone']);
  filters.push(['log','Matched log']);
  return `<section><div class="pair"><h2>Field guide</h2>${btn('Achievements','showGoals')}</div>
- <p>Search QuestieDB by name, ID or mapped zone. Follow a source to its location or an earlier quest.</p>
+ <p>${library.inventoryOnly?'World reference unavailable. Only saved inventory IDs are listed.':'Search QuestieDB by name, ID or mapped zone.'} Follow a source to its location or an earlier quest.</p>
  <div class="tools"><label class="grow">Search<input id="findRef" type="search" placeholder="Light Leather, 2320, Ashenvale…" value="${esc(searchText)}"></label>
  <label>Show<select id="scope">${opts(filters,scope)}</select></label></div>
  <small>Reference leads only. Check access, faction, quest choices and availability in game.</small></section>
@@ -1583,16 +1642,17 @@ function detail(){
  const linked=Object.entries(r.links||{}).sort(([a],[b])=>Number(priority.includes(b))-Number(priority.includes(a)));
  const related=linked.filter(([title])=>['Quest objective for','Related quests','Provided for quest','Required for quest'].includes(title)).flatMap(([,keys])=>keys);
  const active=[...new Set(related.filter(k=>book[k].state))];
- const demand=reading[0]==='i'&&materialPlan(data.crafts.recipes,basket,makeParts).stock.get(Number(reading.slice(1)));
+ const demand=reading[0]==='i'&&materialPlan(data.crafts.recipes,basket,makeParts,bankRows(inventory,useBanks)).stock.get(Number(reading.slice(1)));
  const required=demand?.total;
  const pin=spot?btn('Copy TomTom pin','vendorRef'+reading):'';
  return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
  <h2 class="gold">${esc(r.name)}</h2>
  ${r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
  ${r.text?'<p>'+esc(r.text)+'</p>':''}
+ ${reading[0]==='i'?bankDetail(allBanks.get(Number(reading.slice(1)))):''}
  ${reading[0]==='i'&&library.bags?`<p>${fmt(r.count||0)} in bags${r.price!=null?' · Saved sale price '+fmt(r.price)+' copper each':''}</p>`:''}
  ${active.length?`<article><b class="gold">${reading[0]==='i'?'Check these quests before you sell':'In your quest log'}</b>${active.map(recordButton).join('')}</article>`:''}
- ${required?`<p class="mint">Craft list · ${required} needed${demand.made?' · '+demand.made+' planned from crafts':''}${demand.have!=null?' · '+Math.max(0,required-demand.have-demand.made)+' missing':''}</p>`:''}
+ ${required?`<p class="mint">Craft list · ${required} needed${demand.withdrawals.length?' · '+(demand.have-demand.carried)+' from bank':''}${demand.made?' · '+demand.made+' planned from crafts':''}${demand.have!=null?' · '+Math.max(0,required-demand.have-demand.made)+' missing':''}</p>`:''}
  ${reading[0]==='i'?targetButton(Number(reading.slice(1)))+recipeActions(Number(reading.slice(1))):''}
  ${used?`<article><b>Used in ${esc(data.crafts.profession_name||'saved recipes')}</b><p>${esc(used.recipes.join(' · '))}</p>${btn('Plan crafts','tab6')}</article>`:''}
  ${spot?`<article><h3>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}</h3><p>One reference position. Check the map and phase.</p>${pin}</article>`:['n','o'].includes(reading[0])?'<p>No verified map point.</p>':''}
@@ -1720,8 +1780,13 @@ document.addEventListener('click',e=>{
  if(act==='resetTalents')talentSteps=[];
  if(act==='defaultfight')customFight=null;
  if(act==='supplyOpen'){$('supplyPath').scrollIntoView();return}
- if(act==='copySupplies'||act==='supplyPins'){
-  const area=$(act==='copySupplies'?'supplies':'supplyPins');
+ if(act==='include_character_bank'||act==='include_account_bank'){
+  const kind=act.slice(8);
+  if(useBanks.has(kind))useBanks.delete(kind);else useBanks.add(kind);
+  resetSupplies();render();return
+ }
+ if(act==='bankCopy'||act==='copySupplies'||act==='supplyPins'){
+  const area=$(act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':'supplyPins');
   area.select();
   area.nextElementSibling.textContent='Press Ctrl+C to copy';
   navigator.clipboard?.writeText(area.value).then(()=>area.nextElementSibling.textContent='Copied').catch(()=>{});

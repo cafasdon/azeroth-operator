@@ -1,5 +1,7 @@
 # Changelog
 
+- Show recorded bank locations in Guide and Routes. Plan withdrawals in Craft before the desk calculates component batches and supply stops. Shared bank gear stays separate from owned items.
+
 - Track item IDs per character across desk reloads. Check saved gear, equipped bags and carried items. Compare eligible tracked targets with bag swaps in Sim.
 
 - Recalculate the gear trail from items collected in any order. Adjust relative acquisition times to prioritise upgrades by their benefit while you work towards the set.

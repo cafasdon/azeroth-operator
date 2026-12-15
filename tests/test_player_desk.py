@@ -27,6 +27,22 @@ class TrackedItemsTests(unittest.TestCase):
         snapshot['character']['realm']='Away'
         self.assertNotEqual(inv['scope'],desk.tracked_inventory(snapshot,'owner')['scope'])
 
+    def test_bank_coverage_and_ownership(self):
+        snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live'),
+                      sections=dict(stats={'class':'MAGE'},bags={},equipment={}))
+        self.assertNotIn('character_bank',desk.tracked_inventory(snapshot,'owner'))
+        snapshot['sections'].update(character_bank={'7':{'2':dict(item_id=42,count=5,link='private')}},
+                                    account_bank={'8':{'1':dict(item_id=43,count=3)}})
+        inventory=desk.tracked_inventory(snapshot,'owner')
+        self.assertEqual(inventory['character_bank'],[dict(container=7,slot=2,id=42,count=5)])
+        result=js('readTargets','loadTargets',"""[targetStatus(42,d),targetStatus(43,d),
+            [...bankRows(d,new Set(['account_bank'])).keys()],
+            trackedOptions([42,43],{gear:[{slot:1,options:[{id:42},{id:43}]}]},d)]""",inventory)
+        self.assertTrue(result[0]['found'])
+        self.assertIn('container 7, slot 2',result[0]['label'])
+        self.assertEqual(result[1],dict(found=False,label='Shared stock recorded'))
+        self.assertEqual(result[2:],[ [43], [dict(slot=1,options=[dict(id=43)])] ])
+
     def test_storage_accepts_bounded_item_ids_only(self):
         result=js('readTargets','loadTargets','d.map(readTargets)',
                   ['[1,1,2,0,-5,3.2,4294967295,4294967296,true,null,"9"]','bad','{}',str(list(range(129)))])
