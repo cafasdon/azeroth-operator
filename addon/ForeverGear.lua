@@ -102,7 +102,7 @@ local function scan(goal,code)
                         (main~="INVTYPE_WEAPON" and main~="INVTYPE_WEAPONMAINHAND"))
                     if hands or not before then
                         skipped=skipped+1
-                    elseif (not code and points>before or code and #targets[kind]==1 and slot<=15
+                    elseif (not code and points>before or code and slot<=15
                             and item.guid and item.link and mark(table.concat({prefix,slot,bag,pos,instance(item)},"/"))==code)
                             and not (old and old.item_id==item.item_id) then
                         local paired=({[11]="12",[12]="11",[13]="14",[14]="13"})[slot]
@@ -354,7 +354,7 @@ function AO.GearPanel(panel,button,label)
         input:SetSize(130,26)
         input:SetPoint("TOP",-72,y)
         input:SetAutoFocus(false)
-        input:SetMaxLetters(180)
+        input:SetMaxLetters(256)
         input:SetScript("OnTextChanged",reset)
         input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
         local match=button(panel,y,"Match plan","Paste the desk gear plan in the box on the left. Match one item for review.",function()
@@ -363,7 +363,7 @@ function AO.GearPanel(panel,button,label)
             reset()
             local text=input:GetText()
             local body=text:match("^AZ1%-([0-9a-f%-]+)$")
-            if not body or #body>169 then return "Paste a gear plan from Gear or Sim." end
+            if not body or #body>237 then return "Paste a gear plan from Gear or Sim." end
             for part in (body.."-"):gmatch("([^%-]*)%-") do
                 if #part~=16 then return "Invalid plan. Copy it again." end
             end

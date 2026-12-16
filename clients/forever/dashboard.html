@@ -842,11 +842,12 @@ function fightScore(priority,f,t){
  return {dps:damage/time,samples}
 }
 function reviewCodes(marks,items){
- if(!marks||!items.length||items.length>10)return '';
- const worn=[...marks.worn],codes=[],slots=new Set();
+ if(!marks||!items.length||items.length>14)return '';
+ const worn=[...marks.worn],codes=[],slots=new Set(),copies=new Set();
  for(const item of items){
   const copy=marks.copies[item.bag+'/'+item.index];
-  if(!copy||item.bag==null||slots.has(item.slot))return '';
+  if(!copy||item.bag==null||slots.has(item.slot)||copies.has(copy))return '';
+  copies.add(copy);
   const key=[marks.actor,...worn,item.slot,item.bag,item.index,copy].join('/');
   let a=17,b=31;
   for(const c of key){
@@ -863,8 +864,8 @@ function ownedMatch(plan,marks){
  const items=[],manual=new Set();
  for(const {slot,after} of plan.rows){
   if(after?.storage==='character_bank')manual.add('Withdraw bank items and refresh the save.');
-  if(!after||after.storage==='equipment'||![1,2,3,5,6,7,8,9,10,15].includes(slot)){
-   manual.add('Review paired slots, hand changes and ranged gear in game.');
+  if(!after||after.storage==='equipment'||![1,2,3,5,6,7,8,9,10,11,12,13,14,15].includes(slot)){
+   manual.add('Review hand changes, equipped transfers and ranged gear in game.');
   }else if(after.storage==='bags'){
    items.push({id:after.id,slot,bag:Number(after.container),index:Number(after.slot)})
   }
@@ -1565,7 +1566,7 @@ function upgradeBoard(report,owned,inventory){
 function bagHandoff(row,marks,heading=null){
  const items=row.set.items,code=reviewCodes(marks,items);
  return `<article id="bagHandoff"><div class="label">${esc(heading||'Best owned · review in game')}</div>
- ${heading?'<p>Follow the slot order above. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
+ ${heading?'<p>Follow the slot order above. Rings and trinkets need add-on 0.73 or later. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
  ${code?`<button class="go" data-copy-plan>Copy gear plan</button>
  <p>Paste into Azeroth → Match plan. Review each item, then click Equip item. Match again after each confirmed swap. Only bound, unique copies qualify.</p>
  <textarea readonly rows="2" aria-label="Gear plan">${code}</textarea><small role="status"></small>`:

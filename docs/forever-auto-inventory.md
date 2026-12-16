@@ -147,7 +147,13 @@ a saved export, while the addon checks the current bags directly.
 4. Select **Equip item** for that swap. If the outcome is uncertain, select **Scan bags** to check it.
 5. After confirmation, select **Match plan** for the next item. Refresh the save and recalculate if a match fails.
 
-The code is a list of up to ten local comparison checksums. Each step
+Version 0.73.0-dev adds ring and trinket matching in either slot. A Gear
+plan can now include 14 items. The desktop assigns each identified copy
+once and the add-on checks the exact slot. After any manual change to a
+paired slot, refresh the save and compare again. Check unique-equipped
+restrictions and on-use effects in the game.
+
+The code is a list of up to 14 local comparison checksums. Each step
 expects the previous steps to have succeeded in order. It covers name,
 realm, build, level, the worn instances and links, and the next source
 location and instance. It does not check talent changes or prove origin.

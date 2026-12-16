@@ -67,7 +67,10 @@ Use **Sim** for modelled damage. Weighted points do not predict DPS.
 
 **Gear → Owned gear** includes bag plans for goals with a positive
 weighted upgrade in a supported slot. Each plan chooses the highest gain
-per independent armour slot among identifiable, unique carried items.
+per armour slot among identifiable, unique carried items. For rings and
+trinkets, it assigns the strongest eligible copy to the weaker slot first.
+Only a distinct second upgrade can fill the other slot. The weights do
+not include trinket activations, procs or unique-equipped groups.
 It checks every copy before it ranks candidates. A stronger bank item
 cannot hide a carried alternative. If the preview needs manual changes,
 choose **Show bag plan** for the available alternative.
@@ -75,7 +78,8 @@ choose **Show bag plan** for the available alternative.
 **Copy gear plan** sends nothing on its own. Paste into the add-on and
 [match one item at a time](forever-auto-inventory.md#match-a-gear-plan).
 The desktop can prepare codes for head, neck, shoulders, chest, waist,
-legs, feet, wrists, hands and back. The add-on checks binding and the
+legs, feet, wrists, hands, back and, with add-on 0.73 or later, both ring
+and both trinket slots. The add-on checks binding and the
 current items in game. A plan with any unsupported step gets no partial
 code. After a bank withdrawal or a bag move, refresh the saved inventory
 and compare again. This also applies after a manual gear change.

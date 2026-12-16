@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.72.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.73.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -60,7 +60,24 @@ class InventoryRefresh(unittest.TestCase):
                 return match.manual.length?null:reviewCodes(d.marks,match.items)
             })()''',review)
             self.assertEqual(plan_code,code)
-            result = subprocess.run([str(lua),str(fixture),plan_code],
+            # All fourteen supported slots, with one ring and one trinket already worn.
+            kinds='HEAD NECK SHOULDER CHEST WAIST LEGS FEET WRIST HAND FINGER FINGER TRINKET TRINKET CLOAK'.split()
+            def gear(number,kind,points):
+                return dict(copy(number,'copy'+str(number)),required_level=1,equip_location='INVTYPE_'+kind,
+                            native_stats=dict(ITEM_MOD_STAMINA_SHORT=points))
+            snap['sections'].update(equipment={'11':gear(800,'FINGER',1),'13':gear(801,'TRINKET',1)},
+                                    bags={'0':{str(i):gear(700+i,k,40-2*i) for i,k in enumerate(kinds,1)}})
+            raw,_=desk.locations(snap)
+            swaps=[]
+            view=desk.level_gear.optimise(raw,22,direct_swaps=swaps)
+            review=desk.owned_review(raw,{'balanced':dict(owned=view)},swaps,snap)
+            full=js('reviewCodes','swapOrder','''(()=>{
+                const {manual,items}=ownedMatch(d.carried.balanced,d.marks);
+                if(manual.length||reviewCodes(d.marks,[items[0],{...items[0],slot:2}]))return null;
+                return reviewCodes(d.marks,items)
+            })()''',review)
+            self.assertEqual(len(full),241)
+            result = subprocess.run([str(lua),str(fixture),plan_code,full],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)

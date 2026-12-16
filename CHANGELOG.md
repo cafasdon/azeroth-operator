@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.73.0-dev adds both ring and trinket positions to Match plan. Gear can now prepare up to 14 reviewed swaps, with each eligible bag copy used once.
+
 - Gear now prepares add-on plans for carried armour across all four goals, including alternatives to bank upgrades. Match plan checks each saved step against the current character.
 
 - Gear compares owned plans and individual bag or character bank swaps across all four goals. Each preview shows the items, saved locations and observed stat changes at the saved level.

@@ -21,7 +21,7 @@ class OwnedReviewTests(unittest.TestCase):
         return dict(item_id=number,required_level=22,equip_location='INVTYPE_'+slot,
                     native_stats={f'ITEM_MOD_{k}_SHORT':v for k,v in stats.items()}),1
 
-    def test_bag_match_uses_best_unique_copy_without_bank_or_paired_items(self):
+    def test_bag_match_uses_best_unique_copy_without_bank_or_reuse(self):
         def piece(i,kind='FEET',**stats):
             row=self.item(i,kind,**stats)[0]
             row.update(count=1,guid='guid'+str(i),link='item:'+str(i))
@@ -42,12 +42,18 @@ class OwnedReviewTests(unittest.TestCase):
             return desk.owned_review(raw,views,swaps,snap)
         report=review()
         self.assertEqual(report['plans']['balanced']['rows'][0]['after']['id'],1)
-        self.assertEqual(report['carried']['balanced']['gains']['balanced'],80)
+        self.assertEqual(report['carried']['balanced']['gains']['balanced'],200)
         self.assertEqual(report['carried']['caster']['rows'][0]['after']['id'],4)
         self.assertNotIn('survival',report['carried'])
-        self.assertEqual(set(report['marks']['copies']),{'0/3','0/4'})
+        self.assertEqual(set(report['marks']['copies']),{'0/3','0/4','0/5'})
         reasons=js('reviewCodes','swapOrder','ownedMatch(d.plans.balanced,d.marks).manual',report)
-        self.assertEqual(len(reasons),2)
+        self.assertEqual(len(reasons),1)
+        self.assertIn('Withdraw',reasons[0])
+        snap['sections']['equipment']['11']=piece(9,'FINGER',AGILITY=5)
+        snap['sections']['bags']['0']['6']=piece(6,'FINGER',AGILITY=6)
+        pair=review()['carried']['balanced']
+        self.assertEqual({r['slot']:r['after']['id'] for r in pair['rows']},{8:3,11:6,12:5})
+        self.assertEqual(pair['gains']['balanced'],210)
         snap['sections']['equipment']['1']=piece(8,'HEAD',INTELLECT=3)
         del snap['sections']['equipment']['1']['guid']
         self.assertFalse(review()['carried'])

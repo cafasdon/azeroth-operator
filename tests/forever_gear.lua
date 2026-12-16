@@ -197,6 +197,67 @@ do
     assert(swaps==2 and helmet and planInput:GetText()=="" and not apply.enabled,labels[3].text)
     assert(labels[3].text=="Last swap confirmed. Check your gear.")
     complete()
+    local kinds={"HEAD","NECK","SHOULDER","CHEST","WAIST","LEGS","FEET","WRIST","HAND",
+        "FINGER","FINGER","TRINKET","TRINKET","CLOAK"}
+    local expected={1,2,3,5,6,7,8,9,10,12,11,14,13,15}
+    local worn,bag={[11]=800,[13]=801},{}
+    local capacity=C_Container.GetContainerNumSlots
+    for i=1,14 do bag[i]=700+i end
+    local function at(loc)
+        local slot=loc:match("^worn(%d+)$")
+        if slot then return worn[tonumber(slot)] end
+        return bag[tonumber(loc:match("^bag0/(%d+)$") or "0")]
+    end
+    C_Item.DoesItemExist=function(loc) return at(loc)~=nil end
+    C_Item.GetItemGUID=function(loc) return at(loc) and "copy"..at(loc) end
+    C_Item.GetItemInfoInstant=function(link)
+        local n=tonumber(link:match("item:(%d+)"))
+        return n,nil,nil,"INVTYPE_"..(n==800 and "FINGER" or n==801 and "TRINKET" or kinds[n-700])
+    end
+    C_Item.GetItemStats=function(link)
+        local n=tonumber(link:match("item:(%d+)"))
+        return {ITEM_MOD_STAMINA_SHORT=n>=800 and 1 or 40-2*(n-700)}
+    end
+    function GetInventoryItemID(_,slot) return worn[slot] end
+    function GetInventoryItemLink(_,slot) return worn[slot] and "item:"..worn[slot] end
+    C_Container.GetContainerNumSlots=function(b) return b==0 and 14 or 0 end
+    C_Container.GetContainerNumFreeSlots=function(b)
+        if b~=0 then return 0,0 end
+        local free=14
+        for _ in pairs(bag) do free=free-1 end
+        return free,0
+    end
+    C_Container.GetContainerItemInfo=function(b,pos)
+        local n=b==0 and bag[pos]
+        if n then return {itemID=n,stackCount=1,isLocked=false,hyperlink="item:"..n} end
+    end
+    local calls=0
+    C_Item.EquipItemByName=function(id,slot)
+        calls=calls+1
+        assert(id==bag[calls] and slot==expected[calls])
+        bag[calls],worn[slot]=worn[slot],id
+    end
+    planInput:SetText(arg[2].."-0123456789abcdef")
+    match:click();assert(not apply.enabled)
+    planInput:SetText(arg[2])
+    for i=1,14 do
+        match:click();assert(apply.enabled and calls==i-1,labels[3].text)
+        if i==10 then
+            -- Same item ID and link, but a different copy in the other slot.
+            local current=C_Item.GetItemGUID
+            C_Item.GetItemGUID=function(loc) return loc=="worn11" and "other-copy" or current(loc) end
+            apply:click();assert(not apply.enabled and calls==9)
+            C_Item.GetItemGUID=current
+            match:click();assert(apply.enabled)
+            worn[11]=710
+            apply:click();assert(not apply.enabled and calls==9)
+            worn[11]=800
+            match:click();assert(apply.enabled)
+        end
+        apply:click();assert(calls==i and worn[expected[i]]==700+i,labels[3].text)
+    end
+    assert(planInput:GetText()=="" and not apply.enabled)
+    C_Container.GetContainerNumSlots=capacity
     C_Item.DoesItemExist,C_Item.GetItemGUID=originalExists,originalGUID
     C_Item.EquipItemByName,C_Container.GetContainerItemInfo=originalEquip,originalInfo
     C_Item.GetItemStats,C_Item.GetItemInfoInstant=originalStats,originalInstant

@@ -110,12 +110,12 @@ def owned_review(raw,views,swaps,snapshot=None):
     review=dict(plans=plans,swaps=singles)
     if snapshot is None:
         return review
-    # Match plan accepts only independent armour slots. Keep all copies until
+    # Match plan accepts armour and jewellery. Keep all copies until
     # after identity checks so a bank item or duplicate cannot hide a fallback.
     candidates=[]
     for changes,preview in zip(swaps,singles):
         slot,_,location=changes[0]
-        if len(changes)==1 and slot in spell_gear.SLOTS and location[0]=='bags':
+        if len(changes)==1 and slot in (*spell_gear.SLOTS,11,12,13,14) and location[0]=='bags':
             candidates.append((changes[0],preview))
     options=[dict(id=raw[k][0]['item_id'],bag=int(k[1]),index=int(k[2]))
              for (_,_,k),_ in candidates]
@@ -123,17 +123,25 @@ def owned_review(raw,views,swaps,snapshot=None):
     review.update(marks=marks,carried={})
     if marks:
         for goal in plans:
-            best={}
+            ranked=[]
             for change,preview in candidates:
                 slot,_,k=change
                 if f'{k[1]}/{k[2]}' not in marks['copies']:
                     continue
                 gain=preview['gains'][goal]
-                if gain>0 and (slot not in best or gain>best[slot][0]):
-                    best[slot]=(gain,change)
+                if gain>0:
+                    ranked.append((gain,change))
+            # Identified jewellery fits either paired slot. Its score is independent
+            # of position, so assign the best copy to the weakest slot first.
+            used=set()
+            best={}
+            for _,change in sorted(ranked,key=lambda entry:(-entry[0],entry[1][0])):
+                slot,_,k=change
+                if slot not in best and k not in used:
+                    best[slot]=change
+                    used.add(k)
             if best:
-                review['carried'][goal]=compare(change for _,change in sorted(
-                    best.values(),key=lambda entry:(-entry[0],entry[1][0])))
+                review['carried'][goal]=compare(best.values())
     return review
 
 
