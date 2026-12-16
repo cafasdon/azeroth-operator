@@ -363,7 +363,7 @@ function AO.GearPanel(panel,button,label)
             reset()
             local text=input:GetText()
             local body=text:match("^AZ1%-([0-9a-f%-]+)$")
-            if not body or #body>169 then return "Paste a gear plan from Sim." end
+            if not body or #body>169 then return "Paste a gear plan from Gear or Sim." end
             for part in (body.."-"):gmatch("([^%-]*)%-") do
                 if #part~=16 then return "Invalid plan. Copy it again." end
             end

@@ -21,6 +21,37 @@ class OwnedReviewTests(unittest.TestCase):
         return dict(item_id=number,required_level=22,equip_location='INVTYPE_'+slot,
                     native_stats={f'ITEM_MOD_{k}_SHORT':v for k,v in stats.items()}),1
 
+    def test_bag_match_uses_best_unique_copy_without_bank_or_paired_items(self):
+        def piece(i,kind='FEET',**stats):
+            row=self.item(i,kind,**stats)[0]
+            row.update(count=1,guid='guid'+str(i),link='item:'+str(i))
+            return row
+
+        snap=dict(character=dict(name='Test',realm='Offline'),
+                  client=dict(build='70938',family='forever',variant='live',interface=16001),
+                  sections=dict(stats=dict(level=22),equipment={},
+                      character_bank={'6':{'1':piece(1,AGILITY=20)}},
+                      bags={'0':{'1':piece(2,AGILITY=15),'2':dict(piece(2,AGILITY=15),guid='other'),
+                                 '3':piece(3,AGILITY=8),'4':piece(4,INTELLECT=7),
+                                 '5':piece(5,'FINGER',AGILITY=12)}}))
+        def review():
+            raw,_=desk.locations(snap)
+            swaps=[]
+            views={k:dict(owned=desk.level_gear.optimise(raw,22,w,direct_swaps=swaps if k=='balanced' else None))
+                   for k,w in desk.finder.PRESETS.items()}
+            return desk.owned_review(raw,views,swaps,snap)
+        report=review()
+        self.assertEqual(report['plans']['balanced']['rows'][0]['after']['id'],1)
+        self.assertEqual(report['carried']['balanced']['gains']['balanced'],80)
+        self.assertEqual(report['carried']['caster']['rows'][0]['after']['id'],4)
+        self.assertNotIn('survival',report['carried'])
+        self.assertEqual(set(report['marks']['copies']),{'0/3','0/4'})
+        reasons=js('reviewCodes','swapOrder','ownedMatch(d.plans.balanced,d.marks).manual',report)
+        self.assertEqual(len(reasons),2)
+        snap['sections']['equipment']['1']=piece(8,'HEAD',INTELLECT=3)
+        del snap['sections']['equipment']['1']['guid']
+        self.assertFalse(review()['carried'])
+
     def test_two_hand_swap_accounts_for_shield_and_role_losses(self):
         raw={('equipment',None,'16'):self.item(1,'WEAPON',STRENGTH=3),
              ('equipment',None,'17'):self.item(2,'SHIELD',STAMINA=5),

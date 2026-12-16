@@ -137,9 +137,11 @@ The [interactive mock](../clients/forever/companion-concept.html) uses
 sample items. Its two panels share demo state only. In play the desk reads
 a saved export, while the addon checks the current bags directly.
 
-### Match a simulated set
+<a id="match-a-simulated-set"></a>
 
-1. In the desktop **Sim** tab, compare sets and select **Copy gear plan**.
+### Match a gear plan
+
+1. In **Gear**, select a bag plan for your goal, or compare sets in **Sim**. Select **Copy gear plan**.
 2. Open **Azeroth** outside combat. Paste the text into the box beside **Match plan**.
 3. Select **Match plan**. Compare the item, bag position and destination with the desktop list.
 4. Select **Equip item** for that swap. If the outcome is uncertain, select **Scan bags** to check it.

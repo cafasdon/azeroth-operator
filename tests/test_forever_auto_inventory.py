@@ -9,6 +9,7 @@ import unittest
 
 from tools.package_addon import render_entries
 from tools.spell_gear import review_marks
+from tools import player_desk as desk
 from tests.test_desk_models import js
 from tools.sync_exports import ordinary
 
@@ -45,7 +46,21 @@ class InventoryRefresh(unittest.TestCase):
             marks=review_marks(snap,items)
             code=js('reviewCodes','swapOrder','reviewCodes(d.marks,d.items)',dict(marks=marks,items=items))
             self.assertRegex(code,r'^AZ1-[a-f0-9]{16}-[a-f0-9]{16}$')
-            result = subprocess.run([str(lua),str(fixture),code],
+            # Feed the role planner's output to the same staged Lua menu.
+            for group in [snap['sections']['equipment'],snap['sections']['bags']['0']]:
+                for item in group.values():
+                    item.update(required_level=1,equip_location='INVTYPE_HEAD' if item['item_id']==601 else 'INVTYPE_FEET',
+                                native_stats=dict(ITEM_MOD_STAMINA_SHORT={500:1,600:4,601:1}[item['item_id']]))
+            raw,_=desk.locations(snap)
+            swaps=[]
+            view=desk.level_gear.optimise(raw,22,direct_swaps=swaps)
+            review=desk.owned_review(raw,{'balanced':dict(owned=view)},swaps,snap)
+            plan_code=js('reviewCodes','swapOrder','''(()=>{
+                const match=ownedMatch(d.carried.balanced,d.marks);
+                return match.manual.length?null:reviewCodes(d.marks,match.items)
+            })()''',review)
+            self.assertEqual(plan_code,code)
+            result = subprocess.run([str(lua),str(fixture),plan_code],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)

@@ -176,6 +176,16 @@ do
         planInput:SetText(bad);match:click();assert(not apply.enabled)
     end
     planInput:SetText(arg[1])
+    -- The same copies in different bag slots must not match the saved plan.
+    local info,guid=C_Container.GetContainerItemInfo,C_Item.GetItemGUID
+    C_Container.GetContainerItemInfo=function(bag,pos)
+        return info(bag,bag==0 and (3-pos) or pos)
+    end
+    C_Item.GetItemGUID=function(loc)
+        return guid(loc=="bag0/1" and "bag0/2" or loc=="bag0/2" and "bag0/1" or loc)
+    end
+    match:click();assert(not apply.enabled and swaps==0)
+    C_Container.GetContainerItemInfo,C_Item.GetItemGUID=info,guid
     name="Other";match:click();assert(not apply.enabled);name="Synthetic"
     bound=false;match:click();assert(not apply.enabled);bound=true
     match:click();assert(apply.enabled and swaps==0,labels[3].text)

@@ -80,7 +80,7 @@ def tracked_inventory(snapshot, account_key):
     return result
 
 
-def owned_review(raw,views,swaps):
+def owned_review(raw,views,swaps,snapshot=None):
     """Score the same physical changes under each goal without exposing links or GUIDs."""
     def key(record):
         return (record['storage'],record['container'],record['slot']) if record else None
@@ -106,7 +106,35 @@ def owned_review(raw,views,swaps):
 
     plans={goal:compare((x['target_slot'],key(x['before']),key(x['after'])) for x in view['owned']['changes'])
            for goal,view in views.items() if view['owned'].get('status')=='ranked'}
-    return dict(plans=plans,swaps=[compare(changes) for changes in swaps])
+    singles=[compare(changes) for changes in swaps]
+    review=dict(plans=plans,swaps=singles)
+    if snapshot is None:
+        return review
+    # Match plan accepts only independent armour slots. Keep all copies until
+    # after identity checks so a bank item or duplicate cannot hide a fallback.
+    candidates=[]
+    for changes,preview in zip(swaps,singles):
+        slot,_,location=changes[0]
+        if len(changes)==1 and slot in spell_gear.SLOTS and location[0]=='bags':
+            candidates.append((changes[0],preview))
+    options=[dict(id=raw[k][0]['item_id'],bag=int(k[1]),index=int(k[2]))
+             for (_,_,k),_ in candidates]
+    marks=spell_gear.review_marks(snapshot,options) if options else None
+    review.update(marks=marks,carried={})
+    if marks:
+        for goal in plans:
+            best={}
+            for change,preview in candidates:
+                slot,_,k=change
+                if f'{k[1]}/{k[2]}' not in marks['copies']:
+                    continue
+                gain=preview['gains'][goal]
+                if gain>0 and (slot not in best or gain>best[slot][0]):
+                    best[slot]=(gain,change)
+            if best:
+                review['carried'][goal]=compare(change for _,change in sorted(
+                    best.values(),key=lambda entry:(-entry[0],entry[1][0])))
+    return review
 
 
 async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b''):
@@ -180,7 +208,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
-                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps))
+                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps,snapshot))
 
 
 def quote_scope(snapshot, account_key):

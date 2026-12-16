@@ -361,7 +361,7 @@ let ownedPick='';
 function ownedPanel(){
  const review=data.ownedReview,owned=data.views[preset].owned;
  if(!review||!owned.status)return '<p>Owned comparison unavailable.</p>';
- const {plans,swaps}=review;
+ const {plans,swaps,carried={},marks}=review;
  const title=k=>k[0].toUpperCase()+k.slice(1);
  const item=x=>{
   if(!x)return 'Empty';
@@ -371,18 +371,29 @@ function ownedPanel(){
  const place=x=>x.storage==='equipment'?names[+x.slot]:
   (x.storage==='bags'?'Bag ':'Character bank ')+x.container+' · slot '+x.slot;
  const options=Object.keys(plans).map(k=>[k,title(k)+' plan · '+plans[k].rows.length+' changes']);
+ const bagPlans=Object.entries(carried).map(([k,p])=>['bag-'+k,title(k)+' · '+p.rows.length+' swaps · '+signed(p.gains[k])+' pts']);
  const singles=swaps.map(({rows,gains},i)=>{
   const x=rows[0].after;
   return [String(i),names[rows[0].slot]+' · '+item(x)+' · '+place(x)+(owned.status==='ranked'?' · '+signed(gains[preset])+' pts':'')]
  }).sort(([a],[b])=>swaps[b].gains[preset]-swaps[a].gains[preset]);
  const selected=ownedPick|| (plans[preset]?.rows.length?preset:singles[0]?.[0]||preset);
- const plan=plans[selected]||swaps[selected];
+ const bagGoal=selected.startsWith('bag-')?selected.slice(4):null;
+ const plan=bagGoal?carried[bagGoal]:plans[selected]||swaps[selected];
+ const goal=bagGoal||(plans[selected]?selected:preset);
+ function handoff(){
+  if(!plan.rows.length)return '';
+  const {items,manual}=ownedMatch(plan,marks);
+  if(manual.length)return `<p>${manual.map(esc).join(' ')} ${!bagGoal&&carried[goal]?btn('Show '+title(goal)+' bag plan','ownedBag-'+goal,'go'):''}</p>`;
+  if(!(plan.gains[goal]>0))return '<p>No point gain for this goal. Preview only.</p>';
+  return bagHandoff({set:{items}},marks,title(goal)+' · '+signed(plan.gains[goal])+' pts · review in game')
+ }
  const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
  const status=owned.status!=='ranked'?'No matching stats for this goal.':
   owned.changes.length?'Best '+preset+' plan · '+owned.changes.length+' changes.':'Keep the scored gear for '+preset+'. Preview alternatives below.';
  return `<article id="ownedPanel"><div class="pair"><h3>Owned gear · level ${L}</h3>${tag(swaps.length+' direct swaps')}</div>
  <p>${status} ${inventory.bags?'Bags saved.':'Bags not captured.'} ${inventory.character_bank?'Character bank saved.':'Character bank not captured.'}</p>
  ${plan?`<label>Inspect a plan or a single swap<select id="ownedPick" style="width:100%;min-width:0;max-width:100%">
+ ${bagPlans.length?`<optgroup label="Bag plans for Match plan">${opts(bagPlans,selected)}</optgroup>`:''}
  <optgroup label="Best owned plans">${opts(options,selected)}</optgroup>
  ${singles.length?`<optgroup label="Single swaps · ${title(preset)} points">${opts(singles,selected)}</optgroup>`:''}</select></label>
  ${!plan.rows.length?'<p>No changes from equipped gear.</p>':`<div class="list">${plan.rows.map(({slot,before,after})=>`<div class="pair"><span><small>${names[slot]}</small><br>${esc(item(before))} → <b class="gold">${after?esc(item(after)):'Clear slot'}</b>
@@ -394,7 +405,7 @@ function ownedPanel(){
   <small>${fmt(base)} → ${fmt(base+n)}</small>${bar(100*base/peak,'var(--gold)')}${bar(100*(base+n)/peak,'var(--sky)')}</div>`
  }).join('')}</div>
  <small>Gold · equipped. Blue · preview. Each goal uses its own weights and scale.</small>
- <p>${Object.entries(plan.stats).map(([k,n])=>tag(stat(k)+' '+signed(n))).join(' ')||'No change in reported stats.'}</p>`}`:''}
+ <p>${Object.entries(plan.stats).map(([k,n])=>tag(stat(k)+' '+signed(n))).join(' ')||'No change in reported stats.'}</p>${handoff()}`}`:''}
  <small>Observed points only. Missing values contribute zero. Confirm proficiency, binding, unique restrictions and effects in game. Shared bank excluded. Nothing is equipped automatically.</small>
  ${owned.locked_slots.length?`<p>Incomplete gear data · skipped groups with ${owned.locked_slots.map(s=>names[s]).join(', ')}</p>`:''}</article>`
 }
@@ -847,6 +858,19 @@ function reviewCodes(marks,items){
   slots.add(item.slot)
  }
  return 'AZ1-'+codes.join('-')
+}
+function ownedMatch(plan,marks){
+ const items=[],manual=new Set();
+ for(const {slot,after} of plan.rows){
+  if(after?.storage==='character_bank')manual.add('Withdraw bank items and refresh the save.');
+  if(!after||after.storage==='equipment'||![1,2,3,5,6,7,8,9,10,15].includes(slot)){
+   manual.add('Review paired slots, hand changes and ranged gear in game.');
+  }else if(after.storage==='bags'){
+   items.push({id:after.id,slot,bag:Number(after.container),index:Number(after.slot)})
+  }
+ }
+ if(items.length&&!reviewCodes(marks,items))manual.add('Check duplicate or unidentified items and refresh the save.');
+ return {items,manual:[...manual]}
 }
 function swapOrder(a,b){
  const targets=items=>items.filter(x=>x.bag==null).length;
@@ -1538,10 +1562,10 @@ function upgradeBoard(report,owned,inventory){
  ${origin(item,slot)}
  ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`).join('')}</div></section>`
 }
-function bagHandoff(row,marks){
+function bagHandoff(row,marks,heading=null){
  const items=row.set.items,code=reviewCodes(marks,items);
- return `<article id="bagHandoff"><div class="label">Best owned · review in game</div>
- <ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>
+ return `<article id="bagHandoff"><div class="label">${esc(heading||'Best owned · review in game')}</div>
+ ${heading?'<p>Follow the slot order above. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
  ${code?`<button class="go" data-copy-plan>Copy gear plan</button>
  <p>Paste into Azeroth → Match plan. Review each item, then click Equip item. Match again after each confirmed swap. Only bound, unique copies qualify.</p>
  <textarea readonly rows="2" aria-label="Gear plan">${code}</textarea><small role="status"></small>`:
@@ -3080,6 +3104,10 @@ document.addEventListener('click',e=>{
   recalculateTrail();render();$('gearTrail').scrollIntoView();return
  }
  if(act==='showGoals'){tab=7;render();$('goals')?.scrollIntoView();return}
+ if(act.startsWith('ownedBag-')){
+  ownedPick='bag-'+act.slice('ownedBag-'.length);
+  $('ownedPanel').outerHTML=ownedPanel();$('ownedPanel').scrollIntoView();return
+ }
  if(act.startsWith('openRef')){
   if(reading&&tab===7)trail.push(reading);else trail=[];
   reading=act.slice(7);showReference();return
