@@ -162,6 +162,18 @@ The search groups partial outfits with equal mana, intellect, power, MP5, trinke
 It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
+### Keep and compare talent paths
+
+Character stores four paths per character in this browser. Select Solo, Dungeon, Raid or PvP before you add points.
+The labels identify plans only. They do not change the encounter or optimise for a particular role.
+A new capture confirms points only when the allocation matches the planned order up to that point.
+If the ranks differ, the desk keeps the old path and leaves it out of Sim. You can replace it with a new plan.
+Browser storage is local. If it is unavailable, plans last only until you close or reload the tab.
+
+For standard gear comparisons in Sim, **Talent paths** uses the shortest remaining plan as the point budget.
+Each path gets the same number of points and uses the current top set, spell ranks and fight settings.
+Retest a full plan to select it and rank gear again. The comparison models supported spell effects only.
+
 ### Follow a talent path in game
 
 After you plan points in Character, use **Copy talent path**. This also works for a path sent from Sim to Character.

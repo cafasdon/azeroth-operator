@@ -39,6 +39,25 @@ class DeskModels(unittest.TestCase):
                 if miss+crit in (0,100):
                     self.assertAlmostEqual(result[1]['deviation'],0)
 
+    def test_resume_paths_only_after_exact_legal_prefix(self):
+        trees=talent_builds.rules()['classes']['shaman']
+        t=dict(points_spent=0,rules_sha256=talent_builds.RULES_SHA256,
+               trees=[dict(nodes=[dict(n,rank=0) for n in tree]) for tree in trees])
+        result=js('talentState','talents(',"""(()=>{
+            const [a,b,c]=d.trees[0].nodes.map(n=>n.definition_id);
+            const code=talentPathCode(d,[a,a,b],'SHAMAN');
+            const resume=(steps,raw=code)=>resumeTalentPath({...d,points_spent:steps.length,
+                trees:talentState(d,steps)},raw,'SHAMAN');
+            return [resume([a]),resume([a,a,b]),resume([b]),resume([a,b]),resume([a,a,b,b]),
+                resume([],code+'x'),resume([],code.replace('SHAMAN','MAGE')),
+                resume([],talentPathCode(d,[c],'SHAMAN')),resume([],talentPathCode(d,Array(6).fill(a),'SHAMAN')),
+                resume([],code.replace(';010102;',';00;')),resume([],code.replace(';000',';001'))]
+        })()""",t)
+        self.assertEqual(result[0],dict(done=1,total=3,steps=[134234,134233]))
+        self.assertEqual(result[1],dict(done=3,total=3,steps=[]))
+        self.assertTrue(all(row['mismatch'] for row in result[2:5]))
+        self.assertEqual(result[5:],[None]*6)
+
     def test_talent_paths(self):
         raw=desk.LABELS.read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),desk.LABEL_SHA)

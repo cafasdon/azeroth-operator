@@ -1,5 +1,7 @@
 # Changelog
 
+- Character remembers four talent paths per character, checks progress on fresh saves and compares equal point budgets in Sim.
+
 - Forever 0.86.0-dev follows talent paths from Character and Sim. The Route book checks live ranks and suggests the next point.
 
 - Forever 0.85.0-dev compares merchant bundles against live bag checklist shortages and shows slot numbers and a coin subtotal.

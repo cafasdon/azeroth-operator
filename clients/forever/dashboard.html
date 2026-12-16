@@ -2528,9 +2528,10 @@ function bindTalentAdvice(box,priority,f){
    if(!best){out.innerHTML+='<p>No tested addition improved spell DPS.</p>';return}
    out.innerHTML+=`<h3>${fmt(best.dps)} DPS · ${difference(best.dps-base)} over start</h3>
     <ol>${best.history.map((step,i)=>`<li>Level ${Math.max(L,data.talents.points_spent+prefix.length+10+i)} · ${esc(step.name)} ${step.rank} · ${fmt(step.dps)} DPS${step.supported?'':' · effect omitted'}</li>`).join('')}</ol>
-    <button type="button">Add to Character and compare gear</button>`;
+    <button type="button">Add to Character and compare gear</button><small> ${pathModes[pathMode]} path</small>`;
    out.querySelector('button').onclick=()=>{
     talentSteps=best.steps.slice();
+    savePath();
     treeIndex=data.talents.trees.findIndex(tree=>tree.nodes.some(n=>n.definition_id===talentSteps.at(-1)));
     testTalentPlan()
    }
@@ -2718,9 +2719,10 @@ function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
     ${projections?`<details open><summary>With the highest projected spell ranks</summary>
      <small>Same path and gear at each step. Changes include level scaling and rank costs. These estimates do not change the recommendation.</small>${projections}</details>`:''}
     <p>Final changes · ${best.history.at(-1).items.map(x=>names[x.slot]+' · '+esc(x.name)).join(' / ')||'Keep equipped gear'}</p>
-    <button type="button">Add to Character and compare outfit</button>`);
+    <button type="button">Add to Character and compare outfit</button><small> ${pathModes[pathMode]} path</small>`);
    out.querySelector('button').onclick=()=>{
     talentSteps=best.steps.slice();
+    savePath();
     treeIndex=tree.trees.findIndex(t=>t.nodes.some(n=>n.definition_id===talentSteps.at(-1)));
     testTalentPlan();
     const next=$('armOutfit');
@@ -3009,6 +3011,7 @@ function runSpells(form){
  ${report.pairLimit?'<p class="gold">Quick search limit reached. Only single upgrades are shown.</p><button type="button" class="go" data-wide>Run full gear search including pairs</button>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ ${pathComparison(priority,f,best)}
  <article id="damageSpread"><h3>How consistent is this gear?</h3>
  <p>Roll misses and critical hits for the same spell order and fight plan. A missed spell loses its ticks. Each landed hit and tick can crit separately. Cast times, base damage and decisions stay fixed.</p>
  <button type="button" class="go" data-trials>Run 2,000 trials</button><div data-spread aria-live="polite"></div></article>
@@ -4463,6 +4466,93 @@ function workshop(){
  <section><h2>What can I use this for?</h2>${c.uses.map(m=>`<details><summary>${esc(m.name)} · ${fmt(m.have)} in bags</summary><p>${esc(m.recipes.join(' · '))}</p></details>`).join('')}</section>`;
 }
 const savedTotals=(data.talents.trees||[]).map(t=>t.nodes.reduce((sum,n)=>sum+n.rank,0));
+const pathModes=['Solo','Dungeon','Raid','PvP'];
+const pathKey=inventory.scope?'azeroth.paths.v1.'+inventory.scope:null;
+let pathMode=0,pathStore=!!pathKey;
+const paths=pathModes.map(()=>({code:null,steps:[],done:0}));
+function loadPaths(){
+ if(!pathStore||!data.talents.trees)return;
+ try{
+  const mode=Number(localStorage.getItem(pathKey));
+  if(Number.isInteger(mode)&&pathModes[mode])pathMode=mode;
+  paths.forEach((slot,i)=>{
+   const code=localStorage.getItem(pathKey+'.'+i);
+   if(code===null)return;
+   const saved=resumeTalentPath(data.talents,code,p.class_token);
+   slot.code=code;
+   if(!saved||saved.mismatch){
+    slot.issue=saved?'Saved ranks differ from this path.':'The stored path is invalid for this build.';
+    return
+   }
+   slot.steps=saved.steps;
+   slot.done=saved.done
+  })
+ }catch{pathStore=false}
+ selectPath(pathMode)
+}
+function selectPath(i){
+ pathMode=i;
+ talentSteps=paths[i].steps.slice();
+ const focus=talentSteps[0];
+ if(focus)treeIndex=data.talents.trees.findIndex(tree=>tree.nodes.some(n=>n.definition_id===focus));
+ if(pathStore)try{localStorage.setItem(pathKey,String(i))}catch{pathStore=false}
+}
+function savePath(replace=false){
+ const slot=paths[pathMode];
+ slot.steps=talentSteps.slice();
+ if(!talentSteps.length)slot.done=0;
+ if(!pathStore||slot.issue&&!replace)return;
+ const key=pathKey+'.'+pathMode;
+ try{
+  if(localStorage.getItem(key)!==slot.code){
+   slot.issue='Another tab changed this plan. Reload to see that version.';
+   slot.conflict=true;
+   return
+  }
+  let code=talentSteps.length?talentPathCode(data.talents,talentSteps,p.class_token):null;
+  if(code&&slot.done){
+   const prior=slot.code.split(';');
+   prior[3]=prior[3].slice(0,slot.done*2)+code.split(';')[3];
+   code=prior.join(';')
+  }
+  if(code===null)localStorage.removeItem(key);
+  else if(code)localStorage.setItem(key,code);
+  else throw Error('Invalid path');
+  slot.code=code;
+  slot.issue=''
+ }catch{pathStore=false}
+}
+function pathComparison(priority,f,best){
+ const choices=paths.map((slot,i)=>({i,steps:slot.steps})).filter(x=>x.steps.length);
+ if(!choices.length)return '';
+ const depth=Math.min(...choices.map(c=>c.steps.length));
+ const run=steps=>{
+  const effects=talentEffects(planRanks(data.talents,steps),data.lab.modifiers);
+  return scoreSets(priority,f,effects,[best.set],new Map()).rows[0]?.dps
+ };
+ const base=run([]);
+ const rows=choices.map(({i,steps})=>({i,steps,score:run(steps.slice(0,depth))}));
+ const peak=Math.max(0,base||0,...rows.map(r=>r.score||0));
+ return `<article id="pathComparison"><h3>Talent paths · next ${depth} ${depth===1?'point':'points'}</h3>
+ <p>Same top set, spells and fight plan. Each path gets ${depth===1?'one point':depth+' points'}. Earliest level ${Math.max(L,data.talents.points_spent+depth+9)}. Current stats and spell ranks stay fixed. Only supported talent effects count.</p>
+ <p>Saved ranks · ${base==null?'invalid gear stats':fmt(base)+' DPS'}</p>
+ ${rows.map(({i,steps,score})=>`<div class="pair"><b>${pathModes[i]} · ${score==null?'invalid gear stats':fmt(score)+' DPS'}</b>
+ ${btn(steps.length===1?'Retest 1 point':'Retest all '+steps.length+' points','trialPath'+i)}</div>
+ ${bar(peak&&score?100*score/peak:0)}
+ <small>${steps.slice(0,depth).map(id=>esc(data.talents.trees.flatMap(tr=>tr.nodes).find(x=>x.definition_id===id).name)).join(' → ')}</small>`).join('')}
+ <p>Retest selects the full path and ranks gear again.</p></article>`
+}
+function pathShelf(){
+ const slot=paths[pathMode],total=slot.done+slot.steps.length;
+ const state=!pathStore?'Browser storage unavailable. Changes stay in this tab.':
+  slot.issue?slot.issue+' Edits stay in this tab.':
+  total?slot.done+' of '+total+' planned points confirmed in your save.':'Choose points to save this path in this browser.';
+ return `<article id="pathShelf"><div class="tools">${pathModes.map((name,i)=>btn(name+(paths[i].issue?' · !':paths[i].steps.length?' · '+paths[i].steps.length:''),'pathMode'+i,i===pathMode?'on':'')).join('')}</div>
+ <p role="status">${esc(state)}</p>
+ ${slot.done?bar(100*slot.done/total):''}
+ ${pathStore&&slot.issue&&!slot.conflict?btn(talentSteps.length?'Replace stored path with these points':'Discard stored path','replacePath'):''}
+ <small>Each path starts at your saved ranks. ${pathStore&&!slot.issue?'This browser saves edits for this character automatically.':'Edits affect only the selected path.'}</small></article>`
+}
 let talentSteps=[],treeIndex=Math.max(0,savedTotals.indexOf(Math.max(...savedTotals)));
 function talentState(t,steps){
  const built=t.trees.map(tree=>({...tree,nodes:tree.nodes.map(n=>({...n}))}));
@@ -4536,12 +4626,41 @@ function talentPathCode(t,steps,token){
  if(path.includes(0)||steps.length+t.points_spent>51)return '';
  return ['AT1',token,nodes.map(n=>n.rank).join(''),path.map(i=>String(i).padStart(2,'0')).join(''),'END'].join(';')
 }
+function resumeTalentPath(t,code,token){
+ if(typeof code!=='string'||code.length>200||!t?.trees)return null;
+ const match=/^AT1;([A-Z]+);([0-5]+);((?:[0-9]{2})+);END$/.exec(code);
+ if(!match||match[1]!==token)return null;
+ const actual=t.trees.flatMap(tr=>tr.nodes),base=match[2].split('').map(Number);
+ if(base.length!==actual.length)return null;
+ const spent=base.reduce((a,b)=>a+b,0),done=t.points_spent-spent;
+ let index=0;
+ const initial={...t,points_spent:spent,trees:t.trees.map(tree=>({...tree,
+  nodes:tree.nodes.map(n=>({...n,rank:base[index++]}))}))};
+ for(const tree of initial.trees)for(const node of tree.nodes){
+  if(node.rank>node.max_rank)return null;
+  if(!node.rank)continue;
+  const prev=tree.nodes[node.prerequisite];
+  if(prev&&prev.rank<prev.max_rank||tree.nodes.reduce((n,x)=>n+(x.row<node.row?x.rank:0),0)<node.row*5)return null
+ }
+ const steps=[],ranks=base.slice();
+ for(const pair of match[3].match(/../g)){
+  const i=Number(pair)-1;
+  const node=talentState(initial,steps).flatMap(tr=>tr.nodes)[i];
+  if(!node||node.lock)return null;
+  if(steps.length<done)ranks[i]++;
+  steps.push(node.definition_id)
+ }
+ if(talentPathCode(initial,steps,token)!==code)return null;
+ if(done<0||done>steps.length||actual.some((n,i)=>n.rank!==ranks[i]))return {mismatch:true,steps};
+ return {done,total:steps.length,steps:steps.slice(done)}
+}
 function talents(t){
  if(!t.trees)return '<section><h2>Talent planner</h2><p>No complete, validated talent allocation in this save.</p></section>';
  const code=talentPathCode(t,talentSteps,data.profile.progress.class_token);
  const trees=talentState(t,talentSteps),tree=trees[treeIndex],spent=t.points_spent+talentSteps.length;
  const next=spent<51?Math.max(L,spent+10):null;
  return `<section id="talentPlan"><div class="pair"><h2>Talent path</h2>${tag(next?'Next point · level '+next:'All points planned')}</div>
+ ${pathShelf()}
  <p>Start with your saved ranks. Choose a talent to plan one point. The reference checks each row and prerequisite. No in-game changes.</p>
  <div class="tools">${trees.map((tr,i)=>btn(tr.name+' · '+tr.total,'tree'+i,i===treeIndex?'on':'')).join('')}</div>
  ${bar(100*spent/51)}
@@ -4998,6 +5117,9 @@ document.addEventListener('click',e=>{
  }
  if(act==='tab7'||act==='findItem'){tab=7;reading='';trail=[];searchText='';scope=act==='findItem'?'i':'';offset=0}
  if(act==='testTalentPlan'){testTalentPlan();return}
+ if(act.startsWith('trialPath')&&paths[n]?.steps.length){selectPath(n);testTalentPlan();return}
+ if(act.startsWith('pathMode')&&pathModes[n])selectPath(n);
+ if(act==='replacePath')savePath(true);
  if(act.startsWith('tree'))treeIndex=n;
  if(act.startsWith('rank')){
   const node=talentState(data.talents,talentSteps)[treeIndex].nodes.find(r=>r.definition_id===n);
@@ -5006,6 +5128,7 @@ document.addEventListener('click',e=>{
  }
  if(act==='undoTalent')talentSteps.pop();
  if(act==='resetTalents')talentSteps=[];
+ if(act.startsWith('rank')||act==='undoTalent'||act==='resetTalents')savePath();
  if(!talentSteps.length&&lastSpellRun?.get('trial')==='-2')lastSpellRun.set('trial','-1');
  if(act==='defaultfight')customFight=null;
  if(act==='gearFill'||act==='gearDirect'||act.startsWith('gearMake')||act.startsWith('gearSource')){
@@ -5221,5 +5344,6 @@ document.addEventListener('input',e=>{
   searchText=e.target.value;reading='';trail=[];offset=0;$('refResults').innerHTML=matches();return
  }
  if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
+loadPaths();
 render();
 </script></body></html>
