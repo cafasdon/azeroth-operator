@@ -55,6 +55,14 @@ pin. The closest point on the current map takes priority when the player
 position is available. Other ties use quest ID. Click again after turn-in.
 **Next turn-in** works independently of desktop routes.
 
+Version 0.77 adds **Copy hunt route** and **Copy supply route**. In
+**Route book**, paste the code and click **Load → Follow**. The add-on
+checks the items at the current stop after bag changes. Hunts include
+equipment and also respond to equipment changes. Supplies use bag totals
+after you withdraw any planned bank items. Checks resume after combat.
+**More items** cycles through long lists. **Pause** stops automatic
+directions. No separate inventory export is necessary for these checks.
+
 Version 0.76 adds **Copy quest route** on the desktop. Paste the code
 in **Route book** and click **Load → Follow**. The launcher shows route
 progress. After every linked hand-in or completion of all matched

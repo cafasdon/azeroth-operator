@@ -280,7 +280,7 @@ function trackedRoute(items){
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
  ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>`).join('')}
  <div class="row">${btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
- ${routeBook(steps)}
+ ${routeBook(steps,'hunt')}
  ${lines?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
  <textarea id="huntPins" aria-label="Item hunt waypoints" readonly rows="3">${esc(lines)}</textarea><small role="status"></small>`:''}
  ${unmapped.length?`<details><summary>No selected stop · ${unmapped.length}</summary>
@@ -2794,7 +2794,8 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   if(m.have==null){unknown.push(m);continue}
   const need=m.total-m.have-m.made;
   if(need<=0||collected.has(m.id))continue;
-  const item={id:m.id,name:m.name,need};
+  // Follow compares the live bag total after withdrawals, not the saved shortfall.
+  const item={id:m.id,name:m.name,need,goal:m.total-m.made};
   remaining.set(m.id,item);
   const saved=shops[m.id];
   let avoided=false,minLevel=Infinity,eligible=false;
@@ -2872,8 +2873,9 @@ function resetSupplies(){
  avoidSources.clear();collectedSupplies.clear()
 }
 function routeBookCode(steps,mode){
- if(!steps.length||steps.length>64||mode!==undefined&&mode!=='objective'&&mode!=='turnin')return '';
- const rows=[],counts=new Map();
+ const collection=mode==='supply'||mode==='hunt';
+ if(!steps.length||steps.length>64||mode!==undefined&&!collection&&mode!=='objective'&&mode!=='turnin')return '';
+ const rows=[],counts=new Map(),items=new Set();
  for(const s of steps){
   const [,map,x,y]=s.spot||[null,s.ui_map_id,s.x_percent,s.y_percent];
   if(!Number.isInteger(map)||map<1||map>999999||
@@ -2883,13 +2885,24 @@ function routeBookCode(steps,mode){
   const item=s.items?.[0],quest=s.quests?.[0];
   const verb={'Buy from':'Buy','Gather from':'Gather','Loot from':'Loot'}[item?.method];
   const source=(verb?verb+' - ':'')+(clean(s.name||s.label)||'Map #'+map);
-  const task=item?(item.need>1?item.need+'x ':'')+(clean(item.name)||'Item #'+item.id):clean(quest?.target||quest?.title);
+  const task=item?(!collection&&item.need>1?item.need+'x ':'')+(clean(item.name)||'Item #'+item.id):clean(quest?.target||quest?.title);
   const extra=(s.items||s.quests||[]).length-1;
   const suffix=extra>0?' +'+extra:'';
   const label=(task?source.slice(0,28)+' / '+clean(task):source).slice(0,60-suffix.length).trim()+suffix;
   const fields=[map,Math.round(x*100),Math.round(y*100)];
-  if(mode){
-   if(!Array.isArray(s.quests)||!s.quests.length)return '';
+  if(collection){
+   if(s.quests!=null||!Array.isArray(s.items)||!s.items.length||s.items.length>32)return '';
+   const keys=[];
+   for(const m of s.items){
+    if(!Number.isInteger(m?.id)||m.id<1||m.id>4294967295||items.has(m.id))return '';
+    const goal=mode==='hunt'&&m.goal===undefined?1:m.goal;
+    if(!Number.isInteger(goal)||goal<1||goal>9999999||mode==='hunt'&&goal!==1)return '';
+    items.add(m.id);
+    keys.push((mode==='hunt'?'H':'B')+m.id+':'+goal)
+   }
+   fields.push(keys.join('+'))
+  }else if(mode){
+   if(s.items!=null||!Array.isArray(s.quests)||!s.quests.length)return '';
    const keys=new Set();
    for(const q of s.quests){
     if(!Number.isInteger(q?.id)||q.id<1||q.id>4294967295)return '';
@@ -2910,7 +2923,7 @@ function routeBookCode(steps,mode){
   }
   rows.push([...fields,label].join(','))
  }
- const code=(mode?'AR2;':'AR1;')+rows.length+';'+rows.join(';')+';END';
+ const code=(collection?'AR3;':mode?'AR2;':'AR1;')+rows.length+';'+rows.join(';')+';END';
  return code.length<=8192?code:''
 }
 function routeBook(steps,mode){
@@ -2919,11 +2932,14 @@ function routeBook(steps,mode){
  const follow=mode&&routeBookCode(steps,mode);
  const panel=(value,title,hint)=>`<div class="routeBook" data-format="${value.slice(0,3)}"><div class="tools"><button class="go" type="button" data-act="routeBook">Copy ${title} · ${steps.length} ${steps.length===1?'stop':'stops'}</button>
  <small role="status"></small></div><small>Azeroth → Route book · ${hint}</small>
- <details><summary>Route code</summary><textarea readonly rows="2" aria-label="${title==='quest route'?'Quest':'Ordered'} route code">${esc(value)}</textarea></details></div>`;
+ <details><summary>Route code</summary><textarea readonly rows="2" aria-label="${title[0].toUpperCase()+title.slice(1)} code">${esc(value)}</textarea></details></div>`;
  const manual=panel(code,'ordered route','Paste and load. Review each stop in order. Use Point for the TomTom arrow. Requires add-on 0.75 or later.');
  if(!follow)return manual;
- const trigger=mode==='objective'?'all matching objective counters are complete':'you turn in every quest at the stop';
- return panel(follow,'quest route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on 0.76 or later.')+
+ const collection=mode==='supply'||mode==='hunt';
+ const trigger=mode==='supply'?'your bags hold the full quantities at the stop. Withdraw planned bank stock first':
+  mode==='hunt'?'every item at the stop is in your bags or equipped':
+  mode==='objective'?'all matching objective counters are complete':'you turn in every quest at the stop';
+ return panel(follow,(collection?mode:'quest')+' route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on '+(collection?'0.77':'0.76')+' or later.')+
   `<details><summary>Manual route · add-on 0.75 or later</summary>${manual}</details>`
 }
 function supplyPanel(stock,shops,quest=null){
@@ -2938,7 +2954,7 @@ function supplyPanel(stock,shops,quest=null){
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
- ${routeBook(steps)}
+ ${routeBook(steps,'supply')}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
  <small>Open TomTom Paste in the addon. Each line is a separate waypoint. TomTom can change the order.</small>
  <textarea readonly rows="3" id="supplyPins" aria-label="Supply waypoints">${esc(lines)}</textarea><small role="status"></small>`:''}

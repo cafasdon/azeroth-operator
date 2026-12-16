@@ -32,6 +32,9 @@ class SupplyRouteTests(unittest.TestCase):
         trip,withdrawals,finished,avoided=result
         self.assertEqual(len(trip['steps']),1)
         self.assertEqual({m['id']:m['need'] for m in trip['steps'][0]['items']},{7:6,3:2})
+        self.assertEqual({m['id']:m['goal'] for m in trip['steps'][0]['items']},{7:12,3:5})
+        code=js('routeBookCode','routeBook(', "routeBookCode(d,'supply')",trip['steps'])
+        self.assertIn(',B7:12+B3:5,',code)
         self.assertEqual([r['take'] for r in withdrawals],[2])
         self.assertEqual([m['id'] for m in finished['unmapped']],[1,2])
         self.assertEqual([m['id'] for m in avoided['unmapped']],[7])
@@ -64,8 +67,31 @@ class SupplyRouteTests(unittest.TestCase):
           return supplyPanel(new Map([[23,{id:23,name:'Silk',total:4,have:1,made:0}]]),d)
         })()""",{'23':dict(at=123,spot=['Map 84',84,12,78,'/tway #84 12 78 Shop'])})
         for token in ('vendorShop23','avoidSupplyshop_84_12_78','gotSupply23',
-                      '3 × Silk','1970-01-01 00:02 UTC','/tway #84 12 78 Shop'):
+                      '3 × Silk','1970-01-01 00:02 UTC','/tway #84 12 78 Shop',
+                      'Copy supply route','AR3;1;84,1200,7800,B23:4,Saved shop visit / Silk;END',
+                      'Withdraw planned bank stock first','AR1;1;84,1200,7800,Saved shop visit / 3x Silk;END'):
             self.assertIn(token,page)
+
+    def test_collection_route_rejects_ambiguous_or_oversized_goals(self):
+        result=js('routeBookCode','supplyPanel',"""(()=>{
+          const stop=(...items)=>({spot:['Map',1,2,3],name:'Shop',items});
+          const item={id:7,goal:3},one=stop(item),many=n=>stop(...Array.from({length:n},(_,i)=>({id:i+1,goal:1})));
+          const huge=Array.from({length:64},(_,i)=>stop(...Array.from({length:32},(_,j)=>({id:i*32+j+1,goal:1}))));
+          const mixed={...one,quests:[{id:1}]};
+          const bad=[[one,one],[stop(item,item)],[many(33)],[stop()],[mixed],huge,
+            ...[0,-1,1.1,4294967296,'2'].map(id=>[stop({...item,id})]),
+            ...[0,-1,1.1,10000000,'2',undefined,null].map(goal=>[stop({...item,goal})])];
+          globalThis.esc=String;
+          return [bad.every(steps=>!routeBookCode(steps,'supply')),
+            !routeBookCode([mixed],'turnin')&&!routeBookCode([one],'hunt'),
+            routeBookCode([many(32)],'supply').startsWith('AR3;'),
+            routeBookCode([stop({id:4294967295,goal:9999999})],'supply'),
+            routeBook([many(33)],'supply')]
+        })()""",{})
+        self.assertEqual(result[:3],[True,True,True])
+        self.assertIn('B4294967295:9999999',result[3])
+        self.assertIn('Copy ordered route',result[4])
+        self.assertNotIn('AR3;',result[4])
 
     def test_item_hunt_exact_variant_level_and_alternate_stops(self):
         def point(name,**kw):
@@ -89,6 +115,13 @@ class SupplyRouteTests(unittest.TestCase):
         r=route()
         self.assertEqual([s['key'] for s in r['steps']],['n3'])
         self.assertEqual([m['id'] for m in r['steps'][0]['items']],[2,5])
+        page=js('routeBookCode','supplyPanel',"""(()=>{
+          globalThis.esc=String;
+          return routeBook(d,'hunt')
+        })()""",r['steps'])
+        self.assertIn('Copy hunt route',page)
+        self.assertIn('AR3;1;1,1000,1000,H2:1+H5:1,',page)
+        self.assertIn('AR1;1;',page)
         self.assertEqual({m['id']:m['reason'] for m in r['unmapped']},
                          {1:'Guide level 60',3:'Guide name differs',4:'Catalogue level 23',6:'No Guide record'})
         self.assertEqual(route(['n3'])['steps'][0]['key'],'n4')
@@ -108,6 +141,7 @@ class SupplyRouteTests(unittest.TestCase):
         result=self.route(stock,records)
         self.assertEqual([s['key'] for s in result['steps']],['n2'])
         self.assertEqual([i['need'] for i in result['steps'][0]['items']],[2,2])
+        self.assertEqual([i['goal'] for i in result['steps'][0]['items']],[3,3])
         self.assertEqual(result['unknown'],[stock[2]])
         self.assertEqual([m['id'] for m in result['unmapped']],[5])
         for options in [dict(skip=['n2']),dict(vendorsOnly=True)]:

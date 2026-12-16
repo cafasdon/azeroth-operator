@@ -19,20 +19,37 @@ local function questKeys(keys)
     return checks
 end
 
+local function stockKeys(keys,seen)
+    local checks={}
+    for token in (keys.."+"):gmatch("([^+]*)%+") do
+        local tag,id,n=token:match("^([BH])([1-9]%d*):([1-9]%d*)$")
+        if not id or #id>10 or tonumber(id)>4294967295 or #n>7 or (tag=="H" and n~="1")
+            or seen[id] or (seen.mode and seen.mode~=tag) or #checks>=32 then return end
+        seen[id],seen.mode=true,tag
+        checks[#checks+1]={id=tonumber(id),count=tonumber(n),kind=tag=="B" and "supply" or "hunt"}
+    end
+    return checks
+end
+
 function AO.ParseRouteBook(text)
     if type(text)~="string" or #text>8192 then return end
-    local version,count,pos=text:match("^AR([12]);([1-9]%d?);()")
+    local version,count,pos=text:match("^AR([123]);([1-9]%d?);()")
     if version=="1" and #text>6000 then return end
     count=tonumber(count)
     if not count or count>64 then return end
     local rows,turnIn,expected={},nil,{}
     for i=1,count do
         local stop=text:find(";",pos,true)
-        if not stop or stop-pos>560 then return end
+        if not stop or stop-pos>752 then return end
         local map,x,y,label=text:sub(pos,stop-1):match("^(%d+),(%d+),(%d+),(.+)$")
         if not map or #map>6 or #x>5 or #y>5 then return end
         local checks
-        if version=="2" then
+        if version=="3" then
+            local keys
+            keys,label=label:match("^([^,]+),(.+)$")
+            checks=keys and stockKeys(keys,expected)
+            if not checks or #checks==0 then return end
+        elseif version=="2" then
             local keys
             keys,label=label:match("^([^,]+),(.+)$")
             checks=keys and questKeys(keys)
@@ -48,7 +65,7 @@ function AO.ParseRouteBook(text)
         if #label>60 or not label:match("^[A-Za-z0-9 ._#'():+/%-]+$") or not label:find("%S") then return end
         map,x,y=tonumber(map),tonumber(x),tonumber(y)
         if map<1 or x>10000 or y>10000 then return end
-        rows[i]={map=map,x=x/10000,y=y/10000,label=label,checks=checks}
+        rows[i]={map=map,x=x/10000,y=y/10000,label=label,checks=checks,stock=version=="3"}
         pos=stop+1
     end
     if text:sub(pos)=="END" then return rows end
@@ -80,7 +97,52 @@ local function objectiveDone(check)
     return matches==check.count
 end
 
-local function complete(row,turned)
+-- Count actual bag stacks once per update. Bank contents are not carried.
+local function inventory(hunt)
+    local counts={}
+    local last=public(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or public(NUM_BAG_SLOTS)
+    assert(type(last)=="number" and last%1==0 and last>=0 and last<=64)
+    for bag=0,last do
+        local size=public(C_Container.GetContainerNumSlots(bag))
+        assert(type(size)=="number" and size%1==0 and size>=0 and size<=1024)
+        for slot=1,size do
+            local item=public(C_Container.GetContainerItemInfo(bag,slot))
+            if item then
+                local id,n=public(item.itemID),public(item.stackCount)
+                assert(not public(item.isLocked) and type(id)=="number" and id>0 and id%1==0
+                    and type(n)=="number" and n%1==0 and n>=1 and n<=4294967295)
+                counts[id]=(counts[id] or 0)+n
+            end
+        end
+    end
+    if hunt then
+        local function equipped(slot)
+            local id=public(GetInventoryItemID("player",slot))
+            if id then counts[id]=1 end -- Hunts only need one copy.
+        end
+        for slot=1,19 do equipped(slot) end
+        if C_Container.ContainerIDToInventoryID then
+            for bag=1,last do
+                local slot=public(C_Container.ContainerIDToInventoryID(bag))
+                if type(slot)=="number" and slot%1==0 and slot>19 and slot<=255 then equipped(slot) end
+            end
+        end
+    end
+    return counts
+end
+
+local function itemName(id)
+    local name=public(C_Item.GetItemInfo(id))
+    if type(name)=="string" and #name<=23 and not name:find("[|%c]") then return name end
+end
+
+local function complete(row,turned,counts)
+    if row.stock then
+        for _,check in ipairs(row.checks) do
+            if not counts or (counts[check.id] or 0)<check.count then return false end
+        end
+        return true
+    end
     for _,check in ipairs(row.checks) do
         if not turned[check.id] then
             if not check.kind then return false end
@@ -139,13 +201,42 @@ local function openBook(panel,button,height,launcher)
     local title=line(-122,"GameFontNormal","")
     local coords=line(-178,"GameFontHighlightSmall","")
     local feedback=line(-272,"GameFontHighlightSmall","")
-    line(-310,"GameFontNormal","Coming up")
+    local heading=line(-310,"GameFontNormal","Coming up")
     local upcoming=line(-334,"GameFontHighlightSmall","")
     local state=line(78-height,"GameFontHighlightSmall","")
     local progress=launcher:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     progress:SetPoint("TOP",launcher,"BOTTOM",0,-2)
     local rows,index,back,nextStop,send,follow
     local following,turned,watching=false,{},false
+    local counts,more,page
+    local function scan()
+        counts=nil
+        if not rows or not rows[1].stock or InCombatLockdown() then return end
+        local ok,result=pcall(inventory,rows[1].checks[1].kind=="hunt")
+        if ok then counts=result end
+    end
+    local function showStock(row)
+        local missing={}
+        for _,check in ipairs(row.checks) do
+            if not counts or (counts[check.id] or 0)<check.count then missing[#missing+1]=check end
+        end
+        local pages=math.max(1,math.ceil(#missing/3))
+        if not page or page>pages then page=1 end
+        local lines={}
+        for i=3*page-2,math.min(3*page,#missing) do
+            local check=missing[i]
+            local ok,name=pcall(itemName,check.id)
+            local have=counts and (counts[check.id] or 0) or "?"
+            lines[#lines+1]=have.."/"..check.count.."  "..(ok and name or "#"..check.id)
+        end
+        heading:SetText(not counts and "Counts unavailable" or #missing==0 and "Stop covered" or
+            (row.checks[1].kind=="hunt" and "Bags and equipment" or "In bags").." - "..#missing.." missing")
+        upcoming:SetText(table.concat(lines,"\n"))
+        if pages>1 then
+            more:SetText("More items  "..page.."/"..pages)
+            more:Show()
+        else more:Hide() end
+    end
     local function preview(message)
         local row=rows and rows[index]
         title:SetText(row and row.label or "No route loaded")
@@ -160,6 +251,15 @@ local function openBook(panel,button,height,launcher)
         for _,check in ipairs(row and row.checks or {}) do
             if check.count and check.count>1 then grouped=true end
         end
+        if row and row.stock then
+            state:SetText(following and "Following inventory changes. Pause before spending materials." or
+                "Follow checks live quantities. Withdraw planned bank stock first.")
+            feedback:SetText(message)
+            showStock(row)
+            return
+        end
+        more:Hide()
+        heading:SetText("Coming up")
         state:SetText(following and grouped and "Needs all counters of this type. For another location use Next, then Follow." or
             following and "Following quest progress until paused or reloaded." or
             watching and "Follow updates TomTom after quest progress. Back and Next pause it." or
@@ -181,25 +281,33 @@ local function openBook(panel,button,height,launcher)
     local function advance(start)
         if not following or InCombatLockdown() then return end
         local previous=index
-        while complete(rows[index],turned) do
+        scan()
+        while complete(rows[index],turned,counts) do
             if index==#rows then
                 following=false
-                preview("No more quest stops. Existing pins stay on the map.")
+                preview("No more stops. Existing pins stay on the map.")
                 return
             end
             index=index+1
         end
-        if start or index~=previous then dispatch() end
+        if start or index~=previous then
+            page=1
+            dispatch()
+        elseif rows[index].stock then showStock(rows[index]) end
     end
     book:SetScript("OnEvent",function(_,event,id)
         if not watching then return end
         if event=="QUEST_TURNED_IN" and (not issecretvalue or not issecretvalue(id)) and type(id)=="number" then
             turned[id]=true
         end
+        if not following and rows[1].stock and book:IsShown() and not InCombatLockdown() then
+            scan()
+            showStock(rows[index])
+        end
         advance(false)
     end)
     local function reset()
-        following,turned,rows=false,{},nil
+        following,turned,rows,counts,page=false,{},nil,nil,1
         if watching then book:UnregisterAllEvents() end
         watching=false
     end
@@ -216,13 +324,20 @@ local function openBook(panel,button,height,launcher)
         rows,index=AO.ParseRouteBook(input:GetText()),1
         if rows and rows[1].checks then
             watching=pcall(function()
-                book:RegisterEvent("QUEST_TURNED_IN")
-                book:RegisterEvent("QUEST_LOG_UPDATE")
+                if rows[1].stock then
+                    book:RegisterEvent("BAG_UPDATE_DELAYED")
+                    if rows[1].checks[1].kind=="hunt" then book:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") end
+                else
+                    book:RegisterEvent("QUEST_TURNED_IN")
+                    book:RegisterEvent("QUEST_LOG_UPDATE")
+                end
                 book:RegisterEvent("PLAYER_REGEN_ENABLED")
             end)
             if not watching then book:UnregisterAllEvents() end
         end
-        preview(watching and "Follow quest progress or use Point for one stop." or
+        scan()
+        preview(watching and rows[1].stock and "Follow inventory changes or use Point for one stop." or
+            watching and "Follow quest progress or use Point for one stop." or
             rows and "Use Point to select this stop in TomTom." or "Invalid route. Copy the entire route code again.")
     end)
     half(74,-86,"Clear","Forget the route. Existing TomTom pins stay on the map.",function()
@@ -233,20 +348,29 @@ local function openBook(panel,button,height,launcher)
     end)
     back=half(-74,-200,"Back","Preview the previous stop without changing TomTom.",function()
         following=false
-        index=index-1
+        index,page=index-1,1
+        scan()
         preview("Preview only. Click Point for directions.")
     end)
     nextStop=half(74,-200,"Next","Preview the next stop without changing TomTom.",function()
         following=false
-        index=index+1
+        index,page=index+1,1
+        scan()
         preview("Preview only. Click Point for directions.")
     end)
     send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",dispatch)
     local close=button(book,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
-    follow=half(74,-234,"Follow","Follow quest stops in TomTom, even with the book closed. Click Pause to stop. No movement.",function()
+    follow=half(74,-234,"Follow","Follow stops in TomTom, even with the book closed. Click Pause to stop. No movement.",function()
         following=not following
         if following then advance(true) else preview("Paused. Use Follow to resume.") end
+    end)
+    more=button(book,-404,"More items","Cycle through outstanding items at this stop.",function()
+        page=page+1
+        showStock(rows[index])
+    end)
+    book:SetScript("OnShow",function()
+        if rows and rows[1].stock then scan(); showStock(rows[index]) end
     end)
     input:SetScript("OnTextChanged",function()
         reset()

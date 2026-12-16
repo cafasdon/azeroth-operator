@@ -60,6 +60,25 @@ The launcher shows the active stop even when the menu is closed.
 updates until combat ends. The arrow can stay on a corpse marker. The
 add-on never moves your character or turns in quests.
 
+For item hunts, choose **Copy hunt route**. For quest supplies and craft
+materials, choose **Copy supply route**. Paste the route into **Route
+book** in Forever 0.77 or later. Select **Load**, then **Follow**.
+
+The book lists the items still needed at this stop. **More items**
+cycles through groups of three. An item ID stands in for an unavailable
+name. Hunt routes count a matching item ID in bags or equipment,
+including equipped bags when the game exposes their slots.
+Check the exact variant yourself. Supply routes count bag stacks only.
+Withdraw planned bank stock first. For example, if the shopping list
+shows six more cloth and you already have four, the book waits for ten.
+Gather all supplies before you craft. Follow does not revisit earlier
+stops when you spend materials.
+
+Follow checks every item at the stop before it requests the next TomTom
+pin. It skips stops already covered. Unknown counts cannot complete a
+stop. Progress means you collected the items, not that a quest credited
+them. Unmapped items stay on the desktop list.
+
 For manual directions choose **Copy ordered route** on a turn-in trail, objective trail, item
 hunt, quest supply route or craft supply route. The code includes up to
 64 stops in display order. Checked stops stay out of the copy.

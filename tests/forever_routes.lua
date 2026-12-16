@@ -147,4 +147,73 @@ do
     assert(not events.QUEST_TURNED_IN and not follow.enabled)
     hide:click()
     C_QuestLog=oldAPI
+
+    for _,bad in ipairs({"B0:2","B1:0","B1:10000000","B1:1+B1:1","H1:2","H1:1+B2:2","T1","B22:2+"}) do
+        assert(not parse("AR3;1;1,2,3,"..bad..",One;END"),bad)
+    end
+    assert(not parse("AR3;2;1,2,3,B1:1,A;1,2,3,B1:2,B;END"))
+    assert(not parse("AR3;2;1,2,3,B1:1,A;1,2,3,H2:1,B;END"))
+    local savedBags,savedInfo,savedWorn=C_Container,C_Item.GetItemInfo,GetInventoryItemID
+    local stacks={[0]={{itemID=1,stackCount=2},{itemID=2,stackCount=1}},
+                  [1]={{itemID=1,stackCount=4}},[-1]={{itemID=1,stackCount=10}}}
+    C_Container={
+        GetContainerNumSlots=function(bag) return #(stacks[bag] or {}) end,
+        GetContainerItemInfo=function(bag,slot) return stacks[bag][slot] end,
+    }
+    local worn=1
+    C_Container.ContainerIDToInventoryID=function(bag) return 19+bag end
+    GetInventoryItemID=function(_,slot)
+        if slot==5 then return worn elseif slot==20 then return 4240 end
+    end
+    C_Item.GetItemInfo=function(id) if id==1 then return "Silk" end end
+    sent={}
+    TomTom.AddWaypoint=function(_,map) return {map=map} end
+    start:click()
+    planInput:SetText("AR3;3;77,1,2,B1:7+B2:1,Silk;88,1,2,B3:2,Thread;99,1,2,B4:1,Oil;END")
+    load:click()
+    local list=labels[n+7]
+    assert(list.text=="6/7  Silk" and follow.enabled and not events.QUEST_LOG_UPDATE)
+    follow:click()
+    assert(#sent==1 and sent[1]==77)
+    stacks[0][1].stackCount=3
+    stacks[0][1].isLocked=true
+    fire("BAG_UPDATE_DELAYED")
+    assert(#sent==1 and list.text:find("?/7",1,true))
+    stacks[0][1].isLocked=false
+    stacks[0][2]=nil
+    fire("BAG_UPDATE_DELAYED")
+    assert(#sent==1 and list.text=="0/1  #2")
+    stacks[0][2]={itemID=2,stackCount=1}
+    fire("BAG_UPDATE_DELAYED")
+    assert(#sent==2 and sent[2]==88 and list.text=="0/2  #3")
+    hide:click()
+    combat=true
+    stacks[1][2]={itemID=3,stackCount=2}
+    fire("BAG_UPDATE_DELAYED")
+    assert(#sent==2)
+    combat=false
+    fire("PLAYER_REGEN_ENABLED")
+    assert(#sent==3 and sent[3]==99)
+    start:click()
+    planInput:SetText("AR3;2;11,1,2,H1:1+H4240:1,One;22,1,2,H7:1,Seven;END")
+    load:click()
+    stacks={}
+    follow:click()
+    assert(#sent==4 and sent[4]==22 and list.text=="0/1  #7")
+    worn=7
+    fire("PLAYER_EQUIPMENT_CHANGED")
+    assert(#sent==4 and follow.text=="Follow" and feedback.text:find("No more"))
+    planInput:SetText("AR3;1;1,1,1,B4240:1,Bag;END")
+    load:click()
+    assert(list.text=="0/1  #4240")
+    planInput:SetText("AR3;1;1,1,1,B1:1+B2:1+B3:1+B4:1,Market;END")
+    load:click()
+    local more=buttons[24]
+    assert(more.shown and list.text:find("Silk"))
+    more:click()
+    assert(list.text=="0/1  #4")
+    clear:click()
+    assert(not more.shown and not events.BAG_UPDATE_DELAYED)
+    hide:click()
+    C_Container,C_Item.GetItemInfo,GetInventoryItemID=savedBags,savedInfo,savedWorn
 end
