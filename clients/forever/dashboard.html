@@ -601,6 +601,9 @@ function measuredSpells(fight,spells,t){
  }
  const total=key=>rows.reduce((sum,x)=>sum+x[key],0);
  const actual=total('actual'),expected=total('expected');
+ return {actual,expected,ignored,priority:observedPriority(rows),rows}
+}
+function observedPriority(rows){
  const totals=new Map(),families=new Map();
  for(const {s,actual} of rows)totals.set(s,(totals.get(s)||0)+actual);
  for(const [s,damage] of totals){
@@ -610,15 +613,37 @@ function measuredSpells(fight,spells,t){
   family.damage+=damage;
   families.set(s.name,family);
  }
- const priority=[...families.values()].sort((a,b)=>b.damage-a.damage).slice(0,3).map(x=>x.s);
- return {actual,expected,ignored,priority,rows}
+ return [...families.values()].sort((a,b)=>b.damage-a.damage).slice(0,3).map(x=>x.s)
 }
-function fromEncounter(fight,spells,priority){
+function fromEncounter(fight,spells,priority=spells){
  if(fight.targets!==1||fight.duration_ms<1000||fight.duration_ms>300000||!priority.length)return null;
  const power=fight.start.power||{},schools=[...new Set(spells.map(s=>s.school))];
  if(!schools.every(k=>power[k]!=null))return null;
  const base=Math.min(...schools.map(k=>power[k]));
  return {base,offset:Object.fromEntries(schools.map(k=>[k,power[k]-base]))}
+}
+function recordedSetup(plan,fights,spells){
+ if(!plan?.length||!spells.length)return null;
+ const powers=[],rows=[];
+ let outside=0;
+ for(const step of plan){
+  const fight=fights[fights.length-step.number];
+  if(!fight?.hits||!fromEncounter(fight,spells))return null;
+  powers.push(fight.start.power);
+  for(const [id,parts] of Object.entries(fight.hits)){
+   const s=spells.find(x=>x.id===Number(id));
+   for(const [kind,hit] of Object.entries(parts)){
+    if(kind==='direct'?s?.direct:kind==='periodic'&&s?.dot)rows.push({s,actual:hit.damage});
+    else outside+=hit.damage
+   }
+  }
+ }
+ const priority=observedPriority(rows);
+ if(!priority.length)return null;
+ const schools=[...new Set(spells.map(s=>s.school))];
+ const base=Math.min(...powers.flatMap(p=>schools.map(k=>p[k])));
+ const offsets=powers.map(p=>Object.fromEntries(schools.map(k=>[k,p[k]-base])));
+ return {base,offsets,priority,outside,matched:rows.reduce((sum,r)=>sum+r.actual,0)}
 }
 function recordedPlans(fights=[]){
  // Meter rows arrive newest first. Never bridge a discarded interval.
@@ -662,8 +687,14 @@ function fightMix(f){
 function pullSequence(priority,f,t,detail=false){
  const state={nextPull:0,lastEnd:0},pulls=[];
  let damage=0,time=0;
- for(const {seconds,count,gap=f.gap,number} of f.mix){
+ for(const {seconds,count,gap=f.gap,number,offset} of f.mix){
   const fight={...f,seconds,gap};
+  if(offset){
+   // Costs and cooldowns persist. Recompute damage when the school powers change.
+   fight.schoolOffset=offset;
+   if(state.offset!==offset)state.choices=null;
+   state.offset=offset
+  }
   for(let i=0;i<count;i++){
    const run=castSequence(priority,fight,t,state);
    damage+=run.total;
@@ -1143,7 +1174,9 @@ function mixControls(){
  <div class="tools"><label>Sequence<select name="recordedPlan">${opts(choices,0)}</select></label>
  <label>Rest timing<select name="fixedRest"><option value="0">Estimate from finish times</option><option value="1">Use a fixed rest</option></select></label></div>
  <p>Uses saved durations in order. Finish times have one-second precision. Check rests below. Only consecutive single-target fights of 1–300 seconds with gaps up to five minutes qualify.</p>
- <small>Only timing comes from the sequence. Check your spell order, power, mana and effects. The last pull sets the main timeline.</small></fieldset>
+ <button type="button" class="go" data-useplan>Use recorded ranks and power</button>
+ <p id="planStatus" role="status"></p>
+ <small>Timing only by default. Import suggests up to three spells from damage totals, uses each pull’s starting power and clears extra effects and talent trials. Check mana, range, movement and crit. The last pull sets the main timeline.</small></fieldset>
  <p id="independentNote">Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</p>
  <fieldset id="pullFields" hidden disabled><legend>Resources between pulls</legend>
  <div class="tools"><label>Rest between pulls (s)<br><input type="number" name="gap" min="0" max="300" value="5" step="any" required></label>
@@ -1533,7 +1566,25 @@ function runSpells(form){
  const source=fight&&fromEncounter(fight,lab.spells,priority);
  const schools={2:'Holy',4:'Fire',8:'Nature',16:'Frost',32:'Shadow',64:'Arcane'};
  $('pullInfo').innerHTML='';
- if(source){
+ if(f.pull===-2&&f.mix[0]?.number){
+  const setup=recordedSetup(f.mix,data.meter.fights,lab.spells);
+  if(!setup){box.textContent='Recorded power unavailable. Select a new sequence.';return}
+  const colours={2:'#ffe485',4:'#fc7843',8:'#86cf58',16:'#79caff',32:'#be85f8',64:'#fa94db'};
+  const peak=Math.max(1,...setup.offsets.flatMap(offset=>Object.values(offset).map(n=>f.power+n)));
+  const profiles=new Map();
+  f.mix.forEach((row,i)=>{
+   const offset=setup.offsets[i],key=JSON.stringify(offset);
+   if(!profiles.has(key))profiles.set(key,offset);
+   row.offset=profiles.get(key)
+  });
+  $('pullInfo').innerHTML=`<article><div class="label">Recorded power · ${f.mix.length} pulls</div>
+  <p>Suggested from damage totals · ${setup.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}. The meter does not record cast order. Your priority selectors control the simulation.</p>
+  <small>${fmt(setup.matched)} supported spell damage · ${fmt(setup.outside)} outside the model. Base ${setup.base}. Changes to base power affect all pulls. Added effects may overlap recorded bonuses.</small>
+  <details><summary>Starting power by school · equipped</summary>
+  ${f.mix.map(row=>`<div class="tools"><b>Fight #${row.number}</b>
+   ${Object.entries(row.offset).map(([k,v])=>`<div class="grow" style="min-width:96px"><small>${schools[k]} · ${fmt(f.power+v)}</small>${bar(100*(f.power+v)/peak,colours[k])}</div>`).join('')}</div>`).join('')}</details>
+  <button type="button" data-forgetfight>Use one base power for all pulls</button></article>`
+ }else if(source){
   f.schoolOffset=source.offset;
   $('pullInfo').innerHTML=`<article><div class="label">Starting power · ${esc(fight.utc)} · fight #${data.meter.fights.length-f.pull}</div>
   <p>${Object.entries(source.offset).map(([k,v])=>schools[k]+' '+fmt(f.power+v)).join(' · ')}</p>
@@ -1664,6 +1715,11 @@ document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDe
 document.addEventListener('input',e=>{
  if(e.target.name==='useSource')toggleTrinket(e.target.form);
  if(e.target.name==='motion')toggleMovement(e.target.form);
+ if(['multi','recordedPlan'].includes(e.target.name)){
+  const pull=$('spellForm').elements.namedItem('pull');
+  if(pull.value==='-2'){pull.value='-1';$('pullInfo').innerHTML=''}
+  $('planStatus').textContent=''
+ }
  if(['multi','shortCount','longCount','fixedRest'].includes(e.target.name))toggleMix($('spellForm'));
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
@@ -1688,14 +1744,29 @@ function measuredPanel(f){
  ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals. The meter does not record cast order.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
 }
 document.addEventListener('click',e=>{
- if(!e.target.closest('[data-usefight]'))return;
- const form=$('spellForm'),fight=data.meter.fights[encounter];
- const {priority}=measuredSpells(fight,data.lab.spells,spellTalents());
- const source=fromEncounter(fight,data.lab.spells,priority);
- if(!source)return;
+ const sequence=e.target.closest('[data-useplan]');
+ if(!sequence&&!e.target.closest('[data-usefight]'))return;
+ const form=$('spellForm'),fights=data.meter.fights,spells=data.lab.spells;
  const set=(key,value)=>{const el=form.elements.namedItem(key);if(el)el.value=value};
- set('multi',0);set('planSeconds','');toggleMix(form);
- set('pull',encounter);set('seconds',fight.duration_ms/1000);set('power',source.base);set('trial',-1);
+ let priority,source;
+ if(sequence){
+  source=recordedSetup(recordedPlans(fights)[form.elements.namedItem('recordedPlan').value],fights,spells);
+  if(!source){
+   $('planStatus').textContent='Needs hit records and power for all supported schools on every pull, plus some supported spell damage. You can still compare timing alone.';
+   return
+  }
+  $('planStatus').textContent='';
+  priority=source.priority;
+  set('pull',-2)
+ }else{
+  const fight=fights[encounter];
+  priority=measuredSpells(fight,spells,spellTalents()).priority;
+  source=fromEncounter(fight,spells,priority);
+  if(!source)return;
+  set('multi',0);set('planSeconds','');toggleMix(form);
+  set('pull',encounter);set('seconds',fight.duration_ms/1000)
+ }
+ set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
  for(const key of ['buff','vulnerability','phaseFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
  toggleTrinket(form);

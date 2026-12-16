@@ -545,9 +545,26 @@ duration from the interval between finishes. It carries subsecond
 rounding errors forward to avoid repeated extra recovery. Select
 **Use a fixed rest** to test another pace.
 
-The recorder supplies timing only. Check the initial mana, spell power,
-buffs and priority. Each gear set uses the same sequence with one mana
-pool and continuous cooldowns. The final pull supplies the main timeline
+By default, the recorder supplies timing only. Select **Use recorded ranks
+and power** to compare immediately with the saved talent setup. Each pull
+must have hit records and starting power for every supported spell school.
+The simulator needs some supported spell damage across the sequence.
+It ranks spell families by total recorded damage and suggests up to three.
+Each family uses the rank with the most damage. You can edit this priority.
+The meter cannot determine the original cast order.
+
+Open **Starting power by school** to compare pulls. Each set adds its gear
+changes to the power at the start of each pull. The lowest recorded power
+is the base. Edits to the base affect every school and pull. Use **Use one
+base power for all pulls** to drop the differences. A new sequence or a
+different fight plan drops them too. The selected ranks and base stay
+in the form.
+
+Import clears named effects, manual extra power, target modifiers, timed
+trinkets and talent trials. Recorded power can already include temporary
+buffs. Check mana, regeneration, range, movement, crit and miss chance.
+Each gear set uses the same sequence with one mana pool and continuous
+cooldowns. The final pull supplies the main timeline
 for movement and target phases. Compare each simulated pull with equipped
 gear and open the cast logs to inspect mana and cooldown effects.
 

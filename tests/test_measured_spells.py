@@ -57,6 +57,39 @@ class MeasuredSpells(unittest.TestCase):
                 self.fight[k]=v
                 self.assertIsNone(self.report()['source'])
 
+    def sequence(self,second):
+        rows=[dict(second,finished=110,duration_ms=3000),dict(self.fight,finished=100,duration_ms=3000)]
+        return js('castSequence','spellTalents',"""(()=>{
+            const plan=recordedPlans(d.rows)[0],setup=recordedSetup(plan,d.rows,d.spells);
+            if(!setup)return null;
+            const f={mana:120,mp5:0,distance:0,crit:0,miss:0,buff:0,vulnerability:0,power:setup.base};
+            useRecordedPlan(f,plan);
+            f.mix.forEach((row,i)=>row.offset=setup.offsets[i]);
+            const t=talentEffects({},{}),order=d.spells.filter(s=>s.id===915);
+            const run=pullSequence(order,f,t,true);
+            const gear=compareSpells(order,f,t,[[{mana:0,mp5:0,intellect:0,power:4}]]).rows[0];
+            return {...setup,damage:run.pulls.map(p=>p.total),mana:run.pulls.map(p=>p.mana),top:gear.dps}
+        })()""",dict(rows=rows,spells=self.spells))
+
+    def test_sequence_uses_each_school_and_preserves_mana(self):
+        second=dict(self.fight,start=dict(power={'4':35,'8':60}),
+                    hits={'403':dict(direct=dict(count=2,critical=0,damage=250)),
+                          '8052':dict(periodic=dict(count=3,critical=0,damage=300))})
+        result=self.sequence(second)
+        self.assertEqual([s['id'] for s in result['priority']],[403,8052])
+        self.assertEqual((result['matched'],result['outside']),(805,100))
+        self.assertEqual(result['offsets'],[{'4':0,'8':10},{'4':35,'8':60}])
+        self.assertEqual(result['mana'],[60,0])
+        for damage,power in zip(result['damage'],[10,60]):
+            self.assertAlmostEqual(damage,74+.714*power,places=5)
+        self.assertAlmostEqual(result['top'],(148+.714*(14+64))/6,places=5)
+
+    def test_sequence_rejects_incomplete_power_or_hit_records(self):
+        self.assertIsNone(self.sequence(dict(self.fight,start=dict(power={'8':50}))))
+        self.assertIsNone(self.sequence(dict(self.fight,hits=None)))
+        self.fight['hits']={'777':dict(direct=dict(count=1,critical=0,damage=10))}
+        self.assertIsNone(self.sequence(self.fight))
+
     def test_recorded_school_offsets_apply_to_upgrades(self):
         r=simulate([915],seconds=2.5,schoolOffset={'8':10,'4':30},power=5,
                    groups=[[dict(power=4,mana=0,mp5=0,intellect=0)]])

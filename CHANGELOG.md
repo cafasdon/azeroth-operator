@@ -1,5 +1,7 @@
 # Changelog
 
+- Recorded pulls can suggest spell ranks and apply each fight’s starting school power to every gear candidate. The comparison shows the power changes between pulls.
+
 - Sim can compare gear and spell orders across recorded pulls. The timeline shows each fight and estimated or fixed rests.
 
 - Spell comparisons support timed shields and exposure. The timeline and cast log show which impacts and ticks fall inside each phase.
