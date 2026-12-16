@@ -1214,7 +1214,24 @@ function outfitStock(targets,bags,stock,sourced,heldQuests=[]){
   ...targets.filter(x=>!held.has(x.id)&&!x.questIds?.some(q=>claimed.has(q))&&
    (!sourced||x.sources.some(s=>s.kind!=='unknown')))]
 }
-function* armOutfits(priority,f,t,targets,required=null,limit=80000){
+function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f){
+ const pool=sets.filter(set=>set.items.filter(x=>x.bag==null).length<=cost);
+ const state={builds:0,checked:0};
+ function* score(ranks){
+  const effects=talentEffects(ranks,rules),cache=new Map();
+  let best=null;
+  for(const set of pool){
+   if(cache.size>=16384)cache.clear();
+   const row=scoreSets(priority,f,effects,[set],cache).rows[0];
+   if(row&&(!best||row.dps>best.dps||row.dps===best.dps&&swapOrder(row.set.items,best.set.items)<0))best=row;
+   if(++state.checked%32===0)yield
+  }
+  state.builds++;
+  return {dps:best?.dps??-Infinity,items:best?.set.items}
+ }
+ return {...talentSearch(tree,prefix,depth,rules,score,true),state}
+}
+function* armOutfits(priority,f,t,targets,required=null,limit=80000,profilesOut=null){
  // Restriction bits survive only while a later slot can still conflict.
  const groups=new Map(),bits=new Map(),masks=new Map();
  for(const x of targets){
@@ -1266,6 +1283,8 @@ function* armOutfits(priority,f,t,targets,required=null,limit=80000){
  // equivalent cannot win for any acquisition budget.
  let best=null,valid=0n,invalid=0n,profiles=0;
  for(const {mask,ways,...set} of states){
+  // Retain even currently invalid profiles: a different talent can change mana.
+  if(profilesOut)profilesOut.push(set);
   if(cache.size>=16384)cache.clear();
   const r=scoreSets(priority,f,t,[set],cache).rows[0];
   if(r){
@@ -2443,6 +2462,62 @@ function armTargets(lab,views,level){
  }
  return targets
 }
+function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
+ const tree=data.talents,rules=data.lab.modifiers;
+ if(!tree.trees||!Object.keys(rules).length)return;
+ const prefix=talentSteps.slice(),limit=Math.min(5,51-tree.points_spent-prefix.length);
+ if(limit<=0)return;
+ if(f.trial>=0){
+  choice.insertAdjacentHTML('beforeend','<p>Select Saved build to plan additional talent points.</p>');return
+ }
+ choice.insertAdjacentHTML('beforeend',`<article id="talentAdvice"><h3>Optimise talents and outfit</h3>
+ <p>Start with saved talents${prefix.length?' and '+prefix.length+' planned points':''}. Test each legal allocation with up to ${cost} new items. Each step can use a different outfit. Spells, base stats and fight settings stay fixed.</p>
+ <div class="tools"><label>Points to explore<select>${opts(Array.from({length:limit},(_,i)=>[i+1,'Up to '+(i+1)]),limit)}</select></label>
+ <button type="button" class="go">Search talents and outfits</button></div><div data-advice aria-live="polite"></div></article>`);
+ const panel=choice.querySelector('#talentAdvice'),start=panel.querySelector('button'),select=panel.querySelector('select'),out=panel.querySelector('[data-advice]');
+ let active=null;
+ function reset(){active=null;start.textContent='Search talents and outfits';select.disabled=false}
+ select.onchange=()=>{out.textContent=''};
+ start.onclick=()=>{
+  if(active){reset();out.textContent='Search stopped. No partial recommendation.';return}
+  const job=active=outfitTalentSearch(tree,prefix,+select.value,rules,sets,cost,priority,f);
+  const {result,search,state}=job;
+  select.disabled=true;start.textContent='Stop search';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   while(!search.next().done){
+    if(performance.now()>=until){
+     out.textContent=fmt(state.checked)+' profiles tested · '+fmt(state.builds)+' distinct talent setups complete';
+     setTimeout(advance,0);return
+    }
+   }
+   reset();
+   const {base,best,count}=result;
+   if(!Number.isFinite(base)){out.textContent='No valid starting outfit. Check your planned ranks and base stats.';return}
+   out.innerHTML=`<p>${fmt(count)} allocations · ${fmt(state.checked)} profile tests · start ${fmt(base)} DPS</p>
+    <small>Spell damage only. Review omitted effects, defence and healing before you spend points. Future levels use today’s gear pool and spellbook.</small>`;
+   if(!best){out.insertAdjacentHTML('beforeend','<p>No tested addition improves DPS.</p>');return}
+   out.insertAdjacentHTML('beforeend',`<h3>${fmt(best.dps)} DPS · ${difference(best.dps-base)} over start</h3>
+    <ol>${best.history.map((s,i)=>`<li>Level ${Math.max(L,tree.points_spent+prefix.length+10+i)} · ${esc(s.name)} ${s.rank} · ${Number.isFinite(s.dps)?fmt(s.dps)+' DPS':'No valid outfit'}${s.supported?'':' · effect omitted'}</li>`).join('')}</ol>
+    <p>Final changes · ${best.history.at(-1).items.map(x=>names[x.slot]+' · '+esc(x.name)).join(' / ')||'Keep equipped gear'}</p>
+    <button type="button">Add to Character and compare outfit</button>`);
+   out.querySelector('button').onclick=()=>{
+    talentSteps=best.steps.slice();
+    treeIndex=tree.trees.findIndex(t=>t.nodes.some(n=>n.definition_id===talentSteps.at(-1)));
+    testTalentPlan();
+    const next=$('armOutfit');
+    if(!next)return;
+    next.querySelector('[data-source-only]').checked=sourced;
+    if(pinned&&next.querySelector('[data-pin-swap]'))next.querySelector('[data-pin-swap]').checked=true;
+    next.dataset.retestLimit=cost;
+    next.querySelector('button').click();
+    next.scrollIntoView()
+   }
+  }
+  advance()
+ }
+}
 function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
@@ -2457,7 +2532,8 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
   if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
    output.textContent='Selected item unavailable. Check sources, bag exclusions and shared quest rewards.';return
   }
-  const job=active=armOutfits(priority,f,t,items,required);
+  const profiles=[];
+  const job=active=armOutfits(priority,f,t,items,required,80000,profiles);
   start.textContent='Stop search';source.disabled=true;if(pin)pin.disabled=true;
   output.textContent='Preparing slots…';
   function advance(){
@@ -2465,7 +2541,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
    const until=performance.now()+12;
    do{
     const step=job.next();
-    if(step.done){reset();show(step.value);return}
+    if(step.done){reset();show(step.value,profiles);return}
     if(performance.now()>=until){
      const {index,total,profiles}=step.value;
      output.textContent=(index===total?'Simulated profiles · ':'Slot '+(index+1)+' / '+total+' · profiles · ')+fmt(profiles);
@@ -2476,7 +2552,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
   setTimeout(advance,0)
  };
  for(const input of panel.querySelectorAll('input'))input.onchange=()=>{output.textContent='Selection changed. Search again.'};
- function show({best,valid,invalid,profiles,error,budgets}){
+ function show({best,valid,invalid,profiles,error,budgets},sets){
   if(error||!best){output.textContent=error||'No valid outfit for these settings.';return}
   const peak=Math.max(best.dps,current.dps,1);
   output.innerHTML=`<p>${valid.toLocaleString('en-GB')} compatible outfits with valid stats · ${fmt(profiles)} profiles · ${invalid.toLocaleString('en-GB')} excluded for invalid stats</p>
@@ -2488,7 +2564,10 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
   const choice=output.querySelector('[data-outfit-choice]');
   const buttons=output.querySelectorAll('[data-budget]');
   buttons.forEach((button,i)=>button.onclick=()=>select(i));
-  select(budgets.length-1);
+  const cap=Number(panel.dataset.retestLimit??Infinity);
+  delete panel.dataset.retestLimit;
+  const i=budgets.findLastIndex(b=>b.cost<=cap);
+  if(i>=0)select(i);else choice.textContent='No valid outfit within the previous item limit.';
   function select(index){
    const {row:best,cost}=budgets[index],items=best.set.items;
    buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.classList.toggle('on',i===index)});
@@ -2503,7 +2582,8 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
    const s=x.sources.find(s=>s.kind!=='unknown');
    return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
   }).join('')}</div>`;
-   trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t)
+   trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
+   bindOutfitTalents(choice,priority,f,sets,cost,source.checked,!!pin?.checked)
   }
  }
 }
@@ -4022,18 +4102,22 @@ function talentState(t,steps){
 function planRanks(t,steps){
  return Object.fromEntries(talentState(t,steps).flatMap(tree=>tree.nodes.filter(n=>n.rank).map(n=>[n.name,n.rank])))
 }
-function talentSearch(t,prefix,limit,rules,score){
+function talentSearch(t,prefix,limit,rules,score,knowledge=false){
  // Legal continuations depend only on ranks. Keep the path with the best
  // intermediate scores when different orders reach the same allocation.
- const cache=new Map(),names=Object.keys(rules);
- function evaluate(steps){
+ const cache=new Map(),names=[...Object.keys(rules),'Ancestral Knowledge'];
+ function* evaluate(steps){
   const ranks=planRanks(t,steps);
   const key=names.map(n=>ranks[n]||0).join('/');
-  if(!cache.has(key))cache.set(key,score(ranks));
+  if(!cache.has(key)){
+   const value=score(ranks);
+   cache.set(key,typeof value==='number'?{dps:value}:yield* value)
+  }
   return cache.get(key)
  }
- const base=evaluate(prefix),result={base,best:null,count:0,depth:0};
+ const result={base:null,best:null,count:0,depth:0};
  function* search(){
+  const base=result.base=(yield* evaluate(prefix)).dps;
   let frontier=[{steps:prefix,history:[],sum:0,omitted:0,dps:base}];
   for(let depth=1;depth<=Math.min(limit,51-t.points_spent-prefix.length);depth++){
    const next=new Map();
@@ -4044,9 +4128,9 @@ function talentSearch(t,prefix,limit,rules,score){
      const key=steps.slice(prefix.length).sort((a,b)=>a-b).join('/');
      const prior=next.get(key);
      if(prior&&prior.parentSum>=path.sum)continue;
-     const dps=prior?.dps??evaluate(steps);
-     const supported=!!rules[node.name];
-     const step={name:node.name,rank:node.rank+1,dps,supported};
+     const {dps,items}=prior?.history.at(-1)??(yield* evaluate(steps));
+     const supported=!!rules[node.name]||node.name==='Ancestral Knowledge'&&knowledge;
+     const step={name:node.name,rank:node.rank+1,dps,supported,items};
      next.set(key,{steps,history:[...path.history,step],dps,sum:path.sum+dps,
       parentSum:path.sum,omitted:path.omitted+Number(!supported)})
     }

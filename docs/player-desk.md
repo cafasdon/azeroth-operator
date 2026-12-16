@@ -143,6 +143,21 @@ The search groups partial outfits with equal mana, intellect, power, MP5, trinke
 It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
+### Optimise talents and outfit together
+
+After **Find best outfit**, select a limit on new items. Under **Optimise talents and outfit**, choose up to five additional points.
+**Search talents and outfits** starts from the saved ranks plus any points already planned in Character.
+Use the saved build or the Character plan for this search. A one-point respec trial is a separate comparison.
+
+The search checks legal rank allocations against all retained outfit profiles within that limit.
+Equivalent allocations reuse scores when their supported ranks and Ancestral Knowledge match.
+The optimiser can choose a different outfit at each step. It holds the spell priority, base stats, spellbook, fight settings and current gear pool fixed.
+Future levels are point milestones. New spells, level scaling and new drops are outside this projection.
+Only spell damage counts. Check defence, healing and unsupported effects before spending points.
+
+**Add to Character and compare outfit** previews the path, repeats the outfit search and selects the best result within the original limit.
+The source filter and any pinned item carry over. Use **Plan outfit in Routes** to plan the gear. The preview spends no points in game.
+
 ### Compare two upgrades
 
 Under **Two upgrades together**, choose **Compare all pairs** or **Known catalogue sources only**.

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from tools import level_spells, build_spell_talents
 from tests.test_desk_models import js
-from tests.test_level_spells import simulate
+from tests.test_level_spells import save, simulate
 
 SOURCE = Path(__file__).resolve().parents[1]/'local-data/forever/reference.zip'
 
@@ -43,6 +43,28 @@ class SpellTalents(unittest.TestCase):
         self.assertEqual(search([],5,50)['best']['steps'],[1])
         self.assertIsNone(search([1],1)['best'])
         self.assertIsNone(search([],5,51)['best'])
+
+    def test_outfit_path_respects_cost_and_recalculates_intellect_mana(self):
+        nodes=[dict(name=name,rank=0,max_rank=1,row=0,definition_id=i)
+               for i,name in enumerate(['Ancestral Knowledge','Concussion'],1)]
+        spell=next(s for s in level_spells.profile(save(915))['spells'] if s['id']==915)
+        base=dict(mana=0,power=0,mp5=0,intellect=0,items=[],count=1)
+        sets=[base,dict(base,mana=75,intellect=5,items=[dict(id=1,slot=5)]),
+              dict(base,power=1000,mana=75,intellect=5,items=[dict(id=1,slot=5),dict(id=2,slot=1)])]
+        data=dict(tree=dict(trees=[dict(nodes=nodes)],points_spent=0),
+                  rules=level_spells.modifiers()['shaman'],sets=sets,spells=[spell],
+                  fight=dict(mana=44,power=0,mp5=0,seconds=10,distance=0,buff=0,vulnerability=0,crit=0,miss=0))
+        result=js('castSequence','spellTalents',"""(()=>{
+          const job=outfitTalentSearch(d.tree,[],2,d.rules,d.sets,1,d.spells,d.fight);
+          for(const _ of job.search){}
+          return job.result
+        })()""",data,extra=[('talentState','talents')])
+        self.assertEqual(result['best']['steps'],[1,2])
+        self.assertEqual(result['base'],simulate([915],mana=119)['dps'])
+        self.assertEqual(result['best']['dps'],simulate([915],mana=120.5,talent={'Concussion':1})['dps'])
+        for step in result['best']['history']:
+            self.assertTrue(step['supported'])
+            self.assertEqual(step['items'],sets[1]['items'])
 
     def test_reference_rejects_changed_bytes(self):
         with patch.object(Path,'read_bytes',return_value=b'{}'), self.assertRaises(ValueError):

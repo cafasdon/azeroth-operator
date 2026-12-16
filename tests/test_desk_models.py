@@ -7,9 +7,10 @@ import unittest
 from tools import player_desk as desk, talent_builds, companion_sim
 
 
-def js(start, end, expression, payload):
+def js(start, end, expression, payload, *, extra=()):
     text = desk.TEMPLATE.read_text(encoding='utf-8')
-    script = text[text.index('function '+start):text.index('function '+end)]
+    script = '\n'.join(text[text.index('function '+a):text.index('function '+b)]
+                       for a,b in [(start,end),*extra])
     # Send source on stdin, beyond the Windows command-line length limit.
     script += "\nconst d=JSON.parse("+json.dumps(json.dumps(payload))+");console.log(JSON.stringify("+expression+"));"
     return json.loads(subprocess.run(['node','-'],input=script.encode(),

@@ -1,5 +1,7 @@
 # Changelog
 
+- Armoury Sim compares up to five future talent points across outfit profiles within your new-item limit and previews the path in Character.
+
 - Forever 0.80.0-dev checks pending gear swaps and previews the next plan item after confirmation. Each swap still needs a click.
 
 - Best spell outfit combines saved bag copies and future purchases or drops. Pick a limit on new items and review eligible owned swaps with the add-on.
