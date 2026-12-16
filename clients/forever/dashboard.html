@@ -6902,6 +6902,8 @@ function atlasIndex(guide){
  const zones=new Map();
  function add(key,record,kinds){
   if(!record.spot||!kinds.length)return;
+  const targets=atlasLinks(record,kinds,guide.records);
+  if(targets.some(t=>t.kind==='Quest items'))kinds.push('Quest items');
   const [area,map,x,y]=record.spot;
   for(const [name,id,coords] of record.locations||[[area,map,[[x,y]]]]){
    if(!Number.isInteger(id)||id<=0||id>999999)continue;
@@ -6919,7 +6921,7 @@ function atlasIndex(guide){
     places.sort((a,b)=>distance(a)-distance(b))
    }
    if(!zones.has(id))zones.set(id,{name,id,points:[]});
-   zones.get(id).points.push({key,kinds,label:record.name,ui_map_id:id,places,x_percent:places[0][0],y_percent:places[0][1]})
+   zones.get(id).points.push({key,kinds,targets,label:record.name,ui_map_id:id,places,x_percent:places[0][0],y_percent:places[0][1]})
   }
  }
  for(const [key,r] of Object.entries(guide.records)){
@@ -6940,22 +6942,64 @@ function atlasIndex(guide){
  for(const gate of Object.values(guide.entrances||{}))add('',gate,['Entrances']);
  return [...zones.values()].sort((a,b)=>Number(b.id===guide.here)-Number(a.id===guide.here)||a.name.localeCompare(b.name))
 }
+function atlasLinks(record,kinds,records){
+ const links=record.links||{},results=[];
+ for(const [kind,relation] of [['Gathering','Possible contents'],['Vendors','Sells'],['Loot','Possible drops'],
+  ['Quest givers','Starts'],['Objectives','Quest objective for'],['Return contacts','Ends']]){
+  if(!kinds.includes(kind))continue;
+  for(const key of links[relation]||[]){
+   const target=records[key];
+   if(!target?.name)continue;
+   results.push({key,kind,name:target.name,state:target.state});
+   if(key[0]==='i')for(const quest of target.links?.['Quest objective for']||[]){
+    if(!records[quest]?.name)continue;
+    results.push({key:quest,kind:'Quest items',name:records[quest].name,via:kind+' · '+target.name})
+   }
+  }
+ }
+ return results
+}
+function atlasMatch(p,kind,query){
+ if(kind&&!p.kinds.includes(kind))return;
+ if(!query||p.key===query||p.key.slice(1)===query)return p;
+ const typed=/^[iqno]\d+$/.test(query);
+ if(!typed&&p.label.toLowerCase().includes(query))return p;
+ const target=p.targets.find(t=>{
+  if(kind==='My returns'||kind==='Ready to turn in'){
+   if(t.kind!=='Return contacts'||!(t.state==='Ready'||kind==='My returns'&&t.state==='In log'))return false
+  }else if(kind&&kind!=='NPCs'&&kind!=='Objects'&&t.kind!==kind)return false;
+  return typed?t.key===query:t.name.toLowerCase().includes(query)
+ });
+ if(target)return {...p,target}
+}
+function atlasOptions(zones,key,here){
+ const rows=[];
+ for(const z of zones){
+  const counts=new Map();
+  for(const p of z.points){
+   const methods=new Set(p.targets.filter(t=>t.key===key).map(t=>t.kind));
+   for(const method of methods)counts.set(method,(counts.get(method)||0)+p.places.length)
+  }
+  for(const [kind,count] of counts)rows.push({id:z.id,name:z.name,kind,count})
+ }
+ return rows.sort((a,b)=>Number(b.id===here)-Number(a.id===here)||b.count-a.count||a.name.localeCompare(b.name))
+}
 function atlasCommand(p){
  return `/tway #${p.ui_map_id} ${p.x_percent.toFixed(5)} ${p.y_percent.toFixed(5)} Atlas ${p.number} - ${p.label}`
 }
 function atlasResults(zone,kind,text,origin,offset,focus=''){
+ const query=text.trim().toLowerCase().replace(/^#/,'');
  if(focus){
-  const source=zone.points.find(p=>p.key===focus);
+  const row=zone.points.find(p=>p.key===focus);
+  const source=row&&atlasMatch(row,kind,query);
   if(!source)return {total:0,points:[]};
   const groups=source.places.slice(offset,offset+10).map(([x,y])=>[{...source,x_percent:x,y_percent:y}]);
   const start=origin?{x_percent:origin[0],y_percent:origin[1]}:null;
   const route=orderMapStops(groups,start);
   return {total:source.places.length,points:route.steps.map((p,i)=>({...p,number:i+1}))}
  }
- const query=text.trim().toLowerCase();
  const distance=p=>origin?Math.hypot(p.x_percent-origin[0],p.y_percent-origin[1]):0;
- const rows=zone.points.filter(p=>(!kind||p.kinds.includes(kind))&&
-  (!query||p.label.toLowerCase().includes(query)||p.key.slice(1)===query))
+ const rows=zone.points.map(p=>atlasMatch(p,kind,query)).filter(Boolean)
   .sort((a,b)=>distance(a)-distance(b)||a.label.localeCompare(b.label));
  return {total:rows.length,points:rows.slice(offset,offset+12).map((p,i)=>({...p,number:i+1}))}
 }
@@ -6975,7 +7019,7 @@ function atlasPage(zone){
  ${mapLayers(zone.id,points,sketch,!!atlasFocus)}
  ${points.length?`<p>Copy this page to see the same numbers in game. These are reference locations. Check faction, availability and access.</p>
  ${routeBook(points)}
- <div class="list">${points.map(p=>`<div class="pair divider"><span><b>${p.number}. ${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)}<br><small>${p.kinds.join(' · ')}</small></span>
+ <div class="list">${points.map(p=>`<div class="pair divider"><span><b>${p.number}. ${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)}<br><small>${p.target?esc((p.target.via||p.target.kind)+' · '+p.target.name):p.kinds.join(' · ')}</small></span>
  ${!atlasFocus&&p.places.length>1?`<button type="button" data-atlas-focus="${esc(p.key)}">Route · ${p.places.length} spots</button>`:''}
  ${p.key?btn('Guide','atlasGuide'+p.number)+' '+btn('Copy pin','vendorAtlas'+p.number):routeBook([p])}</div>`).join('')}</div>`:''}`
 }
@@ -6988,7 +7032,7 @@ function fieldAtlas(){
  return `<details id="fieldAtlas" ${atlasOpen?'open':''}><summary>World atlas · ${atlasZones.length} mapped areas</summary>
  <div class="tools"><label>Area<select id="atlasMap">${opts(atlasZones.map(z=>[z.id,z.name+' #'+z.id+(z.id===library.here?' · saved zone':'')]),zone.id)}</select></label>
  <label>Layer<select id="atlasKind">${opts([['','All places'],...kinds.map(k=>[k,k])],atlasKind)}</select></label>
- <label class="grow">Name or ID<input type="search" id="atlasQuery" value="${esc(atlasQuery)}"></label></div>
+ <label class="grow">Place, item or quest<input type="search" placeholder="Copper Ore, i2770, q783…" id="atlasQuery" value="${esc(atlasQuery)}"></label></div>
  <div id="atlasPage">${atlasPage(zone)}</div></details>`
 }
 function reference(){
@@ -7007,6 +7051,19 @@ function reference(){
  ${fieldAtlas()}
  <section id="refResults">${reading?detail():matches()}</section><div id="goals">${milestones()}</div>`;
 }
+function atlasDestinations(key){
+ if(!['i','q'].includes(key[0])||!atlasZones)return '';
+ const rows=atlasOptions(atlasZones,key,library.here);
+ if(!rows.length)return '';
+ const methods=['Gathering','Vendors','Loot','Quest givers','Objectives','Quest items','Return contacts'].filter(k=>rows.some(r=>r.kind===k));
+ return `<article id="atlasDestinations"><h3>Find on the map</h3>
+ <small>${key[0]==='i'?'Gathering includes containers. ':''}Counts include separate sources at the same spot. Check access and availability in game.</small>
+ ${methods.map((kind,i)=>{
+  const areas=rows.filter(r=>r.kind===kind);
+  return `<div class="tools"><label class="grow">${kind}<select id="destArea${i}">${opts(areas.map(r=>[r.id,r.name+' #'+r.id+(r.id===library.here?' · saved zone':'')+' · '+r.count+(r.count===1?' spot':' spots')]),areas.find(r=>r.id===atlasMap&&atlasQuery===key)?.id||areas[0].id)}</select></label>
+  <button type="button" data-destination="${i}" data-method="${kind}">Show ${kind.toLowerCase()}</button></div>`
+ }).join('')}</article>`
+}
 function detail(){
  const r=book[reading],spot=readingPin?[readingPin.zone,readingPin.ui_map_id,readingPin.x_percent,readingPin.y_percent]:r.spot;
  const used=reading[0]==='i'&&data.crafts.uses.find(m=>m.id===Number(reading.slice(1)));
@@ -7019,6 +7076,7 @@ function detail(){
  const pin=spot?btn('Copy TomTom pin',readingPin?'vendorReading':'vendorRef'+reading):'';
  return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
  <h2 class="gold">${esc(r.name)}</h2>
+ ${atlasDestinations(reading)}
  ${r.completed?tag('Completed'):r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
  ${r.text?'<p>'+esc(r.text)+'</p>':''}
  ${reading[0]==='i'?rewardPaths(r):reading[0]==='q'?questSteps(reading):''}
@@ -7305,6 +7363,13 @@ document.addEventListener('input',e=>{
  $('atlasPage').innerHTML=atlasPage(atlasZones.find(z=>z.id===atlasMap))
 });
 document.addEventListener('click',e=>{
+ const dest=e.target.closest('[data-destination]');
+ if(dest){
+  atlasMap=Number($('destArea'+dest.dataset.destination).value);
+  atlasKind=dest.dataset.method;atlasQuery=reading;atlasFocus='';atlasOffset=0;atlasOpen=true;
+  $('fieldAtlas').outerHTML=fieldAtlas();
+  $('fieldAtlas').scrollIntoView({block:'start'});return
+ }
  const step=e.target.closest('[data-atlas-step],[data-atlas-focus]');
  if(!step)return;
  if(step.hasAttribute('data-atlas-focus')){
@@ -7710,7 +7775,7 @@ document.addEventListener('change',e=>{
  }
  if(e.target.id==='stockRecipe'){previewStock(true);return}
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-drop-limit],[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#atlasDestinations,#fieldAtlas,#training,#spellForm,#talentAdvice,#pathComparison,[data-drop-limit],[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

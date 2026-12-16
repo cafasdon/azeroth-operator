@@ -7,7 +7,7 @@ from tests.test_desk_models import js
 class GuideTests(unittest.TestCase):
     def test_atlas_roles_maps_and_pages(self):
         links={'Sells':['i1'],'Ends':['q1'],'Starts':['q1'],'Possible drops':['i2']}
-        records={'q1':dict(state='Ready'),'q2':dict(state='In log'),'q3':dict(state='Failed'),
+        records={'q1':dict(name='First',state='Ready'),'q2':dict(name='Next',state='In log'),'q3':dict(name='Last',state='Failed'),
                  'n1':dict(name='Guard',spot=['Keep',2,10,10],links=links,skipContact=True),
                  'n2':dict(name='Trader',spot=['Keep',2,70,70],links=links,skipLoot=True),
                  'n3':dict(name='Inn',spot=['Keep',2,20,20],links={'Ends':['q2']}),
@@ -91,6 +91,25 @@ class GuideTests(unittest.TestCase):
         report=build(dict(sections=self.sections),SimpleNamespace(records=self.records),
                      areas,{1:'West',2:'West',3:'East'})
         self.assertEqual(report['records']['o9']['spot'][:2],['Near',2])
+
+    def test_atlas_target_matches_are_specific_to_method_and_quest(self):
+        records={'i1':dict(name='Ore',links={'Quest objective for':['q6']}),'i2':dict(name='Bar',links={'Quest objective for':['q7']}),
+                 'q6':dict(name='Supply'),'q7':dict(name='Iron'),'q3':dict(name='Trip',state='Ready'),
+                 'q4':dict(name='Journey',state='In log'),'q5':dict(name='Lost',state='Failed'),
+                 'n8':dict(name='Dealer',spot=['A',1,10,20],skipLoot=True,
+                           links={'Sells':['i1'],'Possible drops':['i2'],'Ends':['q3','q4','q5']}),
+                 'o7':dict(name='Deposit',spot=['B',2,11,11],links={'Possible contents':['i1','i1']},
+                           locations=[['B',2,[[11,11],[12,12]]],['A',1,[[20,20]]]])}
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const zones=atlasIndex(d);
+            const find=(kind,q)=>atlasResults(zones[0],kind,q,null,0).points.map(p=>p.key);
+            return [find('Vendors','ore'),find('Gathering','i1'),find('','#i2'),find('','Bar'),
+                    find('Ready to turn in','q4'),find('My returns','Journey'),find('My returns','q5'),
+                    find('Ready to turn in','Trip'),atlasOptions(zones,'i1',1).map(r=>[r.id,r.count]),
+                    atlasOptions(zones,'i2',1),find('Quest items','q6'),find('Quest items','q7'),
+                    atlasResults(zones[0],'Quest items','Supply',null,0).points[0].target.via]
+        })()""",dict(records=records,here=1))
+        self.assertEqual(result,[['n8'],['o7'],[],[],[],['n8'],[],['n8'],[[1,1],[1,1],[2,2]],[],['n8','o7'],[],'Vendors · Ore'])
 
     def test_atlas_all_maps_and_route(self):
         self.sections['player_map_position']=dict(map_id=42,x=.2,y=.2)

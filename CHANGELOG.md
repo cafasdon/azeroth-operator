@@ -1,5 +1,7 @@
 # Changelog
 
+- Find items and quest targets on the World atlas from the Guide. Choose a source type and area, including possible sources of quest items.
+
 - World atlas shows alternate locations across zones. Plan a search for one source in groups of ten and keep the selected pin when you open the Guide.
 
 - Guide now has a searchable World atlas with quest, vendor, gathering, loot and entrance filters. Copy numbered pages to Route book and optionally save local images by map ID in this browser.

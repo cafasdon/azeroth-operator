@@ -75,6 +75,14 @@ road or travel-time model. **Guide** retains the selected spot. Copy the
 page to Route book for matching pin numbers. These are possible locations,
 not live sightings.
 
+From a Guide item or quest, use **Find on the map** to select an area
+for each method. The saved area comes first when available. Other areas
+sort by the number of possible locations. This count does not measure
+drop chance or travel time. **Quest items** traces an objective item to
+possible vendors, loot and gathering spots, including containers. Check
+the quest text for conditions. The atlas also accepts names and exact
+Guide IDs such as `i2770` for Copper Ore or `q1054` for Culling the Threat.
+
 ## Plan quest objectives in one zone
 
 Open **Quest help → Quest by zone**. Select a zone and tick the quests
