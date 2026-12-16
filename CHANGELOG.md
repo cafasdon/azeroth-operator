@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim can finish large gear comparisons in batches with fixed talents and spell priority. Full search checks eligible sets beyond the quick limit and supports cancellation.
+
 - Sim lets players lock equipment slots, skip individual bag copies and preview the search size before a gear comparison.
 
 - Sim now compares carried rings and trinkets in both slots, including supported timed effects. It keeps activation order and removes matching carried jewellery from acquisition targets.

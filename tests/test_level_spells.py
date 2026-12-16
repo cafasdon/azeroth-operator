@@ -265,6 +265,48 @@ class AcquisitionTests(unittest.TestCase):
         self.assertIsNone(self.plan([first,self.item(1,power=10)]))
 
 
+class WideSearchTests(unittest.TestCase):
+    def test_all_pools_match_quick_search(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={mana:120,seconds:10,distance:0,power:0,buff:0,vulnerability:0,
+            crit:0,miss:0,mp5:0,mix:[{seconds:3,count:2},{seconds:10,count:1}]};
+          const t=talentEffects({},{}),item=(id,slot,power,mana=0)=>({id,slot,power,mana,mp5:0,intellect:0,sources:[]});
+          const bags=[item(1,1,5),item(2,1,0,120),item(3,8,10,-160),item(4,11,1),item(4,12,1)]
+            .map(x=>({...x,bag:0,index:x.id}));
+          const owned=compareSpells(d,f,t,poolGroups(bags,[]));
+          const jewels=[11,12].map(slot=>({slot,options:[item(23,slot,12),item(21,slot,20),item(4,slot,25)]}));
+          const gear=[{slot:1,options:[item(8,1,7)]},{slot:5,options:[item(9,5,8)]}];
+          const ids=r=>r.set.items.map(x=>[x.id,x.slot]);
+          const summary=r=>[r.count,r.skipped,r.rows[0].dps,ids(r.rows[0]),r.byTime.map(ids),
+            r.targets?.map(x=>[x.item.id,x.slot,x.delta]),r.pairCount||0,r.pairs?.map(ids)||[]];
+          return ['bags','all','single','pairs'].map(mode=>{
+            const targets=mode==='pairs'?jewels:gear;
+            const quick=mode==='bags'?owned:mode==='all'?compareSpells(d,f,t,poolGroups(bags,gear)):
+              oneUpgrade(d,f,t,bags,targets,owned,mode==='pairs');
+            const {trials}=wideSearch(d,f,t,bags,targets,mode);
+            let n;do{n=trials.next()}while(!n.done);
+            return [summary(quick),summary(n.value.report),summary(owned),summary(n.value.owned)]
+          })
+        })()""",level_spells.profile(save(915))['spells'])
+        for quick,wide,owned,carried in result:
+            self.assertEqual(quick,wide)
+            self.assertEqual(owned,carried)
+
+    def test_full_search_beyond_profile_limit(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={mana:60,seconds:3,distance:0,power:0,buff:0,vulnerability:0,crit:0,miss:0,mp5:0};
+          const bags=[1,2,3,5,6].flatMap((slot,i)=>Array.from({length:7},(_,j)=>({
+            id:i*7+j+1,slot,bag:i,index:j+1,power:(j+1)*8**i,mp5:0,intellect:0,mana:0
+          })));
+          const t=talentEffects({},{}),{state,trials}=wideSearch(d,f,t,bags,[],'bags');
+          let n;do{n=trials.next()}while(!n.done);
+          const {owned}=n.value;
+          return [state.checked,owned.count,owned.rows[0].power,owned.rows[0].set.items.map(x=>x.index),
+                  owned.rows.length,owned.current.power]
+        })()""",level_spells.profile(save(915))['spells'])
+        self.assertEqual(result,[32768,32768,32767,[7]*5,2,0])
+
+
 class JointSearchTests(unittest.TestCase):
     def search(self, *, tie=False, multi=0):
         data=dict(s=level_spells.profile(save(403,915,8042))['spells'],

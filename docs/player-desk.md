@@ -204,8 +204,9 @@ slot orders, then shows up to five pairs with their best order. Use
 eligible on its own. Pairs exclude repeated IDs, shared limit categories
 and items with a common listed quest. Tracked jewellery compares rings
 with rings and trinkets with trinkets. If the pair search exceeds 16,384
-stat profiles or one million pair trials, only complete single results
-remain. Track fewer targets to narrow the search. The lists use
+stat profiles or one million pair trials, the quick comparison keeps
+complete single results. Use **Run full gear search including pairs**
+to finish both placements of every eligible pair. The lists use
 the saved level, class, faction and profession checks. They cover fixed
 base items with catalogue sources and relevant caster stats or supported
 activations. Random variants, sets and unsupported activated effects are
@@ -746,7 +747,8 @@ before conflicts and equal stats reduce the search. It excludes targets.
 
 Select **Compare selection**. Results, talent searches and add-on plans
 use the filtered sets. If a search exceeds 16,384 profiles, select
-**Adjust gear filters**. The controls retain your choices across tabs.
+**Adjust gear filters** or **Run full gear search**. The controls retain
+your choices across tabs.
 Select **Clear locks and skips** to restore all slots and copies. Page
 reload also clears these filters.
 
@@ -758,8 +760,23 @@ both equipped gear and the best eligible owned set. A positive change
 against equipped can still lose to an item in the bags. Exact ties
 favour owned gear. The estimates use one fixed spell priority, talent
 selection and encounter. The results do not model set bonuses.
-The target trials share up to 16,384 distinct mana, power and MP5 totals
-per run. Narrow the catalogue selection if the search exceeds the limit.
+The quick comparison retains up to 16,384 distinct profiles per search.
+
+### Full gear search
+
+When a pool exceeds the quick comparison limit, **Run full gear search**
+checks combinations in batches with the selected talents, spell priority
+and encounter settings. The search keeps the equipped baseline, best bag
+set, duration winners and top alternatives. For individual targets it
+keeps each target’s best compatible set. The pair board shows the five
+best distinct pairs. Spell order and talent optimisation together still
+need a smaller pool.
+
+The bar tracks the current stage. The count covers all stages so far.
+Large inventories can take a long time. Keep the Sim tab open. **Stop
+search**, a change to filters or a tab change discards unfinished results.
+A new comparison starts from the beginning. No partial result becomes
+a gear plan.
 
 Select **Bags only** for upgrades you already own, or **Bags + potential gear**
 for the combined search. The catalogue filters only affect potential gear.
@@ -872,7 +889,7 @@ compares generic spell damage, mana and MP5. Check the initial totals.
 Missing full mana defaults to an explicit 1,000. Other default inputs are
 assumptions. A negative derived power or regeneration, or non-positive
 mana pool, excludes that set. Equivalent totals share a representative.
-Above 16,384 distinct totals, narrow the item selections. No automatic
+Above 16,384 distinct totals, narrow the selection or use the full search. No automatic
 equip, purchase or respec follows a result.
 
 The model uses 21 spells from Druid, Mage, Priest, Shaman and Warlock.

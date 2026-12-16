@@ -992,6 +992,131 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  }
  return paths[full]?{baseline:paths[start].dps,steps:paths[full].steps}:null
 }
+function pairAllowed(a,b,carried){
+ if(a.id===b.id||a.category&&a.category===b.category||a.choice||b.choice)return false;
+ if(carried.has(a.id)||carried.has(b.id))return false;
+ const quests=x=>x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
+ return !quests(a).some(id=>quests(b).includes(id))
+}
+function wideSearch(priority,f,t,bags,gear,mode){
+ // Enumerate one branch at a time. Retain winners and a bounded fight cache.
+ const state={checked:0,stage:'Bags',progress:0},cache=new Map();
+ const order=(a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items);
+ const record=()=>({rows:[],count:0,skipped:0,byTime:[]});
+ const owned=record(),report=record();
+ const top=(rows,row,n)=>{
+  if(rows.length===n&&order(row,rows[n-1])>=0)return;
+  rows.push(row);rows.sort(order);
+  if(rows.length>n)rows.pop()
+ };
+ function* scan(groups,required=null){
+  let winner;
+  const sizes=[1];
+  for(let i=groups.length-1;i>=0;i--)sizes.unshift(sizes[0]*(1+groups[i].length));
+  let position=0;
+  state.progress=0;
+  function* visit(i,set){
+   if(i<groups.length){
+    yield* visit(i+1,set);
+    for(const item of groups[i]){
+     if(jewelleryConflict(set.items,item)||required&&jewelleryConflict(required,item)){
+      position+=sizes[i+1];yield;continue
+     }
+     const next={items:[...set.items,item],count:1};
+     for(const k of ['mana','power','mp5','intellect'])next[k]=set[k]+item[k];
+     yield* visit(i+1,next)
+    }
+    return
+   }
+   state.progress=++position/sizes[0];
+   state.checked++;
+   if(cache.size>=4096)cache.clear();
+   const trial=scoreSets(priority,f,t,[set],cache,required);
+   const row=trial.rows[0],local=!required&&!set.items.some(x=>x.bag==null);
+   for(const table of local?[owned,report]:[report]){
+    table.count+=trial.count;
+    table.skipped+=trial.skipped;
+    if(row)durationLeaders(table.byTime,[row])
+   }
+   if(row){
+    if(local){
+     if(!row.set.items.length)owned.current=report.current=row;
+     else top(owned.rows,row,1)
+    }else if(required){
+     if(!winner||order(row,winner)<0)winner=row
+    }else top(report.rows,row,3)
+   }
+   yield
+  }
+  yield* visit(0,{items:[],count:1,mana:0,power:0,mp5:0,intellect:0});
+  return winner
+ }
+ function* trials(){
+  const combined=mode==='all';
+  if(combined)state.stage='Bags and targets';
+  yield* scan(poolGroups(bags,combined?gear:[]));
+  owned.rows.push(owned.current);
+  owned.rows.sort(order);
+  if(mode==='single'||mode==='pairs'){
+   const carried=new Set(bags.filter(x=>x.slot>=11&&x.slot<=14).map(x=>x.id));
+   report.targets=[];report.pairs=[];report.pairCount=0;
+   for(const group of gear){
+    const groups=poolGroups(bags.filter(x=>x.slot!==group.slot),[]);
+    for(const item of group.options){
+     if(!item.choice&&(carried.has(item.id)||bags.some(x=>x.slot===group.slot&&x.id===item.id)))continue;
+     state.stage='Target #'+item.id+' · slot '+group.slot;
+     const winner=yield* scan(groups,[item]);
+     report.targets.push({item,slot:group.slot,winner,delta:winner?winner.dps-owned.rows[0].dps:null});
+     if(winner)report.rows.push(winner)
+    }
+   }
+   report.targets.sort((a,b)=>a.winner&&b.winner?order(a.winner,b.winner):Number(!!b.winner)-Number(!!a.winner));
+   if(mode==='pairs')for(const slot of [11,13]){
+    const side=s=>new Map((gear.find(g=>g.slot===s)?.options||[]).map(x=>[x.id,x]));
+    const left=side(slot),right=side(slot+1);
+    const groups=poolGroups(bags.filter(x=>x.slot!==slot&&x.slot!==slot+1),[]);
+    for(const a of left.values())for(const b of right.values()){
+     yield;
+     if(!pairAllowed(a,b,carried))continue;
+     const reverse=[left.get(b.id),right.get(a.id)];
+     const mirrored=reverse.every(Boolean)&&pairAllowed(...reverse,carried);
+     if(mirrored&&a.id>b.id)continue;
+     state.stage='Pair #'+a.id+' + #'+b.id;
+     let winner=yield* scan(groups,[a,b]);
+     if(mirrored){
+      state.stage='Pair #'+b.id+' + #'+a.id;
+      const other=yield* scan(groups,reverse);
+      if(other&&(!winner||order(other,winner)<0))winner=other
+     }
+     if(winner){report.pairCount++;top(report.pairs,winner,5)}
+    }
+   }
+   report.rows.push(...report.pairs)
+  }
+  report.rows.push(...owned.rows);
+  report.rows.sort(order);
+  return {owned,report:mode==='bags'?owned:report}
+ }
+ return {state,trials:trials()}
+}
+function runWide(box,search,complete){
+ const {state,trials}=search;
+ box.innerHTML='<article id="wholeSearch"><h3>Full gear search</h3><p></p><div class="bar"><i></i></div><small>Progress for this stage · fixed talents and spell priority</small><div class="tools"><button type="button">Stop search</button><button type="button" data-scope-gear="open">Adjust gear filters</button></div></article>';
+ const panel=box.firstElementChild;
+ panel.querySelector('button').onclick=()=>limitMessage(box,'Search stopped. No partial recommendation.');
+ function advance(){
+  if(!panel.isConnected)return;
+  const until=performance.now()+12;
+  do{
+   const next=trials.next();
+   if(next.done){complete(next.value.owned,next.value.report,true);return}
+  }while(performance.now()<until);
+  panel.querySelector('p').textContent=state.stage+' · '+state.checked.toLocaleString()+' sets checked so far';
+  panel.querySelector('i').style.width=100*state.progress+'%';
+  setTimeout(advance,0)
+ }
+ setTimeout(advance,0)
+}
 function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
  // Preserve each target's identity even if a free swap gives identical stats.
  const rows=[...owned.rows],targets=[],cache=new Map(),profiles=new Map();
@@ -1034,10 +1159,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
   const sets=combinations(poolGroups(bags.filter(x=>x.slot!==slot&&x.slot!==slot+1),[]));
   if(!sets)return null;
   for(const a of left.options)for(const b of right.options){
-   if(a.id===b.id||a.category&&a.category===b.category||a.choice||b.choice)continue;
-   if(carriedJewels.has(a.id)||carriedJewels.has(b.id))continue;
-   const quests=x=>x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
-   if(quests(a).some(id=>quests(b).includes(id)))continue;
+   if(!pairAllowed(a,b,carriedJewels))continue;
    pairTrials+=sets.length;
    if(pairTrials>1000000)return singles;
    const trial=evaluate(sets,[a,b]);
@@ -1046,7 +1168,8 @@ function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
    if(!winner)continue;
    // Score both activation orders before collapsing mirrored display rows.
    const key=[a.id,b.id].sort().join('/'),old=pairs.get(key);
-   if(!old||winner.dps>old.dps)pairs.set(key,winner);
+   if(!old||winner.dps>old.dps||winner.dps===old.dps&&
+    swapOrder(winner.set.items,old.set.items)<0)pairs.set(key,winner);
   }
  }
  const leaders=[...pairs.values()].sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items)).slice(0,5);
@@ -1257,7 +1380,7 @@ function gearLimits(lab){
  return `<details id="gearLimits"><summary>Keep equipped or skip bag items · ${keptSlots.size} slots locked · ${count} bag placements active${ignoredCopies.size?' · '+ignoredCopies.size+' skipped copies':''}</summary>
  ${groups.size?`<p role="status">Up to <b class="gold">${bound.toLocaleString('en-GB')}</b> bag combinations including equipped gear. Conflicts and equal stats can reduce this count. Catalogue targets add more.</p>
  ${bar(100*Number(bound)/16384,bound>16384n?'#da9931':'var(--sky)')}
- <small>Search limit · 16,384 distinct profiles. ${bound>16384n?'Try the search or narrow it below.':'Bag combinations fit the limit.'}</small>`:''}
+ <small>Quick search limit · 16,384 distinct profiles. ${bound>16384n?'Try the search or narrow it below.':'Bag combinations fit the limit.'}</small>`:''}
  <p>Lock a slot to keep its current item or leave it empty. For one slot, lock all and reopen that slot. Filters last until page reload.</p>
  <div class="tools">${simSlots.map(s=>toggle('slot'+s,(keptSlots.has(s)?'Locked · ':'Open · ')+names[s],keptSlots.has(s))).join('')}</div>
  <div class="tools"><button type="button" data-scope-gear="lock">Lock all slots</button>
@@ -1930,7 +2053,6 @@ function runSpells(form){
  const t=planned?talentEffects(planRanks(data.talents,talentSteps),lab.modifiers):
   trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
- if(!owned)return limitMessage(box,'The bag search exceeds 16,384 profiles. Lock slots or skip copies before you compare again.');
  const pool=values.get('pool');
  const mapped=pool==='mapped'?selected.map(g=>({...g,options:g.options.filter(item=>mappedLead(item))})):null;
  const watched=pool==='tracked'?trackedOptions(trackedIds,lab,inventory):null;
@@ -1943,16 +2065,28 @@ function runSpells(form){
  if(pool==='craft'&&!lab.crafted.length)return limitMessage(box,'No crafted targets left in this selection. Check gear filters.');
  const evaluatePool=(t,owned)=>jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned,!!jewellery):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
- const report=evaluatePool(t,owned);
+ const report=owned&&evaluatePool(t,owned);
+ const startWide=()=>{
+  const mode=jewellery?'pairs':pool==='bags'?'bags':watched||pool==='all'?'all':'single';
+  const gear=jewellery||rewards?.groups||watched||mapped||(pool==='craft'?lab.crafted:selected);
+  runWide(box,wideSearch(priority,f,t,bags,gear,mode),present)
+ };
  const rebuild=talents=>{
   const owned=compareSpells(priority,f,talents,poolGroups(bags,[]));
   return {owned,report:owned&&evaluatePool(talents,owned)}
  };
- if(!report)return limitMessage(box,'More than 16,384 profiles. Narrow the gear choices or switch to bags only.');
+ if(!report){
+  limitMessage(box,'More than 16,384 profiles. Search every allowed set with your selected talents and spell priority. Large searches can take a long time.');
+  box.insertAdjacentHTML('beforeend',' <button type="button" class="go" data-wide>Run full gear search</button>');
+  box.querySelector('[data-wide]').onclick=startWide;
+  return
+ }
+ present(owned,report,false);
+ function present(owned,report,wide){
  const {current,rows,count,skipped}=report,best=rows[0];
  const bagBest=owned?.rows[0],gain=bagBest&&bagBest.dps>current.dps;
  const show=(r,label)=>`<div><div class="label">${label}</div><div class="pair"><b>${!r.set.items.length?'Equipped':r.set.items.map(x=>comparedItem(x)+' #'+x.id+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
- ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5 · ${r.set.count.toLocaleString()} equivalent sets</small></div>`;
+ ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5${wide?'':' · '+r.set.count.toLocaleString()+' equivalent sets'}</small></div>`;
  const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible bag changes in this selection':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
  const leaders=[['Equipped',current]];
  const bagLeader=owned.rows.find(r=>r.set.items.length);
@@ -1964,8 +2098,8 @@ function runSpells(form){
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check target phase, movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  ${scopeLabel()?`<p class="gold">${esc(scopeLabel())} · Results cover the selection only.</p><button type="button" data-scope-gear="open">Adjust gear filters</button>`:''}
- <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
- ${report.pairLimit?'<p class="gold">Pair search limit reached. Only single upgrades are shown. Track a smaller group of items and select Tracked jewellery + bags to compare pairs.</p>':''}
+ <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':wide?'all allowed combinations':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
+ ${report.pairLimit?'<p class="gold">Quick search limit reached. Only single upgrades are shown.</p><button type="button" class="go" data-wide>Run full gear search including pairs</button>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${replayPanel(f,leaders,saved,t)}
@@ -1976,11 +2110,11 @@ function runSpells(form){
  ${jewellery?`<p class="gold">Level ${L} · ${new Set(jewellery.flatMap(g=>g.options.map(x=>x.id))).size} catalogue items with sources · each placement tested separately. Check availability and saved bag copies before travel. Only supported caster stats and selected trinket effects count.</p>`:''}
  ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus selected trinket effects. Procs and set effects are excluded.</p>`:''}
  ${talentAdvice(trial)}
- <section id="joint"><h3>Optimise gear and spells together</h3>
+ ${wide?`<p class="gold">Full gear search complete · fixed talents and spell priority. Narrow the selection for a joint search across spell orders.</p>`:`<section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Buffs and fight settings stay fixed.</p>
  ${f.trial===-1&&changes.length?`<label><input type="checkbox" data-build-search> Include ${changes.length} one-point talent changes</label>
  <p>Compare each with the saved build. Only supported spell effects count. Healing and defence can suffer. Larger searches take longer.</p>`:'<p>Uses the selected talent setup.</p>'}
- <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
+ <button class="go" type="button">Search gear and spells</button><div data-results></div></section>`}
  <h3>Selected priority</h3>
  ${best.set.items.length?'<button type="button" data-track-fixed>Track this set in Routes</button>':''}
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
@@ -1999,7 +2133,9 @@ function runSpells(form){
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
- bindJointSearch(box,lab,f,t,report,owned,changes,rebuild)
+ if(!wide)bindJointSearch(box,lab,f,t,report,owned,changes,rebuild);
+ if(report.pairLimit)box.querySelector('[data-wide]').onclick=startWide
+ }
 }
 function pullPanel(chain,best,current,priority,f,t){
  const baseline=pullSequence(priority,f,t,true);

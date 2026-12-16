@@ -10,12 +10,18 @@ from tools import player_desk as desk, talent_builds, companion_sim
 def js(start, end, expression, payload):
     text = desk.TEMPLATE.read_text(encoding='utf-8')
     script = text[text.index('function '+start):text.index('function '+end)]
-    script += "\nconst d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify("+expression+"));"
-    return json.loads(subprocess.run(['node','-e',script],input=json.dumps(payload).encode(),
+    # Send source on stdin, beyond the Windows command-line length limit.
+    script += "\nconst d=JSON.parse("+json.dumps(json.dumps(payload))+");console.log(JSON.stringify("+expression+"));"
+    return json.loads(subprocess.run(['node','-'],input=script.encode(),
                                      stdout=subprocess.PIPE,timeout=10,check=True).stdout)
 
 
 class DeskModels(unittest.TestCase):
+    def test_complete_dashboard_script_parses(self):
+        text=desk.TEMPLATE.read_text(encoding='utf-8')
+        script=text.split('<script>',1)[1].split('</script>',1)[0]
+        subprocess.run(['node','--check','-'],input=script.encode(),check=True,timeout=10)
+
     def test_trials_and_delay(self):
         rows=[dict(item_id=1,speed=1.4,low=12,high=25),dict(item_id=2,speed=2,low=10,high=10)]
         for miss,crit in [(0,0),(5,20),(0,100),(100,0)]:
