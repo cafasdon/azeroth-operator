@@ -1214,6 +1214,88 @@ function spellDetails(priority,t){
   Direct ×${fmt(m.direct??1)} · periodic ×${fmt(m.periodic??1)} · hit +${fmt(m.hit||0)} pp · crit +${fmt(m.crit||0)} pp · crit bonus ×${fmt(1+(m.criticalBonus||0)/100)}</p>`
  }).join('')}</details>`
 }
+const keptSlots=new Set(),ignoredCopies=new Set();
+const simSlots=[1,2,3,15,5,9,10,6,7,8,11,12,13,14];
+function gearScope(lab,locked,ignored){
+ const options=lab.bags.options;
+ const excludedIds=new Set(options.filter(x=>ignored.has(x.bag+'/'+x.index)).map(x=>x.id));
+ const active=x=>!locked.has(x.slot);
+ // A skipped copy cannot return as a catalogue or crafted target. A quest
+ // choice is a separate item, and the remaining copies still use saved stats.
+ const groups=rows=>(rows||[]).filter(active).map(g=>({...g,
+  options:g.options.filter(x=>!excludedIds.has(x.id))})).filter(g=>g.options.length);
+ return {...lab,gear:groups(lab.gear),crafted:groups(lab.crafted),jewellery:groups(lab.jewellery),
+  rewards:lab.rewards?{...lab.rewards,groups:lab.rewards.groups.filter(active)}:null,
+  bags:{...lab.bags,options:options.filter(x=>active(x)&&!ignored.has(x.bag+'/'+x.index))}}
+}
+function bagSearchBound(options){
+ // Each open slot also has the equipped choice. Conflicts and identical
+ // stats can reduce this bound, so never use it to block a comparison.
+ const counts=new Map();
+ for(const x of options)counts.set(x.slot,(counts.get(x.slot)||1n)+1n);
+ let total=1n;
+ for(const n of counts.values())total*=n;
+ return total
+}
+function scopeLabel(){
+ const parts=[];
+ if(keptSlots.size)parts.push('Keep equipped · '+[...keptSlots].map(s=>names[s]).join(', '));
+ if(ignoredCopies.size)parts.push('Bag copies skipped · '+ignoredCopies.size);
+ return parts.join(' / ')
+}
+function gearLimits(lab){
+ const groups=new Map();
+ for(const x of lab.bags.options){
+  const key=x.bag+'/'+x.index;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(x)
+ }
+ const toggle=(key,label,on)=>`<button type="button" data-scope-gear="${key}" class="${on?'on':''}" aria-pressed="${on}">${esc(label)}</button>`;
+ const enabled=gearScope(lab,keptSlots,ignoredCopies).bags.options;
+ const bound=bagSearchBound(enabled);
+ const count=enabled.length;
+ return `<details id="gearLimits"><summary>Keep equipped or skip bag items · ${keptSlots.size} slots locked · ${count} bag placements active${ignoredCopies.size?' · '+ignoredCopies.size+' skipped copies':''}</summary>
+ ${groups.size?`<p role="status">Up to <b class="gold">${bound.toLocaleString('en-GB')}</b> bag combinations including equipped gear. Conflicts and equal stats can reduce this count. Catalogue targets add more.</p>
+ ${bar(100*Number(bound)/16384,bound>16384n?'#da9931':'var(--sky)')}
+ <small>Search limit · 16,384 distinct profiles. ${bound>16384n?'Try the search or narrow it below.':'Bag combinations fit the limit.'}</small>`:''}
+ <p>Lock a slot to keep its current item or leave it empty. For one slot, lock all and reopen that slot. Filters last until page reload.</p>
+ <div class="tools">${simSlots.map(s=>toggle('slot'+s,(keptSlots.has(s)?'Locked · ':'Open · ')+names[s],keptSlots.has(s))).join('')}</div>
+ <div class="tools"><button type="button" data-scope-gear="lock">Lock all slots</button>
+ <button type="button" data-scope-gear="unlock">Unlock all slots</button>
+ <button type="button" data-scope-gear="reset">Clear locks and skips</button></div>
+ ${groups.size?`<h3>Carried items</h3>
+ <p>Skip a copy to exclude all its placements. Other copies stay available. Matching catalogue targets stay out of the search.</p>
+ <div class="tools"><button type="button" data-scope-gear="none">Skip all copies</button><button type="button" data-scope-gear="all">Include all copies</button></div>
+ <div class="list">${[...groups].map(([key,rows])=>{
+  const x=rows[0],skip=ignoredCopies.has(key),slots=rows.filter(i=>!keptSlots.has(i.slot));
+  return `<div class="pair"><span>${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}<br>
+   <small>${!slots.length?'Slots locked':skip?'Skipped':slots.map(i=>names[i.slot]).join(' / ')}</small></span>
+   ${toggle(key,skip?'Include copy':'Skip copy',skip)}</div>`
+ }).join('')}</div>`:''}
+ <button type="submit" class="go">Compare selection</button></details>`
+}
+function limitMessage(box,message){
+ box.innerHTML=`<p>${esc(message)}</p><button type="button" data-scope-gear="open">Adjust gear filters</button>`
+}
+document.addEventListener('click',e=>{
+ const key=e.target.closest('[data-scope-gear]')?.dataset.scopeGear;
+ if(!key)return;
+ if(key==='open'){
+  $('gearLimits').open=true;$('gearLimits').scrollIntoView();return
+ }
+ const toggle=(set,x)=>set.has(x)?set.delete(x):set.add(x);
+ if(key==='lock')simSlots.forEach(s=>keptSlots.add(s));
+ else if(key==='unlock')keptSlots.clear();
+ else if(key==='none')data.lab.bags.options.forEach(x=>ignoredCopies.add(x.bag+'/'+x.index));
+ else if(key==='all')ignoredCopies.clear();
+ else if(key==='reset'){keptSlots.clear();ignoredCopies.clear()}
+ else if(key.startsWith('slot'))toggle(keptSlots,Number(key.slice(4)));
+ else toggle(ignoredCopies,key);
+ $('gearLimits').outerHTML=gearLimits(data.lab);
+ $('gearLimits').open=true;
+ $('gearLimits').querySelector('[data-scope-gear="'+key+'"]').focus({preventScroll:true});
+ $('spellResult').textContent='Selection changed. Compare again to update the results.'
+});
 function bagPanel(bags){
  if(!bags.observed)return '<p>No bag snapshot available. Save your character again to check owned upgrades.</p>';
  const where=x=>`#${x.id} · bag ${x.bag}, slot ${x.index}`;
@@ -1521,6 +1603,7 @@ function spellLab(){
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. One new item keeps each target visible even when stats match.</p>
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
+ ${gearLimits(lab)}
  ${bagPanel(lab.bags)}
  <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
@@ -1789,7 +1872,7 @@ function runSpells(form){
  toggleTrinket(form);
  toggleMovement(form);
  toggleMix(form);
- const box=$('spellResult'),lab=data.lab,values=new FormData(form);
+ const box=$('spellResult'),lab=gearScope(data.lab,keptSlots,ignoredCopies),values=new FormData(form);
  lastSpellRun=new Map(values);
  // Disabled controls do not enter FormData. Keep them for tab restoration.
  for(const input of form.querySelectorAll('#mixFields [name],#manualUse input,input[name^=move],input[name=seconds]'))lastSpellRun.set(input.name,input.value);
@@ -1847,15 +1930,17 @@ function runSpells(form){
  const t=planned?talentEffects(planRanks(data.talents,talentSteps),lab.modifiers):
   trial?talentEffects(trial.ranks,lab.modifiers):saved;
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
- if(!owned){box.textContent='The bag search exceeds 16,384 stat sets.';return}
+ if(!owned)return limitMessage(box,'The bag search exceeds 16,384 profiles. Lock slots or skip copies before you compare again.');
  const pool=values.get('pool');
  const mapped=pool==='mapped'?selected.map(g=>({...g,options:g.options.filter(item=>mappedLead(item))})):null;
  const watched=pool==='tracked'?trackedOptions(trackedIds,lab,inventory):null;
- if(watched&&!watched.length){box.textContent='No unmatched tracked items in the current caster shortlist or supported saved recipes. Check Routes for matches.';return}
+ if(watched&&!watched.length)return limitMessage(box,'No unmatched tracked items in this selection. Check gear filters, saved recipes and Routes.');
  const rewards=pool==='rewards'?lab.rewards:null;
  const jewellery=pool==='watchJewels'?trackedOptions(trackedIds,{gear:lab.jewellery},inventory):
   ['rings','trinkets'].includes(pool)?lab.jewellery.filter(g=>(g.slot<13)===(pool==='rings')):null;
- if(jewellery&&!jewellery.length){box.textContent='No eligible tracked jewellery missing from your inventory.';return}
+ if(jewellery&&!jewellery.length)return limitMessage(box,'No eligible jewellery in this selection. Check gear filters and tracked items.');
+ if(rewards&&!rewards.groups.length)return limitMessage(box,'All eligible reward slots are locked. Unlock a slot to compare rewards.');
+ if(pool==='craft'&&!lab.crafted.length)return limitMessage(box,'No crafted targets left in this selection. Check gear filters.');
  const evaluatePool=(t,owned)=>jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned,!!jewellery):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
  const report=evaluatePool(t,owned);
@@ -1863,12 +1948,12 @@ function runSpells(form){
   const owned=compareSpells(priority,f,talents,poolGroups(bags,[]));
   return {owned,report:owned&&evaluatePool(talents,owned)}
  };
- if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices or switch to bags only.';return}
+ if(!report)return limitMessage(box,'More than 16,384 profiles. Narrow the gear choices or switch to bags only.');
  const {current,rows,count,skipped}=report,best=rows[0];
  const bagBest=owned?.rows[0],gain=bagBest&&bagBest.dps>current.dps;
  const show=(r,label)=>`<div><div class="label">${label}</div><div class="pair"><b>${!r.set.items.length?'Equipped':r.set.items.map(x=>comparedItem(x)+' #'+x.id+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
  ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5 · ${r.set.count.toLocaleString()} equivalent sets</small></div>`;
- const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible changes in bags':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
+ const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible bag changes in this selection':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
  const leaders=[['Equipped',current]];
  const bagLeader=owned.rows.find(r=>r.set.items.length);
  const targetLeader=rows.find(r=>r.set.items.some(i=>i.bag==null));
@@ -1878,6 +1963,7 @@ function runSpells(form){
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check target phase, movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
+ ${scopeLabel()?`<p class="gold">${esc(scopeLabel())} · Results cover the selection only.</p><button type="button" data-scope-gear="open">Adjust gear filters</button>`:''}
  <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  ${report.pairLimit?'<p class="gold">Pair search limit reached. Only single upgrades are shown. Track a smaller group of items and select Tracked jewellery + bags to compare pairs.</p>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>

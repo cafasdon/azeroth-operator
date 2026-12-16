@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim lets players lock equipment slots, skip individual bag copies and preview the search size before a gear comparison.
+
 - Sim now compares carried rings and trinkets in both slots, including supported timed effects. It keeps activation order and removes matching carried jewellery from acquisition targets.
 
 - Forever 0.73.0-dev adds both ring and trinket positions to Match plan. Gear can now prepare up to 14 reviewed swaps, with each eligible bag copy used once.

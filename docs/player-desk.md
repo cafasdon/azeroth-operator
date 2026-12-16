@@ -733,6 +733,23 @@ records for each fight.
 
 ### Compare gear
 
+Open **Keep equipped or skip bag items** to narrow the search. Lock a
+slot to keep its saved item or keep it empty. For a single-slot search,
+select **Lock all slots**, then reopen that slot. These locks apply to
+bag swaps, catalogue targets, tracked items, crafted gear and rewards.
+
+**Skip copy** removes that bag position from every eligible slot. Other
+copies stay available. A skipped bag item cannot return as a catalogue
+or crafting target. A quest reward is a separate choice. The estimate
+counts all combinations of active bag placements and equipped options
+before conflicts and equal stats reduce the search. It excludes targets.
+
+Select **Compare selection**. Results, talent searches and add-on plans
+use the filtered sets. If a search exceeds 16,384 profiles, select
+**Adjust gear filters**. The controls retain your choices across tabs.
+Select **Clear locks and skips** to restore all slots and copies. Page
+reload also clears these filters.
+
 **One new item + bags** is the default. It tests each selected target
 in its slot with all compatible swaps in other supported slots. Each
 target keeps its own result, even if another item has identical stats.

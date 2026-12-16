@@ -11,6 +11,59 @@ def item(**changes):
     return copy
 
 
+class GearScopeTests(unittest.TestCase):
+    def scope(self,locked=(),skip=()):
+        def placement(slot,index):
+            return dict(id=42,slot=slot,bag=0,index=index)
+        groups=[dict(slot=slot,options=[dict(slot=slot,id=i) for i in (42,43)]) for slot in (11,12)]
+        lab=dict(bags=dict(options=[placement(s,i) for i in (1,2) for s in (11,12)],observed=True),
+                 gear=groups,jewellery=groups,crafted=groups,rewards=dict(groups=groups))
+        return js('gearScope','scopeLabel',"""(()=>{
+          const narrowed=gearScope(d.lab,new Set(d.locked),new Set(d.skip));
+          const restored=gearScope(d.lab,new Set(),new Set());
+          return [narrowed,restored]
+        })()""",dict(lab=lab,locked=locked,skip=skip))
+
+    def test_slot_locks_apply_to_saved_rewards_crafts_and_catalogue(self):
+        scoped,restored=self.scope([12],['0/1'])
+        self.assertEqual(scoped['bags']['options'],[dict(id=42,slot=11,bag=0,index=2)])
+        for key in ('gear','crafted','jewellery'):
+            self.assertEqual(scoped[key],[dict(slot=11,options=[dict(slot=11,id=43)])])
+        self.assertEqual([x['id'] for x in scoped['rewards']['groups'][0]['options']],[42,43])
+        self.assertEqual(len(scoped['rewards']['groups']),1)
+        self.assertEqual(len(restored['bags']['options']),4)
+        self.assertEqual(len(restored['gear']),2)
+        self.assertEqual(len(restored['gear'][0]['options']),2)
+
+    def test_skip_both_placements_and_lock_all(self):
+        scoped,_=self.scope(skip=['0/1','0/2'])
+        self.assertFalse(scoped['bags']['options'])
+        self.assertTrue(scoped['bags']['observed'])
+        self.assertEqual([x['id'] for g in scoped['jewellery'] for x in g['options']],[43,43])
+        locked,_=self.scope([11,12])
+        self.assertFalse(locked['bags']['options'])
+        self.assertFalse(locked['rewards']['groups'])
+        self.assertFalse(locked['crafted'])
+
+    def test_search_bound_counts_keep_option_and_large_totals(self):
+        result=js('gearScope','scopeLabel',"""(()=>{
+          const options=Array.from({length:14},(_,slot)=>Array.from({length:20},()=>({slot}))).flat();
+          return [[],options.slice(0,21),options].map(a=>bagSearchBound(a).toString())
+        })()""",{})
+        self.assertEqual(result,['1','42',str(21**14)])
+
+    def test_large_bag_search_recovers_after_lock(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const items=[1,2,3,5,6].flatMap((slot,i)=>Array.from({length:7},(_,n)=>({
+            slot,bag:i,index:n+1,id:i*7+n+1,power:(n+1)*8**i,mana:0,mp5:0,intellect:0
+          })));
+          const all=combinations(poolGroups(items,[]));
+          const limited=combinations(poolGroups(items.filter(x=>x.slot!==6),[]));
+          return [all,limited.length,limited.every(set=>set.items.every(x=>x.slot!==6))]
+        })()""",{})
+        self.assertEqual(result,[None,4096,True])
+
+
 class BagSimulation(unittest.TestCase):
     def setUp(self):
         self.sections = dict(stats={'level':22, 'class':'SHAMAN', 'faction':'Alliance'},
