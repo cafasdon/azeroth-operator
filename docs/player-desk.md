@@ -442,6 +442,26 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+### Test shields and exposed targets
+
+In **Sim → Spell comparison**, open **Target phase**. For a target that
+takes double damage for five seconds every 30 seconds, enter a start
+time, duration 5, repeat 30 and damage taken 200%. Set repeat to zero
+for one phase. Set duration to zero to disable it.
+
+The timeline shows the main fight. The table compares the same selected
+sets and spell order with and without the phase across the fight plan.
+Each pull restarts the schedule. Overlapping phases stay active without
+stacking. Direct damage uses the time the spell lands, including travel.
+Each periodic tick uses its own time. A hit at the start counts. A hit
+at the end falls outside the phase. The multiplier stacks with other
+target effects. Cast logs mark affected hits and ticks.
+
+This is a manual damage multiplier. Even at 0%, the target remains
+available. Casts still spend mana, trigger cooldowns and apply periodic
+effects. The caster follows the chosen priority without waiting for
+exposure. Importing a recorded fight disables the phase.
+
 ### Test a fight with movement
 
 Open **Movement and instant spells** in Sim. **Stand still** is the default.

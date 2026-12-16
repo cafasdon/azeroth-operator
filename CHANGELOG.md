@@ -1,5 +1,7 @@
 # Changelog
 
+- Spell comparisons support timed shields and exposure. The timeline and cast log show which impacts and ticks fall inside each phase.
+
 - Forever 0.71.0-dev adds TomTom return pins for saved shop visits. Craft groups missing materials by location and offers alternative Guide stops.
 
 - Forever 0.70.0-dev records the last four shop observations during inventory refresh with the Rewards add-on. Craft uses the latest price per item.

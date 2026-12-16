@@ -429,6 +429,8 @@ function castSequence(priority,f,t,state=null){
  let time=begin,mana=state?.mana??f.mana,total=0;
  const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
  const movement=movementPlan(f);
+ const phase=targetPhase(f);
+ const inPhase=at=>phase&&at>=begin+phase.start&&(at-begin-phase.start)%phase.period<phase.length;
  const credit=f.manaTiming===1;
  const perTick=f.mp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
  const recover=(from,to)=>{
@@ -461,9 +463,10 @@ function castSequence(priority,f,t,state=null){
   const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
   const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
-  const hit=(1-Math.max(0,f.miss-(m.hit||0))/100)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
+  const miss=Math.max(0,f.miss-(m.hit||0))/100;
+  const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
   const crit=1+Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
-  return {...s,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
+  return {...s,miss,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
    tick:hit*amount(s.dot)*crit*(m.periodic??1),
    extraHit:hit*(s.direct?.coef||0)*crit*(m.direct??1),
    extraTick:hit*(s.dot?.coef||0)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
@@ -487,14 +490,22 @@ function castSequence(priority,f,t,state=null){
    const boosted=s.hasDirect&&infused(s,finish);
    const usePower=powerAt(finish),tickPower=s.tick+usePower*s.extraTick;
    let amount=(s.direct+usePower*s.extraHit)*(boosted?1+infusion.value/100:1),boostedTicks=0;
+   const phaseHit=!!(s.hasDirect&&inPhase(impact));
+   let phaseTicks=0;
+   if(phaseHit)amount*=phase.factor;
    if(s.name!=='Fireball'){
-    if(infusion)for(let i=1;i<=ticks;i++)if(infused(s,impact+i*s.period))boostedTicks++;
-    amount+=tickPower*(ticks+boostedTicks*(infusion?.value||0)/100);
+    if(!phase&&!infusion)amount+=tickPower*ticks;
+    else for(let i=1;i<=ticks;i++){
+     const at=impact+i*s.period,active=infused(s,at),changed=inPhase(at);
+     if(active)boostedTicks++;
+     if(changed)phaseTicks++;
+     amount+=tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1)
+    }
    }
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
    mana=recover(time,finish)-s.cost;
-   events.push({time,name:s.name,rank:s.rank,ticks,amount,boostedTicks,boosted:!!boosted,usePower});
+   events.push({time,name:s.name,rank:s.rank,ticks,amount,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
    if(s.name==='Fireball')burns.push({impact,s,tickPower,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
@@ -512,7 +523,10 @@ function castSequence(priority,f,t,state=null){
   for(let tick=1,j=i+1;tick<=event.ticks;tick++){
    while(j<burns.length&&burns[j].impact<impact+tick*s.period)j++;
    const active=infused(s,impact+tick*s.period);
-   const value=(active?1+infusion.value/100:1)*tickPower*(f.miss/100)**(j-i-1);
+   const changed=inPhase(impact+tick*s.period);
+   const surviving=tickPower*s.miss**(j-i-1);
+   if(changed&&surviving>0)event.phaseTicks++;
+   const value=(active?1+infusion.value/100:1)*surviving*(changed?phase.factor:1);
    if(active&&value>0)event.boostedTicks++;
    event.amount+=value;
    total+=value;
@@ -545,6 +559,12 @@ function automaticUses(f,state,begin){
   }
   return until<clock.last?.end?clock.last.power:0
  }
+}
+function targetPhase(f){
+ if(!(f.phaseFor>0)||f.phaseTaken===100)return null;
+ const length=Math.round(f.phaseFor*1000),period=f.phaseEvery?Math.round(f.phaseEvery*1000):Infinity;
+ return {start:Math.round(f.phaseAt*1000),factor:f.phaseTaken/100,
+  length:period<=length?Infinity:length,period:period<=length?Infinity:period}
 }
 function movementPlan(f){
  if(!f.motion||!(f.moveFor>0))return null;
@@ -1040,6 +1060,23 @@ document.addEventListener('click',e=>{
 function comparedItem(x){
  return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:x.sources?' · '+names[x.slot]:'')
 }
+function phasePanel(priority,f,t,leaders){
+ const phase=targetPhase(f);
+ if(!phase)return '';
+ const end=f.seconds*1000,bands=[];
+ for(let start=phase.start;start<end;start+=phase.period){
+  bands.push(`<rect x="${start}" width="${Math.min(end-start,phase.length)}" height="20" fill="${phase.factor>1?'#eab643':'#aa4325'}"/>`)
+ }
+ return `<article id="phaseResult"><h3>Target phase · ${f.phaseTaken}% damage taken</h3>
+ <svg role="img" aria-label="Target phase in the main fight" viewBox="0 0 ${end} 20" preserveAspectRatio="none" style="width:100%;height:18px;background:#294557;border:1px solid var(--edge)">${bands.join('')}</svg>
+ <small>Blue · normal. ${phase.factor>1?'Gold · exposed':'Red · protected'}. Starts ${f.phaseAt}s into each pull for ${f.phaseFor}s${f.phaseEvery?', every '+f.phaseEvery+'s':''}.</small>
+ ${end>=phase.start&&(end-phase.start)%phase.period===0?'<p class="gold">A phase starts exactly at the end. Hits and ticks at that instant count.</p>':''}
+ <p>Same sets and spell order across the fight plan. Only the target phase changes.</p>
+ ${leaders.map(([label,r])=>{
+  const base=fightScore(priority,{...f,phaseFor:0,mana:r.mana,power:r.power,mp5:r.mp5,trinketActive:r.trinketActive},t).dps;
+  return `<div class="pair"><b>${label}</b><span>${fmt(base)} → ${fmt(r.dps)} DPS · ${difference(r.dps-base)}</span></div>`
+ }).join('')}</article>`
+}
 function movementPanel(priority,f,t,leaders){
  const move=movementPlan(f);
  if(!move)return '';
@@ -1148,6 +1185,13 @@ function spellLab(){
  <label>Move for (s)<input name="moveFor" disabled type="number" min="0.1" max="300" step="0.1" value="3" required></label>
  <label>Repeat every (s)<input name="moveEvery" disabled type="number" min="1" max="300" step="0.1" value="10" required></label></div>
  <p>Time from the start of each pull. The repeat interval runs from start to start. Overlapping moves mean continuous movement. The caster avoids casts that would be interrupted, uses available instant spells and stays in range. Existing damage over time continues.</p></details>
+ <details><summary>Target phase · shield or exposure</summary>
+ <div class="tools">
+ <label>Start (s)<input name="phaseAt" type="number" min="0" max="300" step="0.1" value="5" required></label>
+ <label>Duration (s, 0 off)<input name="phaseFor" type="number" min="0" max="300" step="0.1" value="0" required></label>
+ <label>Repeat (s, 0 once)<input name="phaseEvery" type="number" min="0" max="300" step="0.1" value="0" required></label>
+ <label>Damage taken (%)<input name="phaseTaken" type="number" min="0" max="300" value="150" required></label></div>
+ <p>Set duration to enable. 0% absorbs all damage, 50% halves it and 150% adds half. Each pull restarts the pattern. Hits and ticks use the target state when they land. Spells still cost mana and apply their effects.</p></details>
  ${fightEffects(lab.effects)}
  ${trinkets.size||lab.trinkets?`<details id="trinketUse"><summary>Trinket · timed spell power</summary>
  ${lab.trinkets?`<p class="gold">Auto · WoWSims Forever base items</p>
@@ -1479,11 +1523,12 @@ function runSpells(form){
  const setup={...f,mana:best.mana,power:best.power,mp5:best.mp5,trinketActive:best.trinketActive};
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
- <h3>${!best.dps?'No damage · check movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
+ <h3>${!best.dps?'No damage · check target phase, movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
  <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  ${report.pairLimit?'<p class="gold">Pair search limit reached. Only single upgrades are shown. Track a smaller group of items and select Tracked jewellery + bags to compare pairs.</p>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ ${phasePanel(priority,f,t,leaders)}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
  ${jewellery?`<p class="gold">Level ${L} · ${new Set(jewellery.flatMap(g=>g.options.map(x=>x.id))).size} catalogue items with sources · each placement tested separately. Check availability and saved bag copies before travel. Only supported caster stats and selected trinket effects count.</p>`:''}
@@ -1528,7 +1573,7 @@ function pullPanel(chain,best,current,priority,f,t){
 function castLog(trace,title){
  return `<details><summary>${title} · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
- ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.usePower?' · trinket +'+e.usePower:''}${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
+ ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.phaseHit?' · phase hit':''}${e.phaseTicks?' · '+e.phaseTicks+' phase ticks':''}${e.usePower?' · trinket +'+e.usePower:''}${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
  `
 }
 document.addEventListener('click',e=>{
@@ -1601,7 +1646,7 @@ document.addEventListener('click',e=>{
  set('multi',0);set('planSeconds','');toggleMix(form);
  set('pull',encounter);set('seconds',fight.duration_ms/1000);set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
- for(const key of ['buff','vulnerability','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
+ for(const key of ['buff','vulnerability','phaseFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
  toggleTrinket(form);
  form.requestSubmit();
  $('rotation').scrollIntoView()

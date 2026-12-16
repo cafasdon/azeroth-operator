@@ -296,6 +296,42 @@ class JointSearchTests(unittest.TestCase):
             self.assertEqual(result['best'][2],result['expected'])
 
 
+class TargetPhaseTests(unittest.TestCase):
+    def test_flight_and_half_open_repeat_window(self):
+        # Cast ends at 2.5s, then travels 10 yards in 0.5s.
+        plan=dict(phaseAt=3,phaseFor=2.5,phaseTaken=150,phaseEvery=5)
+        result=simulate([915],distance=10,**plan)
+        self.assertEqual([e['amount'] for e in result['events']],[111,74,111])
+        self.assertEqual([e['phaseHit'] for e in result['events']],[True,False,True])
+        self.assertEqual(simulate([915],**plan)['total'],74*5)
+        self.assertEqual(simulate([915],**dict(plan,phaseFor=0))['total'],296)
+
+    def test_tick_overlap_with_caster_buff_and_zero_damage(self):
+        plan=dict(phaseAt=3,phaseFor=3,phaseTaken=200,phaseEvery=0)
+        result=simulate([8052],seconds=9,effects=dict(infusion=dict(value=20,mask=4,duration=6000)),**plan)
+        self.assertAlmostEqual(result['total'],55*1.2+12*2*1.2+12*2)
+        self.assertEqual(result['events'][0]['phaseTicks'],1)
+        shield=simulate([8052],seconds=9,phaseAt=0,phaseFor=1,phaseTaken=0)
+        self.assertEqual(shield['total'],36)
+        self.assertEqual(shield['mana'],result['mana'])
+
+    def test_refresh_and_repeated_pulls(self):
+        fire=simulate([133],seconds=4,miss=50,phaseAt=3.5,phaseFor=1,phaseTaken=200)
+        self.assertAlmostEqual(fire['total'],18.8+.5,places=5)
+        self.assertEqual(fire['events'][0]['phaseTicks'],1)
+        pulls=chain(gap=1,mana=120,phaseAt=2.5,phaseFor=1,phaseTaken=50)
+        self.assertEqual([p['total'] for p in pulls['pulls']],[37,37])
+
+    def test_shield_changes_winner_without_refunding_mana(self):
+        power=AcquisitionTests.item(1,power=8)
+        mana=AcquisitionTests.item(2,mana=60)
+        def winner(**plan):
+            report=simulate([915],groups=[[power,mana]],mana=60,**plan)
+            return report['rows'][0]['set']['items'][0]['id']
+        self.assertEqual(winner(),2)
+        self.assertEqual(winner(phaseAt=5,phaseFor=2,phaseEvery=1,phaseTaken=0),1)
+
+
 class MovementTests(unittest.TestCase):
     def test_only_active_movement_fields_can_block_submission(self):
         disabled=js('toggleMovement','toggleMix',"""(()=>{
