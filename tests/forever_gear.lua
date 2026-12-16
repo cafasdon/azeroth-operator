@@ -122,6 +122,25 @@ do
     selected=126
     rewards:click()
     assert(labels[5].text:find("Choice 2: Boots",1,true))
+    -- A copy already worn in either slot must not score against the empty partner.
+    local oldID,oldLink=GetInventoryItemID,GetInventoryItemLink
+    local exists,instant=C_Item.DoesItemExist,C_Item.GetItemInfoInstant
+    for slot=11,14 do
+        local kind=slot<13 and "FINGER" or "TRINKET"
+        C_Item.GetItemInfoInstant=function(link)
+            return tonumber(link:match("item:(%d+)")),nil,nil,"INVTYPE_"..kind
+        end
+        C_Item.DoesItemExist=function(loc) return loc=="worn"..slot end
+        GetInventoryItemID=function(_,s) if s==slot then return 600 end end
+        GetInventoryItemLink=function(_,s) if s==slot then return "item:600" end end
+        rewards:click()
+        assert(labels[3].text:find("1 scored",1,true),labels[3].text)
+        assert(labels[5].text:find("Choice 1: Other",1,true),labels[5].text)
+        rewards:click()
+        assert(labels[5].text:find("Already equipped",1,true),labels[5].text)
+    end
+    GetInventoryItemID,GetInventoryItemLink=oldID,oldLink
+    C_Item.DoesItemExist,C_Item.GetItemInfoInstant=exists,instant
     C_QuestLog,C_Item.GetItemInfo=api,info
     GetNumQuestLogChoices,GetQuestLogChoiceInfoLootType,GetQuestLogChoiceInfo=oldCount,oldKind,oldChoice
 end

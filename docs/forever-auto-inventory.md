@@ -97,6 +97,8 @@ It uses the selected gear goal and cached base item stats. Check the
 actual tooltip for variants, usability, effects and restrictions. Points
 are a weighted estimate. A positive change does not predict a DPS gain.
 The comparison skips hand slots and withholds a score for missing data.
+If the same item ID already occupies a compatible slot, the panel shows
+**Already equipped**. It does not score a second copy against an empty slot.
 If the cache is cold, inspect the item tooltip and try again. Fixed rewards
 and currency choices stay outside this review. The button clears any
 unapplied bag selection and never claims a reward or equips an item.
@@ -108,6 +110,10 @@ now** while that quest is selected, then reload the interface or log out.
 The optional store holds only the latest capture. A subsequent capture
 without choices clears it. The separate store leaves the standard export
 format unchanged. Use **Quests → Possible rewards** in the desktop app.
+Sim checks known class, faction and profession restrictions. It limits
+armour to the highest type supported by both the class and observed gear.
+A missing catalogue entry leaves those checks unavailable. Check the
+tooltip before you choose.
 
 Select **Balanced**, **Melee**, **Caster** or **Survival** with the goal
 button. **Scan bags** ranks single changes with the corresponding player

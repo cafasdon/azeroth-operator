@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from tools import upgrade_finder
+from tools import run_forever_sim as adapter, upgrade_finder
 from tools.level_gear import SLOTS as targets
 from tools.owned_build_optimizer import locations
 from tools.sync_exports import ordinary
@@ -151,8 +151,20 @@ def reward_choices(snapshot,raw):
         check(type(rows) is dict and 1<=len(rows)<=32 and rows.keys()<=choices.keys())
         equipment=sections['equipment']
         copies=Counter(i['guid'] for i,_ in locations(snapshot)[0].values() if i.get('guid'))
-        catalogue,_=upgrade_finder.load(CATALOGUE)
+        catalogue,rules=upgrade_finder.load(CATALOGUE)
         items={i['id']:i for i in catalogue['items']}
+        # Match the finder's restrictions without requiring a catalogue entry
+        # for a reward whose stats came directly from the quest window.
+        actor_stats=sections['stats']
+        class_id=adapter.CLASS_IDS.get((actor_stats.get('class') or '').lower())
+        actor=rules.get('classes',{}).get(str(class_id),{})
+        faction={'Alliance':1,'Horde':2}.get(actor_stats.get('faction'))
+        professions={adapter.PROFESSIONS[p['skill_line']][0]
+                     for p in sections.get('professions',{}).values()
+                     if p.get('skill_line') in adapter.PROFESSIONS}
+        worn=[items.get(i['item_id'],{}).get('armorType',0)
+              for s,i in equipment.items() if int(s) in (1,3,5,6,7,8,9,10)]
+        armour=min(max([1]+worn),max(actor.get('armor',[1])))
         groups=[]
         for k,row in sorted(rows.items(),key=lambda pair:int(pair[0])):
             check(type(row) is dict and set(row)=={'id','name','level','location','mana','power','damage','mp5','intellect'})
@@ -169,7 +181,11 @@ def reward_choices(snapshot,raw):
                 continue
             candidate=items.get(item,{})
             category=candidate.get('limitCategory')
-            if candidate.get('reqLvl',0)>sections['stats']['level']:
+            if (candidate.get('reqLvl',0)>sections['stats']['level']
+                    or candidate.get('classAllowlist') and class_id not in candidate['classAllowlist']
+                    or candidate.get('factionRestriction') and candidate['factionRestriction']!=faction
+                    or candidate.get('requiredProfession') and candidate['requiredProfession'] not in professions
+                    or candidate.get('armorType',0)>armour):
                 continue
             # Each destination is a separate one-upgrade trial, never a second reward.
             for slot in slots:

@@ -63,6 +63,36 @@ class SpellGear(unittest.TestCase):
         self.assertEqual(result['count'],1)
         return [g['options'][0] for g in result['groups']]
 
+    def test_known_reward_restrictions_and_uncatalogued_choices(self):
+        sections=self.snapshot['sections']
+        sections['stats'].update({'class':'MAGE','faction':'Alliance'})
+        catalogue,rules=self.loader.return_value
+        rules['classes']={'8':dict(armor=[1]),'1':dict(armor=[1,2,3,4])}
+        self.item.update(classAllowlist=[1],armorType=4)
+        self.assertEqual(self.reward('HEAD'),[])
+        self.item['armorType']=1
+        self.assertEqual(self.reward('HEAD'),[])  # Class alone excludes it.
+        self.item.update(classAllowlist=[8],factionRestriction=2)
+        self.assertEqual(self.reward('HEAD'),[])
+        self.item.update(factionRestriction=1,requiredProfession=4)
+        self.assertEqual(self.reward('HEAD'),[])
+        sections['professions']={'1':dict(skill_line=202)}
+        self.assertEqual(self.reward('HEAD')[0]['power'],8)
+        catalogue['items'].clear()
+        self.assertEqual(self.reward('HEAD')[0]['power'],8)
+
+    def test_reward_needs_both_class_and_worn_armour_support(self):
+        sections=self.snapshot['sections']
+        sections['stats']['class']='Warrior'
+        catalogue,rules=self.loader.return_value
+        rules['classes']={'8':dict(armor=[1]),'1':dict(armor=[1,2,3,4])}
+        self.item['armorType']=4
+        self.assertEqual(self.reward('HEAD'),[])
+        catalogue['items'].append(dict(id=1,armorType=4))
+        self.assertEqual(self.reward('HEAD')[0]['power'],8)
+        sections['stats']['class']='Mage'
+        self.assertEqual(self.reward('HEAD'),[])
+
     def test_both_ring_slots_use_their_own_baseline(self):
         self.equipment['11']=dict(item_id=10,equip_location='INVTYPE_FINGER',
                                   native_stats={'ITEM_MOD_INTELLECT_SHORT':8})

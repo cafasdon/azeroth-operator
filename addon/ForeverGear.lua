@@ -193,6 +193,8 @@ local function rewardScore(item,worn,goal)
         if C_Item.DoesItemExist(location)~=(old~=nil)
             or GetInventoryItemID("player",slot)~=(old and old.item_id)
             or GetInventoryItemLink("player",slot)~=(old and old.link) then return end
+        -- Do not recommend a second copy against the empty ring or trinket slot.
+        if old and old.item_id==item.item_id then return "Already equipped. Check the tooltip." end
         local current=score(old,goal)
         if not current then return end
         local gain=score(item,goal)-current
