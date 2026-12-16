@@ -734,6 +734,285 @@ class TrackedItemsTests(unittest.TestCase):
         self.assertIn('data-storage-age',result['noBagsHtml'])
         self.assertIn('Bags · not captured in this save',result['noBagsHtml'])
 
+    def test_unscored_effects_hide_weighted_gains_and_sim_pairs_baseline_length_worst(self):
+        view=dict(
+            target_level=22,weights={},catalogue_size=20,
+            slots=[
+                dict(slot=1,equipped=dict(item_id=10,name='Plain Cap',score=10,empty=False,effects_unscored=False),
+                     eligible_count=2,choices=[
+                         dict(item_id=11,name='Proc Hood',level=20,future=False,score=40,delta=30,stats={},
+                              displaced=[1],sources=[],effects_unscored=True),
+                         dict(item_id=12,name='Solid Hood',level=20,future=False,score=25,delta=15,stats={},
+                              displaced=[1],sources=[],effects_unscored=False),
+                     ]),
+                dict(slot=16,equipped=dict(item_id=20,name='Plain Mace',score=12,empty=False,effects_unscored=False),
+                     eligible_count=1,choices=[
+                         dict(item_id=22,name='Two-Hand Staff',level=20,future=False,score=60,delta=38,stats={},
+                              displaced=[16,17],sources=[],effects_unscored=False),
+                     ]),
+                dict(slot=17,equipped=dict(item_id=21,name='Set Off-Hand',score=10,empty=False,effects_unscored=True),
+                     eligible_count=0,choices=[]),
+                dict(slot=5,equipped=dict(item_id=30,name='Plain Vest',score=10,empty=False,effects_unscored=False),
+                     eligible_count=1,choices=[
+                         dict(item_id=31,name='Better Vest',level=20,future=False,score=30,delta=20,stats={},
+                              displaced=[5],sources=[],effects_unscored=False),
+                     ]),
+            ],
+            outfit=dict(status='planned',target_level=22,equipped_score=42,score=100,gain=58,exclusions=['Test.'],
+                        slots=[
+                            dict(slot=1,item_id=11,changed=True,gain=30),
+                            dict(slot=5,item_id=31,changed=True,gain=20),
+                        ]),
+        )
+        inv=dict(
+            equipped=[dict(slot=1,id=10),dict(slot=5,id=30),dict(slot=16,id=20),dict(slot=17,id=21)],
+            equippedStats={1:{},5:{},16:{},17:{}},
+            bags=[],character_bank=[],account_bank=[],
+        )
+        result=js('outfit(','pinButtons',"""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                bar:(w,c)=>`<div class="bar" data-c="${c||''}" style="width:${w}"></div>`,
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                opts:(rows,cur)=>rows.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join(''),
+                lookup:(k,l)=>`<button>${esc(l)}</button>`,
+                src:()=>'Drop',mappedLead:()=>null,mappedSource:()=>'',targetButton:()=>'',pinButtons:()=>'',
+                recipeActions:()=>'',ownedPanel:()=>'',controls:()=>'',nice:s=>s,armTargets:()=>[],
+                names:{1:'Head',2:'Neck',3:'Shoulders',4:'Shirt',5:'Chest',6:'Waist',7:'Legs',8:'Feet',9:'Wrists',
+                       10:'Hands',11:'Ring 1',12:'Ring 2',13:'Trinket 1',14:'Trinket 2',15:'Back',16:'Main hand',
+                       17:'Off hand',18:'Ranged',19:'Tabard'},
+                armSeal:'',p:{class_token:'SHAMAN'},L:22,preset:'caster',slot:0,method:'',query:'',
+                armSlot:1,armPick:11,armGoal:'caster',book:{},inventory:d.inv,
+                data:{views:{caster:{owned:{status:'ranked',gain:0},levels:{22:d.view}}},lab:{spells:[]}}
+            });
+            const outfitHtml=outfit(d.view);
+            slot=0;
+            const gearAll=gear(d.view);
+            slot=16;
+            const gearMainHandOnly=gear(d.view);
+            armSlot=1;armPick=11;
+            const armProc=armouryPanel();
+            armSlot=16;armPick=22;
+            const armDisplaced=armouryPanel();
+            armSlot=5;armPick=31;
+            const armClean=armouryPanel();
+            const fSingle={multi:0,seconds:60,mix:[]};
+            const fOneMix={multi:1,seconds:60,mix:[{seconds:60,count:3}]};
+            const fMulti={multi:1,seconds:60,mix:[{seconds:12,count:1},{seconds:60,count:1},{seconds:180,count:1}]};
+            const fChain={multi:2,seconds:60,mix:[{seconds:20,count:2},{seconds:60,count:1}]};
+            const eq={dps:20,set:{items:[]},samples:[{dps:25},{dps:20},{dps:15}]};
+            const own={dps:21,set:{items:[{id:50,name:'Bag Charm',slot:1,bag:0,index:1}]},samples:[{dps:25},{dps:21},{dps:16}]};
+            const ownLong={dps:20.8,set:{items:[{id:51,name:'Long Charm',slot:1,bag:0,index:2}]},samples:[{dps:24},{dps:20.5},{dps:17}]};
+            const cand={dps:22.5,set:{items:[{id:60,name:'Star Wand',slot:18}]},samples:[{dps:27},{dps:23},{dps:15.5}]};
+            const tieCand={dps:21,set:{items:[{id:61,name:'Tie Wand',slot:18}]},samples:[{dps:26},{dps:20},{dps:15}]};
+            const tinyCand={dps:20.001,set:{items:[]},samples:[{dps:25.001},{dps:20.002},{dps:15.003}]};
+            const report={
+                current:eq,rows:[cand,own,eq],pairCount:1,pairs:[{dps:23,set:{items:[{id:60,name:'Star Wand',slot:18},{id:61,name:'Tie Wand',slot:11}]},samples:[{dps:27.5},{dps:23.5},{dps:16.2}]}],
+                targets:[{item:{id:60,name:'Star Wand',sources:[]},slot:18,winner:cand,delta:1.5}]
+            };
+            const owned={current:eq,rows:[own,eq],byTime:[own,own,ownLong]};
+            Object.assign(globalThis,{comparedItem:x=>x.name,rewardDestination:()=>''});
+            return {
+                outfitHtml,gearAll,gearMainHandOnly,armProc,armDisplaced,armClean,
+                spans:[fightSpanLabel(fSingle),fightSpanLabel(fOneMix),fightSpanLabel(fMulti),fightSpanLabel(fChain)],
+                worstSingle:worstDurationDelta(cand,eq,fSingle),
+                worstChain:worstDurationDelta(cand,eq,fChain),
+                worstEq:worstDurationDelta(cand,eq,fMulti),
+                worstOwned:worstDurationDelta(cand,own,fMulti,owned.byTime),
+                worstTie:worstDurationDelta(tieCand,own,fMulti),
+                metaSingle:compactGainMeta(cand,eq,'equipped',fSingle),
+                metaMulti:compactGainMeta(cand,own,'best owned',fMulti,owned.byTime),
+                metaEscape:compactGainMeta(tinyCand,eq,'<bad>',fMulti),
+                boardHtml:upgradeBoard(report,owned,{observed:true,excluded:[]},fMulti)
+            }
+        })()""",dict(view=view,inv=inv),extra=[
+            ('storageAvailability','ownedPanel'),('gear(','route('),
+            ('armouryModel','refreshArmoury'),('difference','bagHandoff')
+        ])
+        self.assertIn('Gain hidden · effect unscored',result['outfitHtml'])
+        self.assertNotIn('+58 pts',result['outfitHtml'])
+        self.assertIn('<span class="tag">Effect unscored</span>',result['outfitHtml'])
+        self.assertIn('<span class="tag">+20 pts</span>',result['outfitHtml'])
+        self.assertIn('Gain hidden · effect unscored',result['gearAll'])
+        self.assertNotIn('+30 pts',result['gearAll'])
+        self.assertIn('+15 pts',result['gearAll'])
+        self.assertIn('+20 pts',result['gearAll'])
+        self.assertIn('Gain hidden · effect unscored',result['gearMainHandOnly'])
+        self.assertIn('equipped effect or set excluded',result['gearMainHandOnly'])
+        self.assertNotIn('+38 pts',result['gearMainHandOnly'])
+        self.assertIn('Gain hidden · effect or set bonus unscored',result['armProc'])
+        self.assertIn('Proc Hood · gain hidden (effect unscored)',result['armProc'])
+        self.assertIn('Solid Hood · +15 pts',result['armProc'])
+        self.assertNotIn('+30</b>',result['armProc'])
+        self.assertNotIn('+38</b>',result['armProc'])
+        self.assertIn('+20</b>',result['armProc'])
+        self.assertIn('Gain hidden · effect or set bonus unscored',result['armDisplaced'])
+        self.assertIn('Two-Hand Staff · gain hidden (effect unscored)',result['armDisplaced'])
+        self.assertIn('+20 weighted points',result['armClean'])
+        self.assertEqual(result['spans'],['60 s fight','3 × 60 s','12s / 60s / 180s','3 chained pulls (100 s combat)'])
+        self.assertIsNone(result['worstSingle'])
+        self.assertIsNone(result['worstChain'])
+        self.assertEqual(result['worstEq']['seconds'],180)
+        self.assertAlmostEqual(result['worstEq']['delta'],0.5)
+        self.assertFalse(result['worstEq']['perDuration'])
+        self.assertEqual(result['worstOwned']['seconds'],180)
+        self.assertAlmostEqual(result['worstOwned']['delta'],-1.5)
+        self.assertTrue(result['worstOwned']['perDuration'])
+        self.assertEqual(result['worstTie']['seconds'],60)
+        self.assertIn('vs equipped (20 DPS) · 60 s fight',result['metaSingle'])
+        self.assertNotIn('worst',result['metaSingle'])
+        self.assertIn('vs best owned (21 DPS) · 12s / 60s / 180s · worst -1.5 DPS at 180 s vs best owned there',result['metaMulti'])
+        self.assertIn('vs &lt;bad&gt; (20 DPS)',result['metaEscape'])
+        self.assertIn('worst +&lt;0.005 DPS at 12 s',result['metaEscape'])
+        self.assertIn('data-gain-meta',result['boardHtml'])
+        self.assertIn('worst -1.5 at 180 s',result['boardHtml'])
+        self.assertIn('worst -0.8 at 180 s',result['boardHtml'])
+
+    def test_today_outfit_owned_single_swaps_and_preview_quests_pawn_rules(self):
+        # 1. Python owned_review propagates catalogue unscored flags for both equipped and alternative items.
+        raw={
+            ('equipment','0','5'):(dict(item_id=6473,required_level=18,equip_location='INVTYPE_CHEST',
+                                        native_stats={'ITEM_MOD_AGILITY_SHORT':5}),1),
+            ('bags','0','1'):(dict(item_id=4253,required_level=18,equip_location='INVTYPE_CHEST',
+                                   native_stats={'ITEM_MOD_AGILITY_SHORT':12}),1),
+            ('bags','0','2'):(dict(item_id=744,required_level=18,equip_location='INVTYPE_TRINKET',
+                                   native_stats={'ITEM_MOD_INTELLECT_SHORT':9}),1),
+        }
+        swaps=[]
+        views={goal:dict(owned=desk.level_gear.optimise(raw,22,weights,
+                     direct_swaps=swaps if goal=='balanced' else None))
+               for goal,weights in desk.finder.PRESETS.items()}
+        rev=desk.owned_review(raw,views,swaps,unscored={6473,744})
+        self.assertTrue(rev['plans']['balanced']['unscored'])
+        self.assertTrue(rev['plans']['caster']['unscored'])
+        self.assertTrue(all(s.get('unscored') for s in rev['swaps']))
+        clean_rev=desk.owned_review(raw,views,swaps,unscored=set())
+        self.assertNotIn('unscored',clean_rev['plans']['balanced'])
+
+        # 2. JS checks for today(v), outfit(v) 2H+OH, ownedPanel, gear header, armouryPanel missing OH,
+        #    singleSwaps, previewQuests, and exact-DPS tie in worstDurationDelta.
+        view=dict(
+            status='compared',target_level=22,weights={},catalogue_size=20,
+            slots=[
+                dict(slot=1,equipped=dict(item_id=10,name='Plain Cap',score=10,empty=False,effects_unscored=False),
+                     eligible_count=2,choices=[
+                         dict(item_id=11,name='Proc Hood',level=20,future=False,score=40,delta=30,stats={},
+                              displaced=[1],sources=[dict(kind='drop')],effects_unscored=True),
+                         dict(item_id=12,name='Solid Hood',level=20,future=False,score=25,delta=15,stats={},
+                              displaced=[1],sources=[dict(kind='drop')],effects_unscored=False),
+                     ]),
+                dict(slot=16,equipped=dict(item_id=20,name='Plain Mace',score=12,empty=False,effects_unscored=False),
+                     eligible_count=1,choices=[
+                         dict(item_id=22,name='Two-Hand Staff',level=20,future=False,score=60,delta=38,stats={},
+                              displaced=[16,17],sources=[dict(kind='drop')],effects_unscored=False),
+                     ]),
+                dict(slot=17,equipped=dict(item_id=21,name='Set Off-Hand',score=10,empty=False,effects_unscored=True),
+                     eligible_count=0,choices=[]),
+            ],
+            outfit=dict(status='planned',target_level=22,equipped_score=32,score=70,gain=38,exclusions=['Test.'],
+                        slots=[
+                            dict(slot=16,item_id=22,changed=True,gain=48),
+                            dict(slot=17,item_id=None,changed=True,gain=-10),
+                        ]),
+        )
+        inv_missing_oh=dict(
+            equipped=[dict(slot=1,id=10),dict(slot=16,id=20)],
+            equippedStats={1:{},16:{}},
+            bags=[],character_bank=[],account_bank=[],
+        )
+        result=js('today(','pinButtons',"""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                bar:(w,c)=>`<div class="bar" data-c="${c||''}" style="width:${w}"></div>`,
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                opts:(rows,cur)=>rows.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join(''),
+                lookup:(k,l)=>`<button>${esc(l)}</button>`,
+                src:()=>'Drop',mappedLead:()=>null,mappedSource:()=>'',targetButton:()=>'',pinButtons:()=>'',
+                recipeActions:()=>'',controls:()=>'',nice:s=>s,armTargets:()=>[],
+                ownedMatch:()=>({items:[{slot:5,id:4253}],manual:[]}),
+                bagHandoff:(_r,_m,heading)=>`<div data-handoff>${esc(heading)}</div>`,
+                quickOutfitCard:()=>'',questWatch:()=>'',craftOrderCount:()=>0,targetSummary:()=>'0/0',
+                questSteps:()=>'',questPath:()=>({path:[]}),limitMessage:(_b,m)=>{_b.innerHTML=m},
+                hills:'',compass:'',stops:[],done:new Set(),R:{status:'ok',ready_count:0},
+                prof:{bag_capacity:{free_slots:4,total_slots:16}},p:{xp_to_level:100,class_token:'SHAMAN'},
+                armSeal:'',trackedIds:[],armSkipped:new Map(),
+                names:{1:'Head',2:'Neck',3:'Shoulders',4:'Shirt',5:'Chest',6:'Waist',7:'Legs',8:'Feet',9:'Wrists',
+                       10:'Hands',11:'Ring 1',12:'Ring 2',13:'Trinket 1',14:'Trinket 2',15:'Back',16:'Main hand',
+                       17:'Off hand',18:'Ranged',19:'Tabard'},
+                L:22,preset:'caster',slot:0,method:'',query:'',ownedPick:'',armSlot:16,armPick:22,armGoal:'caster',
+                book:{q99:{name:'Cave Trial',level:18},i900:{name:'Quest Staff'}},
+                inventory:d.inv,
+                data:{
+                    captured_at:'2026-12-16T09:00:00Z',xp:null,talents:{points_spent:10,next_rank_options:[]},
+                    quests:[],crafts:{recipes:[]},lab:{spells:[]},
+                    views:{caster:{owned:{status:'ranked',baseline_score:10,gain:70,changes:[1],locked_slots:[]},levels:{22:d.view}}},
+                    ownedReview:{
+                        plans:{caster:{rows:[{slot:5,before:{id:6473},after:{id:4253,storage:'bags',container:0,slot:1}}],
+                                       gains:{caster:70},stats:{ITEM_MOD_AGILITY_SHORT:7},unscored:true}},
+                        carried:{caster:{rows:[{slot:5,before:{id:6473},after:{id:4253,storage:'bags',container:0,slot:1}}],
+                                         gains:{caster:70},stats:{ITEM_MOD_AGILITY_SHORT:7},unscored:true}},
+                        swaps:[{rows:[{slot:5,before:{id:6473},after:{id:4253,storage:'bags',container:0,slot:1}}],
+                                gains:{caster:70},stats:{ITEM_MOD_AGILITY_SHORT:7},unscored:true}],
+                        marks:null
+                    }
+                }
+            });
+            const todayHtml=today(d.view);
+            const outfitHtml=outfit(d.view);
+            const ownedHtml=ownedPanel();
+            const gearHtml=gear(d.view);
+            const armMissingOh=armouryPanel();
+            const fMulti={multi:1,seconds:60,mix:[{seconds:12,count:1},{seconds:60,count:1},{seconds:180,count:1}]};
+            const eq={dps:20,set:{items:[]},samples:[{dps:25},{dps:20},{dps:16}]};
+            const bagA={dps:21,set:{items:[{id:50,name:'Bag A',slot:1,bag:0,index:1}]},samples:[{dps:26},{dps:21},{dps:16}]};
+            const cand={dps:22,set:{items:[{id:900,name:'Quest Staff',slot:16}]},samples:[{dps:28},{dps:23},{dps:15.5}]};
+            const worstTieDps=worstDurationDelta(cand,bagA,fMulti,[bagA,bagA,eq]);
+            const tinyAlt={dps:20.002,set:{items:[{id:55,name:'Tiny Charm',slot:13,bag:0,index:2}]},samples:[{dps:25.002},{dps:20.002},{dps:15.5}]};
+            globalThis.compareSpells=()=>({current:eq,rows:[tinyAlt,eq],skipped:0});
+            const singleHtml=singleSwaps([{id:55,name:'Tiny Charm',slot:13,bag:0,index:2}],{},fMulti,{});
+            const box={innerHTML:''};
+            globalThis.runWide=(_b,_job,cb)=>cb(
+                {current:eq,rows:[eq],byTime:[eq,eq,eq]},
+                {current:eq,rows:[cand,eq],targets:[{item:{id:900,name:'Quest Staff',slot:16,quest:99,questLevel:20,level:18},slot:16,winner:cand,delta:2}]}
+            );
+            globalThis.wideSearch=()=>null;
+            previewQuests(box,{questPreviews:[{slot:16,options:[{id:900,name:'Quest Staff',slot:16,quest:99,questLevel:20,level:18}]}],bags:{observed:false,options:[]}},[{name:'Lightning Bolt',rank:4}],fMulti,{});
+            return {todayHtml,outfitHtml,ownedHtml,gearHtml,armMissingOh,worstTieDps,singleHtml,previewHtml:box.innerHTML}
+        })()""",dict(view=view,inv=inv_missing_oh),extra=[
+            ('storageAvailability','route('),('singleSwaps','rankAdvice'),
+            ('difference','upgradeBoard'),('previewQuests','armResults'),
+            ('armouryModel','refreshArmoury'),('quoteAge','formatQuoteDate')
+        ])
+        self.assertIn('Solid Hood',result['todayHtml'])
+        self.assertIn('+15',result['todayHtml'])
+        self.assertNotIn('Proc Hood',result['todayHtml'])
+        self.assertNotIn('Two-Hand Staff',result['todayHtml'])
+        self.assertIn('Gain hidden · effect unscored',result['outfitHtml'])
+        self.assertNotIn('+48 pts',result['outfitHtml'])
+        self.assertNotIn('-10 pts',result['outfitHtml'])
+        self.assertNotIn('<h3 class="mint">Two-Hand Staff</h3>',result['outfitHtml'])
+        self.assertIn('Weighted gains hidden',result['ownedHtml'])
+        self.assertIn('gain hidden (effect unscored)',result['ownedHtml'])
+        self.assertIn('stat preview (effect unscored)',result['ownedHtml'])
+        self.assertNotIn('+70 pts',result['ownedHtml'])
+        self.assertIn('Owned gain hidden · effect unscored',result['gearHtml'])
+        self.assertNotIn('+70 owned points',result['gearHtml'])
+        self.assertIn('Gain hidden · effect or set bonus unscored',result['armMissingOh'])
+        self.assertNotIn('+38 weighted points',result['armMissingOh'])
+        self.assertFalse(result['worstTieDps']['perDuration'])
+        self.assertIn('(+&lt;0.005)',result['singleHtml'])
+        self.assertIn('vs equipped (20 DPS) · 12s / 60s / 180s · worst -0.5 DPS at 180 s',result['singleHtml'])
+        self.assertIn('worst -0.5 at 180 s',result['previewHtml'])
+        self.assertIn('vs equipped (20 DPS) · 12s / 60s / 180s · worst -0.5 DPS at 180 s',result['previewHtml'])
+        self.assertIn('Gain over equipped',result['previewHtml'])
+        self.assertNotIn('vs best owned',result['previewHtml'])
+
 
 class PlayerDeskTests(unittest.TestCase):
     def test_reference_change_invalidates_report(self):

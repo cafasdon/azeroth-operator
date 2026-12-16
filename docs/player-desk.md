@@ -563,7 +563,15 @@ from what needs a character bank withdrawal (**Needs bank trip**), and
 status and age for each storage location (Equipment, Bags, Character bank
 and Account bank). The shared bank is excluded from automatic ownership.
 Confirm class, training, binding and unique restrictions in game.
-Use **Sim** for modelled damage. Weighted points do not predict DPS.
+**Today**, **Gear**, **Owned gear**, **Target outfit** and **Armoury** hide
+weighted point gains whenever a catalogued candidate or replaced equipped item
+has unscored item effects or set bonuses (items absent from the catalogue
+cannot be flagged automatically; confirm them in game).
+Use **Sim** for modelled damage. Weighted points do not predict DPS. Compact
+Sim comparison cards (including single upgrades, pairs, Armoury swaps, dungeon
+runs, crafted sets, future quest rewards and single bag swaps) pair each DPS
+gain with its exact baseline, fight length or pull plan, and worst-case
+duration change when multiple durations are active.
 
 ### Use a bag plan in the add-on
 

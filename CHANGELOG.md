@@ -1,5 +1,7 @@
 # Changelog
 
+- Today, Gear, Owned gear, Target outfit and Armoury hide weighted point gains whenever a catalogued candidate or displaced equipped item has unscored effects or set bonuses, and compact Sim upgrade cards pair each DPS gain with its exact baseline, fight length and worst-case duration result.
+
 - Gear, Armoury, Owned gear and Tracked item cards separate items ready to equip from bags from those needing a bank trip, and Owned gear, Tracked items and Adventurer’s bags show storage capture status and age by location.
 
 - World atlas adds a Rares layer for Rare and Rare Elite catalogue spawns, and Routes and Objective trail suggest nearby rare detours (prioritising tracked item drops) with TomTom pins and explicit non-live-spawn labels.

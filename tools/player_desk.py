@@ -96,7 +96,7 @@ def tracked_inventory(snapshot, account_key):
     return result
 
 
-def owned_review(raw,views,swaps,snapshot=None):
+def owned_review(raw,views,swaps,snapshot=None,*,unscored=()):
     """Score the same physical changes under each goal without exposing links or GUIDs."""
     def key(record):
         return (record['storage'],record['container'],record['slot']) if record else None
@@ -110,15 +110,21 @@ def owned_review(raw,views,swaps,snapshot=None):
     def compare(changes):
         stats={}
         rows=[]
+        has_unscored=False
         for slot,old,new in changes:
             rows.append(dict(slot=slot,before=describe(old),after=describe(new)))
             for location,sign in ((old,-1),(new,1)):
                 if location:
+                    if raw[location][0]['item_id'] in unscored:
+                        has_unscored=True
                     for token,value in raw[location][0]['native_stats'].items():
                         stats[token]=stats.get(token,Decimal(0))+sign*Decimal(str(value))
         gains={goal:float(sum(value*weights.get(token,0) for token,value in stats.items()))
                for goal,weights in finder.PRESETS.items()}
-        return dict(rows=rows,gains=gains,stats={k:float(v) for k,v in sorted(stats.items()) if v})
+        out=dict(rows=rows,gains=gains,stats={k:float(v) for k,v in sorted(stats.items()) if v})
+        if has_unscored:
+            out['unscored']=True
+        return out
 
     plans={goal:compare((x['target_slot'],key(x['before']),key(x['after'])) for x in view['owned']['changes'])
            for goal,view in views.items() if view['owned'].get('status')=='ranked'}
@@ -246,9 +252,12 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     library=desk_library.build(snapshot,world,areas,continents)
     library['entrances']=companion_routes.dungeon_entrances(source.export.parents[4]/'Interface/AddOns',areas)
+    catalogue,_=finder.load(path)
+    unscored={item['id'] for item in catalogue['items'] if item.get('itemEffects') or item.get('setId')}
+    del catalogue
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=library,quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
-                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps,snapshot))
+                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored))
 
 
 def quote_scope(snapshot, account_key):

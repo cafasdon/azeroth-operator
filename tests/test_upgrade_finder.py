@@ -140,3 +140,16 @@ class FinderTests(unittest.TestCase):
         self.assertAlmostEqual(row['score'],result['simulation']['results'][1]['expected_dps'],places=5)
         self.assertLess(row['delta'],0)
         self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_SPELL_POWER_SHORT':1})['status'],'unavailable')
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_equipped_effects_unscored_flags_item_effects_and_sets(self):
+        self.s['sections']['equipment'].update({
+            '5':dict(item_id=6473,native_stats={'ITEM_MOD_AGILITY_SHORT':5}),
+            '13':dict(item_id=744,native_stats={}),
+        })
+        view=self.find()
+        by_slot={row['slot']:row['equipped'] for row in view['slots']}
+        self.assertTrue(by_slot[5]['effects_unscored'])
+        self.assertTrue(by_slot[13]['effects_unscored'])
+        self.assertFalse(by_slot[10]['effects_unscored'])
+        self.assertNotIn('effects_unscored',by_slot[1])

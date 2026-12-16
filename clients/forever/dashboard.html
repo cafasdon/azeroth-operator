@@ -528,7 +528,8 @@ function quickOutfit(bagsOnly){
 }
 function today(v){
  const index=stops.findIndex((s,i)=>!done.has(i)),s=stops[index],bags=prof.bag_capacity,t=data.talents;
- const leads=(v.slots||[]).flatMap(r=>r.choices.filter(i=>i.delta>0&&i.sources[0].kind!=='unknown').slice(0,1).map(i=>({...i,slot:r.slot}))).sort((a,b)=>b.delta-a.delta);
+ const bySlot=new Map((v.slots||[]).map(r=>[r.slot,r.equipped]));
+ const leads=(v.slots||[]).flatMap(r=>r.choices.filter(i=>i.delta>0&&i.sources[0]?.kind&&i.sources[0].kind!=='unknown'&&!comparisonUnscored(i,bySlot,r.slot)).slice(0,1).map(i=>({...i,slot:r.slot}))).sort((a,b)=>b.delta-a.delta);
  const top=leads[0],left=stops.length-done.size;
  return `<section class="hero">${hills}${compass}<div><div class="label mint">Next stop · ${left} remaining</div>
  <h2>${s?esc(s.label):stops.length?'Route checked off':'Review your quest log'}</h2>
@@ -553,15 +554,25 @@ return `<div class="tools"><label>Goal<select id="goal">${opts(Object.keys(data.
 }
 function outfit(v){
  const o=v.outfit;if(o?.status!=='planned')return '<section>No compatible set available.</section>';
- const changes=o.slots.filter(r=>r.changed);
- return `<section><div class="pair"><h2>Target outfit · level ${v.target_level}</h2><strong class="mint">${signed(o.gain)} pts</strong></div>
- <p>Saved · ${fmt(o.equipped_score)} points</p>${bar(100*o.equipped_score/Math.max(1,o.score),'var(--gold)')}
- <p>Target · ${fmt(o.score)} points · ${changes.length} changes</p>${bar(o.score>0?100:0)}
+ const changes=o.slots.filter(r=>r.changed),rowMap=new Map((v.slots||[]).map(s=>[s.slot,s]));
+ const bySlot=new Map((v.slots||[]).map(s=>[s.slot,s.equipped]));
+ const pickItem=r=>r.changed?(r.item_id!=null?rowMap.get(r.slot)?.choices.find(c=>c.item_id===r.item_id):undefined):rowMap.get(r.slot)?.equipped;
+ const mainPick=o.slots.find(r=>r.slot===16&&r.changed);
+ const mainUnscored=mainPick?Boolean(pickItem(mainPick)?.effects_unscored||bySlot.get(16)?.effects_unscored):false;
+ const slotUnscored=r=>{
+  if(!r.changed)return false;
+  const item=pickItem(r);
+  return Boolean(comparisonUnscored(item,bySlot,r.slot)||bySlot.get(r.slot)?.effects_unscored||(r.slot===17&&r.item_id==null&&mainUnscored))
+ };
+ const anyUnscored=changes.some(slotUnscored);
+ return `<section><div class="pair"><h2>Target outfit · level ${v.target_level}</h2>${anyUnscored?'<strong class="gold">Gain hidden · effect unscored</strong>':`<strong class="mint">${signed(o.gain)} pts</strong>`}</div>
+ ${anyUnscored?`<p>${changes.length} changes · weighted total hidden because one or more changed slots have unscored effects or set bonuses.</p>`:`<p>Saved · ${fmt(o.equipped_score)} points</p>${bar(100*o.equipped_score/Math.max(1,o.score),'var(--gold)')}
+ <p>Target · ${fmt(o.score)} points · ${changes.length} changes</p>${bar(o.score>0?100:0)}`}
  <small>${esc(o.exclusions.join(' '))} Filters below only affect individual comparisons.</small>
  <details><summary>See all slots and sources</summary><div class="grid">${o.slots.map(r=>{
- const row=v.slots.find(s=>s.slot===r.slot),item=r.changed?row.choices.find(c=>c.item_id===r.item_id):row.equipped;
- return `<article><div class="pair"><span class="label">${names[r.slot]}</span>${tag(r.changed?signed(r.gain)+' pts':'Keep')}</div>
- <h3 class="${r.changed?'mint':''}">${esc(item?.name||(r.item_id?'Item '+r.item_id:'Empty'))}</h3>
+ const item=pickItem(r),unscored=slotUnscored(r);
+ return `<article><div class="pair"><span class="label">${names[r.slot]}</span>${tag(!r.changed?'Keep':unscored?'Effect unscored':signed(r.gain)+' pts')}</div>
+ <h3 class="${r.changed&&!unscored?'mint':''}">${esc(item?.name||(r.item_id?'Item '+r.item_id:'Empty'))}</h3>
  ${r.changed?`<p>${esc(item?.sources.map(src).join(' / ')||'Clear for two hands')}</p>${r.item_id?btn('Compare slot','compare'+r.slot):btn('Compare main hand','compare16')}`:''}</article>`}).join('')}</div></details></section>`;
 }
 function pinButtons(c){
@@ -621,6 +632,12 @@ function storageCaptureLine(inventory,capturedAt,now=Math.floor(Date.now()/1000)
  return `<div class="row" data-storage-age>${storageCaptureStatus(inventory,capturedAt,now)
   .map(s=>`<span class="tag">${esc(s.text)}</span>`).join('')}</div>`
 }
+function comparisonUnscored(choice,equippedBySlot,fallbackSlot=null){
+ if(!choice)return false;
+ if(choice.effects_unscored)return true;
+ const displaced=choice.displaced?.length?choice.displaced:fallbackSlot!=null?[fallbackSlot]:[];
+ return displaced.some(s=>Boolean(equippedBySlot?.get(s)?.effects_unscored))
+}
 let ownedPick='';
 function ownedPanel(){
  const review=data.ownedReview,owned=data.views[preset].owned;
@@ -635,10 +652,10 @@ function ownedPanel(){
  const place=x=>x.storage==='equipment'?names[+x.slot]:
   (x.storage==='bags'?'Bag ':'Character bank ')+x.container+' · slot '+x.slot;
  const options=Object.keys(plans).map(k=>[k,title(k)+' plan · '+plans[k].rows.length+' changes']);
- const bagPlans=Object.entries(carried).map(([k,p])=>['bag-'+k,title(k)+' · '+p.rows.length+' swaps · '+signed(p.gains[k])+' pts']);
- const singles=swaps.map(({rows,gains},i)=>{
+ const bagPlans=Object.entries(carried).map(([k,p])=>['bag-'+k,title(k)+' · '+p.rows.length+' swaps · '+(p.unscored?'gain hidden (effect unscored)':signed(p.gains[k])+' pts')]);
+ const singles=swaps.map(({rows,gains,unscored},i)=>{
   const x=rows[0].after;
-  return [String(i),names[rows[0].slot]+' · '+item(x)+' · '+place(x)+(owned.status==='ranked'?' · '+signed(gains[preset])+' pts':'')]
+  return [String(i),names[rows[0].slot]+' · '+item(x)+' · '+place(x)+(owned.status==='ranked'?' · '+(unscored?'gain hidden (effect unscored)':signed(gains[preset])+' pts'):'')]
  }).sort(([a],[b])=>swaps[b].gains[preset]-swaps[a].gains[preset]);
  const selected=ownedPick|| (plans[preset]?.rows.length?preset:singles[0]?.[0]||preset);
  const bagGoal=selected.startsWith('bag-')?selected.slice(4):null;
@@ -649,7 +666,7 @@ function ownedPanel(){
   const {items,manual}=ownedMatch(plan,marks);
   if(manual.length)return `<p>${manual.map(esc).join(' ')} ${!bagGoal&&carried[goal]?btn('Show '+title(goal)+' bag plan','ownedBag-'+goal,'go'):''}</p>`;
   if(!(plan.gains[goal]>0))return '<p>No point gain for this goal. Preview only.</p>';
-  return bagHandoff({set:{items}},marks,title(goal)+' · '+signed(plan.gains[goal])+' pts · review in game')
+  return bagHandoff({set:{items}},marks,title(goal)+' · '+(plan.unscored?'stat preview (effect unscored)':signed(plan.gains[goal])+' pts')+' · review in game')
  }
  const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
  const status=owned.status!=='ranked'?'No matching stats for this goal.':
@@ -662,38 +679,41 @@ function ownedPanel(){
  ${singles.length?`<optgroup label="Single swaps · ${title(preset)} points">${opts(singles,selected)}</optgroup>`:''}</select></label>
  ${!plan.rows.length?'<p>No changes from equipped gear.</p>':`<div class="list">${plan.rows.map(({slot,before,after})=>`<div class="pair"><span><small>${names[slot]}</small><br>${esc(item(before))} → <b class="gold">${after?esc(item(after)):'Clear slot'}</b>
  ${after?`<br>${after.storage==='bags'?'<span class="tag mint">Equip now</span> ':after.storage==='character_bank'?'<span class="tag gold">Needs bank trip</span> ':after.storage==='equipment'?'<span class="tag">Move equipped</span> ':''}<small>${esc(place(after))}</small>`:''}</span>${after?lookup('i'+after.id,'Guide'):''}</div>`).join('')}</div>
- <div class="grid">${Object.entries(plan.gains).map(([k,n])=>{
+ ${plan.unscored?'<p class="gold">Weighted gains hidden · one or more catalogued items in this change have unscored effects or set bonuses.</p>':`<div class="grid">${Object.entries(plan.gains).map(([k,n])=>{
   if(data.views[k].owned.status!=='ranked')return `<div><b>${title(k)}</b><p>No matching stats</p></div>`;
   const base=data.views[k].owned.baseline_score,peak=Math.max(1,base,base+n);
   return `<div><div class="pair"><b>${title(k)}</b><strong class="${n>0?'mint':n<0?'neg':''}">${signed(n)} pts</strong></div>
   <small>${fmt(base)} → ${fmt(base+n)}</small>${bar(100*base/peak,'var(--gold)')}${bar(100*(base+n)/peak,'var(--sky)')}</div>`
  }).join('')}</div>
- <small>Gold · equipped. Blue · preview. Each goal uses its own weights and scale.</small>
+ <small>Gold · equipped. Blue · preview. Each goal uses its own weights and scale.</small>`}
  <p>${Object.entries(plan.stats).map(([k,n])=>tag(stat(k)+' '+signed(n))).join(' ')||'No change in reported stats.'}</p>${handoff()}`}`:''}
  <small>Observed points only. Missing values contribute zero. Confirm proficiency, binding, unique restrictions and effects in game. Shared bank excluded. Nothing is equipped automatically.</small>
  ${owned.locked_slots.length?`<p>Incomplete gear data · skipped groups with ${owned.locked_slots.map(s=>names[s]).join(', ')}</p>`:''}</article>`
 }
 function gear(v){
  const owned=data.views[preset].owned, rows=v.slots||[];
+ const bySlot=new Map(rows.map(r=>[r.slot,r.equipped]));
  const list=rows.filter(r=>!slot||slot===r.slot).map(r=>{
  const choices=r.choices.map(x=>({...x,lead:mappedLead({id:x.item_id,name:x.name,level:x.level,sources:x.sources})})).filter(x=>
   (method==='mapped'?x.lead:!method||x.sources.some(s=>s.kind===method))&&
   (!query||[x.name,x.item_id,...x.sources.map(src),x.lead?.name,x.lead?.spot[0]].join(' ').toLowerCase().includes(query)));
  if((method||query)&&!choices.length)return '';
- const old=r.equipped;const best=choices[0];
- const max=Math.max(1,...choices.map(c=>c.score),old.score||0);
+ const old=r.equipped;const best=choices[0],bestUnscored=comparisonUnscored(best,bySlot,r.slot);
+ const max=Math.max(1,...choices.map(c=>comparisonUnscored(c,bySlot,r.slot)?0:c.score),old.effects_unscored?0:(old.score||0));
  return `<details ${slot||query?'open':''}><summary><b>${names[r.slot]}</b> · ${esc(old.name||(old.empty?'Empty':'Item '+old.item_id))}<br>
- <span class="sky">${esc(best?.name||'No matches')}</span> ${best?tag(signed(best.delta)+' pts'):''}</summary>
- <p>Equipped · ${fmt(old.score)} points · ${r.eligible_count} catalogue matches</p>${bar(100*old.score/max,'var(--gold)')}
- ${choices.map(c=>`<div class="pair"><b>${esc(c.name)}</b><strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${signed(c.delta)} pts</strong></div>
- ${bar(100*c.score/max,'var(--sky)')}<small>#${c.item_id} · Level ${c.level}${c.future?' · future':''} · ${fmt(c.score)} pts${c.displaced.length>1?' · removes off hand':''}</small>
+ <span class="sky">${esc(best?.name||'No matches')}</span> ${best?tag(bestUnscored?'Effect unscored':signed(best.delta)+' pts'):''}</summary>
+ <p>Equipped · ${old.effects_unscored?'effects or set excluded · ':''}${fmt(old.score)} points · ${r.eligible_count} catalogue matches</p>${old.effects_unscored?'':bar(100*old.score/max,'var(--gold)')}
+ ${choices.map(c=>{
+  const unscored=comparisonUnscored(c,bySlot,r.slot);
+  return `<div class="pair"><b>${esc(c.name)}</b>${unscored?'<strong class="gold">Gain hidden · effect unscored</strong>':`<strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${signed(c.delta)} pts</strong>`}</div>
+ ${unscored?'':bar(100*c.score/max,'var(--sky)')}<small>#${c.item_id} · Level ${c.level}${c.future?' · future':''} · ${unscored?'effects or set excluded · gain hidden':fmt(c.score)+' pts'}${c.displaced.length>1?' · removes off hand':''}</small>
  ${itemStorageBadges(c.item_id,inventory,!c.future&&!(c.level>L))}
  <div>${Object.entries(c.stats).map(([k,n])=>tag(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase()+' '+fmt(n))).join('')}</div>
- <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${mappedSource(c.lead)} ${targetButton(c.item_id)} ${pinButtons(c)}${recipeActions(c.item_id)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`).join('')}</details>`;
+ <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${unscored?(c.effects_unscored?' · effects or set excluded':' · equipped effect or set excluded'):''}</p>${mappedSource(c.lead)} ${targetButton(c.item_id)} ${pinButtons(c)}${recipeActions(c.item_id)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`}).join('')}</details>`;
  }).join('');
- return `<section><div class="pair"><h2>Gear planner</h2><strong class="mint">${owned.status==='ranked'?signed(owned.gain)+' owned points':'No owned score'}</strong></div>
+ return `<section><div class="pair"><h2>Gear planner</h2>${data.ownedReview?.plans?.[preset]?.unscored?'<strong class="gold">Owned gain hidden · effect unscored</strong>':`<strong class="mint">${owned.status==='ranked'?signed(owned.gain)+' owned points':'No owned score'}</strong>`}</div>
  ${controls(v)}${ownedPanel()}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
- <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. No set, proc, training, availability or full build guarantee.</small></details></section>
+ <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. Point gains are hidden when an item or equipped piece has unscored effects or set bonuses. No set, proc, training, availability or full build guarantee.</small></details></section>
  ${outfit(v)}<section id="choices"><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
  <label>Source<select id="method">${opts([['','All sources'],['drop','Drops'],['crafted','Crafting'],['quest','Quests'],['soldBy','Vendors'],['pvp','PvP'],['rep','Reputation'],['mapped','Mapped Guide leads'],['unknown','No catalogue source']],method)}</select></label>
  <label class="grow">Filter shortlist<input id="query" placeholder="Item, ID, boss, zone…" value="${esc(query)}"></label></div>
@@ -2619,12 +2639,13 @@ function singleSwaps(bags,priority,f,t){
   const r=compareSpells(priority,f,t,[[x]]);
   const alt=r.rows.find(row=>row!==r.current);
   const delta=alt?alt.dps-r.current.dps:0;
-  const score=r.skipped?'Check baseline stats':fmt(alt?.dps??r.current.dps)+' DPS ('+signed(delta)+')';
-  return {x,score,delta}
+  const score=r.skipped?'Check baseline stats':fmt(alt?.dps??r.current.dps)+' DPS ('+difference(delta)+')';
+  const meta=r.skipped?'':alt?compactGainMeta(alt,r.current,'equipped',f):`<div data-gain-meta><small>Matches equipped (${fmt(r.current.dps)} DPS) · ${esc(fightSpanLabel(f))}</small></div>`;
+  return {x,score,delta,meta}
  });
  swaps.sort((a,b)=>b.delta-a.delta);
- return `<details open><summary>Each bag swap on its own</summary><div class="list">${swaps.map(({x,score})=>
-  `<div class="pair"><span>${esc(x.name)} <small>${names[x.slot]} · bag ${x.bag}, slot ${x.index}</small></span><b>${score}</b></div>`).join('')}</div></details>`
+ return `<details open><summary>Each bag swap on its own</summary><div class="list">${swaps.map(({x,score,meta})=>
+  `<div><div class="pair"><span>${esc(x.name)} <small>${names[x.slot]} · bag ${x.bag}, slot ${x.index}</small></span><b>${score}</b></div>${meta}</div>`).join('')}</div></details>`
 }
 function rankAdvice(spells,entries,f,t){
  const seen=new Set();
@@ -3021,17 +3042,59 @@ function spellLab(){
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
 }
-function upgradeBoard(report,owned,inventory){
+function fightSpanLabel(f){
+ if(!f)return '';
+ if(f.multi===2&&f.mix?.length){
+  const pulls=f.mix.reduce((n,x)=>n+(x.count||1),0);
+  const total=f.mix.reduce((n,x)=>n+x.seconds*(x.count||1),0);
+  return pulls+' chained '+(pulls===1?'pull':'pulls')+' ('+fmt(total)+' s combat)'
+ }
+ if(f.multi&&f.mix?.length){
+  if(f.mix.length===1){
+   const x=f.mix[0];
+   return x.count>1?x.count+' × '+fmt(x.seconds)+' s':fmt(x.seconds)+' s fight'
+  }
+  return f.mix.map(x=>(x.count>1?x.count+'×':'')+fmt(x.seconds)+'s').join(' / ')
+ }
+ return f.seconds!=null?fmt(f.seconds)+' s fight':''
+}
+function worstDurationDelta(row,baseRow,f,baseByTime=null){
+ if(!f||!f.multi||f.multi===2||!(f.mix?.length>1)||!Array.isArray(row?.samples)||row.samples.length!==f.mix.length)return null;
+ let worst=null;
+ for(let i=0;i<f.mix.length;i++){
+  const byTimeRow=baseByTime?.[i];
+  const baseSample=byTimeRow?.samples?.[i]??baseRow?.samples?.[i];
+  if(!baseSample||row.samples[i]==null)return null;
+  const delta=row.samples[i].dps-baseSample.dps,seconds=f.mix[i].seconds;
+  const perDuration=Boolean(byTimeRow?.samples?.[i]&&byTimeRow.samples[i].dps!==baseRow?.samples?.[i]?.dps);
+  if(!worst||delta<worst.delta||delta===worst.delta&&seconds<worst.seconds){
+   worst={delta,seconds,dps:row.samples[i].dps,baseDps:baseSample.dps,perDuration}
+  }
+ }
+ return worst
+}
+function compactGainMeta(row,baseRow,baseLabel,f,baseByTime=null){
+ if(!row||!baseRow)return '';
+ const parts=[];
+ if(baseLabel)parts.push('vs '+esc(baseLabel)+' ('+fmt(baseRow.dps)+' DPS)');
+ const span=fightSpanLabel(f);
+ if(span)parts.push(esc(span));
+ const worst=worstDurationDelta(row,baseRow,f,baseByTime);
+ if(worst)parts.push('worst '+difference(worst.delta)+' DPS at '+fmt(worst.seconds)+' s'+(worst.perDuration?' vs best owned there':''));
+ return parts.length?`<div data-gain-meta><small>${parts.join(' · ')}</small></div>`:''
+}
+function upgradeBoard(report,owned,inventory,f=null){
  const {targets,current}=report,free=owned.rows[0];
  const first=report.rows.find(r=>r.set.items.some(x=>x.bag==null));
  const known=inventory.observed;
  const baseline=known?'best tested gear you own':'equipped gear';
+ const shortBase=known?'best owned':'equipped',baseByTime=known?owned.byTime:null;
  const heading=!first?'No valid new item to compare':!report.rows[0].dps?'No damage to compare':!known?'Bag snapshot missing':
   first.dps>free.dps?'Best alternative · '+difference(first.dps-free.dps)+' DPS over tested gear':
   free===current?'Keep your current gear':'Use your bag upgrades first';
  const peak=Math.max(free.dps,first?.dps||0);
- const card=(title,row,colour)=>`<article><div class="label">${title}</div><h3>${fmt(row.dps)} DPS</h3>
-  ${bar(peak?100*row.dps/peak:0,colour)}
+ const card=(title,row,colour,meta='')=>`<article><div class="label">${title}</div><h3>${fmt(row.dps)} DPS</h3>
+  ${bar(peak?100*row.dps/peak:0,colour)}${meta}
   <p>${row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join('<br>')||'As equipped'}</p></article>`;
  const excluded=new Set(inventory.excluded.map(x=>x.id));
  const origin=(item,slot)=>{
@@ -3046,27 +3109,33 @@ function upgradeBoard(report,owned,inventory){
  };
  return `<section id="upgradeBoard"><h2>${heading}</h2>
  <p>Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
- <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('Best target set',first,'#f7ce86'):''}</div>
+ <div class="grid">${card('Equipped',current,'var(--sky)',f?`<div data-gain-meta><small>Baseline · ${esc(fightSpanLabel(f))}</small></div>`:'')}${known?card('Best owned · tested',free,'var(--mint)',free===current?(f?`<div data-gain-meta><small>Matches equipped · ${esc(fightSpanLabel(f))}</small></div>`:''):compactGainMeta(free,current,'equipped',f)):''}${first?card('Best target set',first,'#f7ce86',compactGainMeta(first,free,shortBase,f,baseByTime)):''}</div>
  ${known?'':'<p>Save your bags to compare against owned alternatives.</p>'}
  ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag exclusions. Check In your bags before you farm.</p>':''}
  ${report.pairCount?`<h3>Best pairs · ${report.pairCount} combinations</h3>
  <p>Best slot order for each pair. DPS change from ${baseline}.</p>
- <div class="list" id="pairBoard">${report.pairs.map((row,i)=>`<details ${i?'':'open'}>
- <summary>${row.set.items.slice(0,2).map(x=>esc(x.name)).join(' + ')} · ${difference(row.dps-free.dps)} DPS</summary>
+ <div class="list" id="pairBoard">${report.pairs.map((row,i)=>{
+  const worst=worstDurationDelta(row,free,f,baseByTime);
+  return `<details ${i?'':'open'}>
+ <summary>${row.set.items.slice(0,2).map(x=>esc(x.name)).join(' + ')} · ${difference(row.dps-free.dps)} DPS${worst?' · worst '+difference(worst.delta)+' at '+fmt(worst.seconds)+' s':''}</summary>
  ${bar(peak?100*row.dps/peak:0,'#f7ce86')}<p>${fmt(row.dps)} DPS · ${difference(row.dps-current.dps)} vs equipped</p>
+ ${compactGainMeta(row,free,shortBase,f,baseByTime)}
  ${row.set.items.slice(0,2).map(x=>`<h4>${esc(x.name)} #${x.id}</h4>${rewardDestination(x)}${origin(x,x.slot)}`).join('')}
  <p>${row.set.items.slice(2).map(x=>esc(x.name)+' · bag '+x.bag+', slot '+x.index).join('<br>')||'Keep all other slots equipped.'}</p>
- <button type="button" data-pair="${i}">Track this pair in Routes</button></details>`).join('')}</div>`:''}
+ <button type="button" data-pair="${i}">Track this pair in Routes</button></details>`}).join('')}</div>`:''}
  <h3>${targets.length} single alternatives · DPS change from ${baseline}</h3>
- <div class="list">${targets.map(({item,slot,winner,delta},i)=>`<details ${i===0?'open':''}><summary>${esc(item.name)} · ${names[slot]} · ${winner?difference(delta)+' DPS':'Check stats'}</summary>
+ <div class="list">${targets.map(({item,slot,winner,delta},i)=>{
+  const worst=winner?worstDurationDelta(winner,free,f,baseByTime):null;
+  return `<details ${i===0?'open':''}><summary>${esc(item.name)} · ${names[slot]} · ${winner?difference(delta)+' DPS'+(worst?' · worst '+difference(worst.delta)+' at '+fmt(worst.seconds)+' s':''):'Check stats'}</summary>
  <p>${item.choice?'Quest choice '+item.choice+' · ':''}#${item.id} ${excluded.has(item.id)?'· Matching bag item excluded. Check your copy.':''}</p>
  ${winner?`<p>${fmt(winner.dps)} DPS · ${difference(winner.dps-current.dps)} vs equipped${known?' · '+difference(delta)+' vs best owned':''}</p>
+ ${compactGainMeta(winner,free,shortBase,f,baseByTime)}
  <p>${winner.set.items.slice(1).map(x=>esc(x.name)+' · bag '+x.bag+', slot '+x.index).join('<br>')||'Keep all other slots equipped.'}</p>
  ${delta>0?'':delta===0?'No extra spell damage.':'Less spell damage than '+baseline+'.'}`:'No valid stat totals. Check starting mana, power and MP5.'}
  ${rewardDestination(item)}
  ${origin(item,slot)}
  ${winner?`<button type="button" data-single-route="${i}">Track this option in Routes</button>`:''}
- ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`).join('')}</div></section>`
+ ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`}).join('')}</div></section>`
 }
 function bagHandoff(row,marks,heading=null,showItems=!heading,inline=false){
  const items=row.set.items,code=reviewCodes(marks,items);
@@ -3921,7 +3990,7 @@ function skipTargetButton(x,pinned){
  if(x.id===pinned)return '<small>Pinned · clear Include to skip</small>';
  return `<button type="button" data-skip-target="${x.id}" title="Exclude this item from every slot and find another outfit">Skip item</button>`
 }
-function showInstances(output,report,current){
+function showInstances(output,report,current,f=null){
  if(report.error){output.textContent=report.error;return}
  const {base,rows}=report;
  if(!rows.length){output.textContent='No matching instance gear. Check activities, slot locks, pinned items and Guide coverage.';return}
@@ -3951,8 +4020,11 @@ function showInstances(output,report,current){
    const labels=[drops.length?drops.length+(drops.length===1?' drop':' drops'):'',
     quests.length?quests.length+(quests.length===1?' quest reward':' quest rewards'):''].filter(Boolean);
    const hunt=drops.map(({id,name})=>({id,name}));
-   return `<details data-instance="${i}" ${i?'':'open'}><summary style="--gain:${100*gain/ranked[0].gain}%">${i+1}. ${esc(name)} · ${difference(gain)} DPS · ${labels.join(' + ')}</summary>
+   const shortBase=data.lab.bags.observed?'best owned':'equipped';
+   const worst=worstDurationDelta(row,base,f);
+   return `<details data-instance="${i}" ${i?'':'open'}><summary style="--gain:${100*gain/ranked[0].gain}%">${i+1}. ${esc(name)} · ${difference(gain)} DPS${worst?' · worst '+difference(worst.delta)+' at '+fmt(worst.seconds)+' s':''} · ${labels.join(' + ')}</summary>
    <p class="mint">${fmt(row.dps)} DPS with these changes</p>
+   ${compactGainMeta(row,base,shortBase,f)}
    ${quests.length&&dropDps!=null?`<p>Without quest rewards · ${fmt(dropDps)} DPS · ${difference(row.dps-dropDps)} DPS from including rewards</p>`:''}
    ${quests.map(x=>`<div class="pair"><span>${esc(names[x.slot])} · <b>${esc(x.name)}</b><br>
     <small>Quest · ${esc(book['q'+x.quest].name)}${x.questLevel>0?' · Level '+x.questLevel:''}</small></span>${lookup('i'+x.id,'Inspect')}</div>
@@ -4058,7 +4130,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags,previews
    const until=performance.now()+12;
    do{
     const step=job.next();
-    if(step.done){reset();if(dungeons)showInstances(output,step.value,current);else show(step.value,profiles,cap,reference);return}
+    if(step.done){reset();if(dungeons)showInstances(output,step.value,current,f);else show(step.value,profiles,cap,reference);return}
     if(performance.now()>=until){
      const {index,total,profiles}=step.value;
      output.textContent=(index===total?'Simulated profiles · ':'Slot '+(index+1)+' / '+total+' · profiles · ')+fmt(profiles);
@@ -4097,6 +4169,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags,previews
    const swaps=reference&&index===i?outfitChanges(reference.items,items).map(({slot,old,next})=>
     esc(names[slot])+' · '+(old?esc(old.name):'Equipped')+' → '+(next?esc(next.name):'Keep equipped')):[];
    choice.innerHTML=`<div class="pair"><b>${items.length-cost} from bags · ${cost} new</b><b class="${best.dps>current.dps?'mint':'gold'}">${fmt(best.dps)} DPS (${difference(best.dps-current.dps)})</b></div>${bar(100*best.dps/peak,'var(--sky)')}
+  ${items.length?compactGainMeta(best,current,'equipped',f):`<div data-gain-meta><small>Equipped baseline · ${esc(fightSpanLabel(f))}</small></div>`}
   <p>${difference(best.mana-current.mana)} mana · ${difference(best.power-current.power)} spell power · ${difference(best.mp5-current.mp5)} MP5</p>
   ${reference&&index===i?`<p class="gold">Previous outfit · ${fmt(reference.dps)} DPS · ${difference(best.dps-reference.dps)} DPS with mapped upgrades · up to ${reference.cost} new items</p><small>${swaps.join('<br>')}</small>`:''}
   ${hunt.length?`<p>${hunt.length-route.unmapped.length} of ${hunt.length} new items mapped</p>`:''}
@@ -4168,6 +4241,7 @@ function bindArmPairs(panel,priority,f,t,current,rows,focus){
   ${top.map((r,i)=>`<article>
    <div class="pair"><b>#${i+1} · ${fmt(r.dps)} DPS</b><strong class="${r.dps>current.dps?'mint':'gold'}">${difference(r.dps-current.dps)} vs equipped</strong></div>
    ${bar(100*r.dps/Math.max(1,baseline,best.dps),'var(--sky)')}
+   ${compactGainMeta(r,current,'equipped',f)}
    ${r.set.items.map((x,j)=>`<div class="pair"><span>${names[x.slot]} · ${esc(x.name)}<br><small>Alone · ${fmt(r.singles[j])} DPS · ${x.sources.some(s=>s.kind!=='unknown')?esc(src(x.sources.find(s=>s.kind!=='unknown'))):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`).join('')}
    <p>${difference(r.dps-Math.max(...r.singles))} DPS vs the stronger item alone</p>
    <button type="button" data-route-pair="${i}">Plan both in Routes</button></article>`).join('')}`;
@@ -4203,9 +4277,12 @@ function compareWorkshop(box,lab,priority,f,t){
   const upgrades=plans.filter(p=>p.row.dps>base.dps&&!p.plan.blocked.length&&!p.plan.unknown.length);
   const pricing=craftPriceSummary(upgrades,c);
   const peak=Math.max(base.dps,plans[0].row.dps,1);
+  const shortBase=lab.bags.observed?'best owned':'equipped',baseByTime=report.steady?owned.byTime:null;
+  const bestWorst=best?worstDurationDelta(best.row,base,f,baseByTime):null;
+  const bestSpan=fightSpanLabel(f);
   box.innerHTML=`<section id="workshopSets"><h2>Craft or keep?</h2>
    <p>Equipped · ${fmt(owned.current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
-   <p class="gold">${best?'Ready in saved bags · '+esc(best.row.set.items.filter(x=>x.recipe).map(x=>x.name).join(' + '))+' · '+difference(best.row.dps-base.dps)+' DPS':'No confirmed upgrade ready in the saved bags.'}</p>
+   <p class="gold">${best?'Ready in saved bags · '+esc(best.row.set.items.filter(x=>x.recipe).map(x=>x.name).join(' + '))+' · '+difference(best.row.dps-base.dps)+' DPS vs '+shortBase+(bestSpan?' · '+esc(bestSpan):'')+(bestWorst?' · worst '+difference(bestWorst.delta)+' DPS at '+fmt(bestWorst.seconds)+' s':''):'No confirmed upgrade ready in the saved bags.'}</p>
    ${pricing.note?`<p id="workshopPriceNote">${pricing.note}</p>`:''}
    <small>One craft per new piece. Bag swaps exclude copies needed as ingredients. Each list includes your existing Craft orders, preserves larger quantities and uses the same bank, component, quest reserve and price settings. Check tools, skill and cooldowns in game.</small>
    ${report.steady?'<p>Highest DPS uses total damage divided by combat time. Most consistent ranks outfits by their smallest DPS gain or largest loss against the best bag setup for each duration.</p>':f.multi===1?'<p class="gold">Only one distinct fight length. Choose two different lengths with a count of at least one each, then select Compare sets.</p>':''}
@@ -4228,13 +4305,14 @@ function compareWorkshop(box,lab,priority,f,t){
     rows=plans.filter(p=>p.row.dps>base.dps&&!p.plan.blocked.length&&!p.plan.unknown.length&&value(p)!=null)
      .sort((a,b)=>value(a)-value(b)||b.row.dps-a.row.dps)
    }
-   list.innerHTML=`<p>${rows.length} of ${plans.length} sets · ${mode==='price'||mode==='units'?'upgrades with known requirements only':'compared with your best bag setup'}</p>`+
+   list.innerHTML=`<p>${rows.length} of ${plans.length} sets · ${mode==='price'||mode==='units'?'upgrades with known requirements only':'compared with your '+(lab.bags.observed?'best bag setup':'equipped gear')}</p>`+
     (!rows.length?'<p>'+(mode==='price'?'No fully priced upgrade. Check missing prices and recipe requirements in Craft.':mode==='ready'?'No set is ready. Select Highest DPS to see missing materials.':'No upgrade with confirmed requirements.')+'</p>':'')+
     rows.slice(0,count).map(({row,plan},i)=>{
      const crafts=row.set.items.filter(x=>x.recipe),bags=row.set.items.filter(x=>x.bag!=null);
-     const delta=row.dps-base.dps;
-     return `<details ${i?'':'open'}><summary>${esc(crafts.map(x=>x.name).join(' + '))} · ${difference(delta)} DPS${report.steady?' average · '+difference(row.floor)+' DPS worst case':''} · ${plan.state}</summary>
+     const delta=row.dps-base.dps,worst=worstDurationDelta(row,base,f,baseByTime);
+     return `<details ${i?'':'open'}><summary>${esc(crafts.map(x=>x.name).join(' + '))} · ${difference(delta)} DPS${report.steady&&worst?' average · '+difference(worst.delta)+' DPS worst at '+fmt(worst.seconds)+' s':''} · ${plan.state}</summary>
       ${bar(100*row.dps/peak,'var(--gold)')}
+      ${compactGainMeta(row,base,shortBase,f,baseByTime)}
       <p>${fmt(row.dps)} DPS · ${difference(row.mana-base.mana)} mana · ${difference(row.power-base.power)} spell power · ${difference(row.mp5-base.mp5)} MP5</p>
       ${report.steady?craftDurationChart(row,owned,f.mix):''}
       ${crafts.map(x=>`<p>${esc(names[x.slot])} · ${esc(x.name)} · Recipe #${x.recipe} ${lookup('i'+x.id,'Guide')}</p>`).join('')}
@@ -4290,6 +4368,7 @@ function previewQuests(box,lab,priority,f,t){
    byQuest.get(id).push(trial)
   }
   const peak=Math.max(1,base.dps,...report.targets.map(x=>x.winner?.dps||0));
+  const known=lab.bags.observed,shortBase=known?'best owned':'equipped',baseByTime=known?owned.byTime:null;
   if(!report.rows.some(row=>row.dps>0))return limitMessage(box,'No spell damage in this fight. Check spell ranks, duration, range, mana and miss chance.');
   box.innerHTML=`<article id="questPreviews"><h3>Potential quest rewards</h3>
   <p>${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · Equipped ${fmt(owned.current.dps)} DPS · Best with bags ${fmt(base.dps)} DPS</p>
@@ -4300,13 +4379,18 @@ function previewQuests(box,lab,priority,f,t){
   ${[...byQuest].map(([id,rows],i)=>{
    const key='q'+id,q=book[key],{item,winner,delta}=rows[0];
    const changes=winner.set.items.filter(x=>x.bag!=null);
-   return `<details ${i?'':'open'} data-preview-quest="${id}"><summary>${esc(q.name)} · ${difference(delta)} DPS · ${esc(item.name)}</summary>
+   const worst=worstDurationDelta(winner,base,f,baseByTime);
+   return `<details ${i?'':'open'} data-preview-quest="${id}"><summary>${esc(q.name)} · ${difference(delta)} DPS${worst?' · worst '+difference(worst.delta)+' at '+fmt(worst.seconds)+' s':''} · ${esc(item.name)}</summary>
    <div class="pair"><b>${esc(names[item.slot])} · ${esc(item.name)}</b><strong class="${delta>0?'mint':'gold'}">${fmt(winner.dps)} DPS</strong></div>
    ${bar(100*winner.dps/peak,'var(--gold)')}
-   <p>${delta>0?'Gain over best bags':'No gain over best bags'} · ${difference(winner.mana-base.mana)} mana · ${difference(winner.power-base.power)} spell power · ${difference(winner.mp5-base.mp5)} MP5</p>
+   ${compactGainMeta(winner,base,shortBase,f,baseByTime)}
+   <p>${delta>0?(known?'Gain over best bags':'Gain over equipped'):(known?'No gain over best bags':'No gain over equipped')} · ${difference(winner.mana-base.mana)} mana · ${difference(winner.power-base.power)} spell power · ${difference(winner.mp5-base.mp5)} MP5</p>
    <p>${item.questLevel>0?'Quest level '+item.questLevel+' · ':''}${q.level?'Minimum level '+q.level+' · ':''}${item.level?'Item requires level '+item.level:'Confirm item level requirement'}</p>
    ${changes.map(x=>`<p>From bags · ${esc(names[x.slot])} · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
-   ${rows.map(x=>`<div class="pair">${lookup('i'+x.item.id,x.item.name)} <span>${esc(names[x.slot])} · ${difference(x.delta)} DPS</span></div>`).join('')}
+   ${rows.map(x=>{
+    const xWorst=worstDurationDelta(x.winner,base,f,baseByTime);
+    return `<div class="pair">${lookup('i'+x.item.id,x.item.name)} <span>${esc(names[x.slot])} · ${difference(x.delta)} DPS${xWorst?' · worst '+difference(xWorst.delta)+' at '+fmt(xWorst.seconds)+' s':''}</span></div>`
+   }).join('')}
    ${questSteps(key)}</details>`
   }).join('')}</article>`
  })
@@ -4326,6 +4410,7 @@ function armResults(box,lab,priority,f,t,saved){
   return `<div><div class="pair"><b>${names[x.slot]} · ${esc(x.name)}</b>
    <strong class="${gain>0?'mint':gain<0?'neg':'gold'}">${fmt(r.dps)} DPS (${difference(gain)})</strong></div>
    ${bar(100*r.dps/peak,'var(--sky)')}
+   ${compactGainMeta(r,current,'equipped',f)}
    <small>${signed(r.mana-current.mana)} mana · ${signed(x.power)} spell power · ${signed(x.mp5)} MP5</small>
    ${btn('Inspect','inspectArm-'+(r===focus?armFocus.goal:x.goal)+'-'+x.slot+'-'+x.id)} ${targetButton(x.id)}</div>`
  };
@@ -4476,7 +4561,7 @@ function runSpells(form){
  const {current,rows,count,skipped}=report,best=rows[0];
  const bagBest=owned?.rows[0],gain=bagBest&&bagBest.dps>current.dps;
  const show=(r,label)=>`<div><div class="label">${label}</div><div class="pair"><b>${!r.set.items.length?'Equipped':r.set.items.map(x=>comparedItem(x)+' #'+x.id+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' · target')).join(' + ')}</b><strong class="mint">${fmt(r.dps)} DPS · ${signed(r.dps-current.dps)}</strong></div>
- ${bar(best.dps?100*r.dps/best.dps:0)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5${wide?'':' · '+r.set.count.toLocaleString()+' equivalent sets'}</small></div>`;
+ ${bar(best.dps?100*r.dps/best.dps:0)}${r===current?`<div data-gain-meta><small>Equipped baseline · ${esc(fightSpanLabel(f))}</small></div>`:compactGainMeta(r,current,'equipped',f)}<small>${fmt(r.mana)} mana · ${fmt(r.power)} ${source?'base power':'power'} · ${fmt(r.mp5)} MP5${wide?'':' · '+r.set.count.toLocaleString()+' equivalent sets'}</small></div>`;
  const noBagGain=!lab.bags.observed?'No bag snapshot':!bags.length?'No eligible bag changes in this selection':owned.count===1&&owned.skipped?'Check baseline stats for bag swaps':'No simulated gain from bags';
  const leaders=[['Equipped',current]];
  const bagLeader=owned.rows.find(r=>r.set.items.length);
@@ -4487,6 +4572,7 @@ function runSpells(form){
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check target phase, movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
+ ${best.dps&&best!==current?compactGainMeta(best,current,'equipped',f):''}
  ${scopeLabel()?`<p class="gold">${esc(scopeLabel())} · Results cover the selection only.</p><button type="button" data-scope-gear="open">Adjust gear filters</button>`:''}
  <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':wide?'all allowed combinations':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  ${report.pairLimit?'<p class="gold">Quick search limit reached. Only single upgrades are shown.</p><button type="button" class="go" data-wide>Run full gear search including pairs</button>':''}
@@ -4520,7 +4606,7 @@ function runSpells(form){
  ${!f.multi&&fight?.casts&&fight.duration_ms===Math.round(f.seconds*1000)?openerComparison(fight,castSequence(priority,f,t)):''}
  ${watched?`<p>Tracked targets · ${watched.flatMap(g=>g.options).length} eligible from ${trackedIds.length} tracked IDs. Includes all eligible bag swaps. Targets come from the current caster shortlist and supported recipes. ${inventory.bags&&inventory.equipped?'Matches in the save are excluded.':'Inventory incomplete. Unmatched items may already be owned.'} Catalogue filters do not apply.</p>`:''}
  ${pool==='craft'?'<p>Saved recipes only · one supported output at a time, including items outside the catalogue shortlist. Bag copies take priority. Check materials and cooldowns in Craft.</p>':''}
- ${report.targets?upgradeBoard(report,owned,lab.bags):''}
+ ${report.targets?upgradeBoard(report,owned,lab.bags,f):''}
  ${gain?bagHandoff(bagBest,lab.review):''}
  ${effectComparison(priority,f,t,current)}
  ${spellDetails(priority,t)}${talentComparison(priority,f,saved,changes,f.trial)}
@@ -7659,26 +7745,28 @@ function armouryModel(view,inv,level,slot,pick){
 function armouryPanel(){
  const view=data.views[armGoal]?.levels[L];
  const {rows,active,choice:c,removed,changes}=armouryModel(view,inventory,L,armSlot,armPick);
+ const bySlot=new Map((view?.slots||[]).map(s=>[s.slot,s.equipped]));
  const label=r=>r.worn?esc(r.old?.name||book['i'+r.worn.id]?.name||'Item '+r.worn.id):inventory.equipped?'Empty':'Unknown';
  const slots=ids=>ids.map(id=>{
-  const r=rows[id-1],gain=r.choices[0]?.delta;
+  const r=rows[id-1],top=r.choices[0],gain=top&&!comparisonUnscored(top,bySlot,id)?top.delta:null;
   return `<button data-act="armSlot${id}" aria-pressed="${id===armSlot}" title="Inspect ${names[id]} and compare alternatives">
    <small>${names[id]} ${gain>0?' <b class="mint">+'+fmt(gain)+'</b>':''}</small><span>${label(r)}</span></button>`
  }).join('');
  const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
+ const cUnscored=comparisonUnscored(c,bySlot,armSlot);
  return `<section id="armoury"><div class="pair"><h2>Armoury</h2><label>Goal <select id="armGoal">${opts([['balanced','Balanced'],['melee','Melee'],['caster','Caster'],['survival','Survival']],armGoal)}</select></label></div>
- <small>Saved level ${L} · Green numbers show the best gain in weighted points for each slot. Compare one change at a time.</small>
+ <small>Saved level ${L} · Green numbers show the best gain in weighted points for each slot. Gains are hidden when an item or equipped piece has unscored effects or set bonuses. Compare one change at a time.</small>
  <div class="armFrame"><div>${slots([1,2,3,15,5,4,19,9])}</div>
  <div class="armSeal">${armSeal}<b>${esc(p.class_token)}</b><small>${inventory.equipped?inventory.equipped.length+' equipped':'Equipment unavailable'}</small></div>
  <div>${slots([10,6,7,8,11,12,13,14])}</div></div>
  <div class="armHands">${slots([16,17,18])}</div>
  <article id="armCompare"><div class="pair"><h3>${names[armSlot]} · ${label(active)}</h3>${active.worn?lookup('i'+active.worn.id,'Worn item'):''}</div>
- ${c?`<label>Compare with <select id="armPick">${opts(active.choices.map(x=>[x.item_id,x.name+' · '+signed(x.delta)+' pts']),c.item_id)}</select></label>
+ ${c?`<label>Compare with <select id="armPick">${opts(active.choices.map(x=>[x.item_id,x.name+' · '+(comparisonUnscored(x,bySlot,armSlot)?'gain hidden (effect unscored)':signed(x.delta)+' pts')]),c.item_id)}</select></label>
  <p>${removed.map(r=>names[r.id]+' · '+label(r)).join(' + ')} → <b class="sky">${esc(c.name)}</b> · Level ${fmt(c.level)}</p>
  ${itemStorageBadges(c.item_id,inventory)}
- <strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${c.delta==null?'Score unavailable':signed(c.delta)+' weighted points'}</strong>
+ ${cUnscored?'<strong class="gold">Gain hidden · effect or set bonus unscored</strong>':`<strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${c.delta==null?'Score unavailable':signed(c.delta)+' weighted points'}</strong>`}
  <p>${changes===null?'Missing equipped stats.':changes.map(([k,n])=>`<span class="tag ${n>0?'mint':'neg'}">${esc(stat(k))} ${signed(n)}</span>`).join(' ')||'No reported stat changes.'}</p>
- <small>Reported stats only. Check usability in game. Points do not predict DPS.${c.effects_unscored?' Effects or set bonuses excluded.':''}</small>
+ <small>Reported stats only. Check usability in game. Points do not predict DPS.${cUnscored?' Effects or set bonuses on this item or equipped gear are excluded, so the weighted gain is hidden.':''}</small>
  <p class="gold">${c.sources.map(s=>esc(src(s))).join(' / ')||'Source unknown'}</p>
  ${mappedSource(mappedLead({id:c.item_id,name:c.name,level:c.level,sources:c.sources}))}
  ${data.lab?.spells?.length&&armTargets(data.lab,data.views,L).some(x=>x.slot===armSlot&&x.id===c.item_id)?btn('Simulate swap','armSim','go'):'<small>Spell simulation unavailable for this swap.</small>'}

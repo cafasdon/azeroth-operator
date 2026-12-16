@@ -105,6 +105,7 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
         flags=restrictions(worn[slot])
         if row.get('equip_location')=='INVTYPE_2HWEAPON': flags['two_hand']=True
         return dict(item_id=row['item_id'],name=worn[slot].get('name'),empty=False,**flags,
+                    effects_unscored=bool(worn[slot].get('itemEffects') or worn[slot].get('setId')),
                     score=score(row['native_stats']) if 'native_stats' in row else None)
     owned={r['item_id'] for r in equipped.values()}
     if completed:
