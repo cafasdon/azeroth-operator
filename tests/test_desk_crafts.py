@@ -299,6 +299,24 @@ class SupplyRouteTests(unittest.TestCase):
         })()""",{})
         self.assertEqual(result,[[[1,'Loot from'],[2,'Buy from']],[3,4]])
 
+    def test_instance_groups_are_exact_and_do_not_multiply_alternate_entrances(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const point={area:209,name:'Keep',spot:['Map',1,10,10,'pin']};
+          const guide={records:{},entrances:{a:point,b:point,c:{...point,area:7,name:'Cave'}}};
+          const sources=[{kind:'drop',detail:{zoneId:209},zone:'Keep'},
+             {kind:'drop',detail:{zoneId:7},zone:'Cave'},{kind:'soldBy'}];
+          const stock=Array.from({length:9},(_,i)=>{
+            guide.records['i'+i]={name:'Item',level:i===4?23:22};
+            return {id:i,name:'Item',sources}
+          });
+          stock[0].bag=0;stock[1].sourceKinds=['soldBy'];stock[2].level=23;stock[3].name='Wrong';
+          stock[5].sources=[{...sources[0],zone:'Cave'}];
+          stock[6].sources=[sources[2]];
+          return instanceGroups(stock,guide,22,[{id:7}]).map(g=>[g.name,g.entrances.length,
+            g.items.map(x=>[x.id,x.sources.map(s=>s.zone)])])
+        })()""",{})
+        self.assertEqual(result,[['Keep',2,[[8,['Keep']]]],['Cave',1,[[8,['Cave']]]]])
+
     def test_mapped_outfit_keeps_bags_and_matches_source_and_level(self):
         result=js('supplyRoute','supplyPanel',"""(()=>{
           const spot=['Forest',1,10,15,'pin'];

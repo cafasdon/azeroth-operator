@@ -257,6 +257,22 @@ saves this filter and reruns the fight with the same maximum number of new
 items. Compare the DPS difference and the replacements before you travel.
 Clear the filter to include unmapped choices again.
 
+### Which dungeon next?
+
+In **Sim → Best spell outfit**, select **Compare dungeons**. Leave **Drops**
+enabled and **Bags only** off. The comparison checks one dungeon or raid at
+a time. It uses the same spells, talents and fight as the outfit search.
+The baseline includes the best eligible bag swaps. The ranking shows the
+additional DPS if you obtain all the listed drops. Change **New drops per
+instance** to rerank under a smaller limit. An included item restricts the
+search to compatible sets. Only gains over the unrestricted bag setup appear.
+
+The shortlist needs matching Guide item names, source area IDs and
+instance names with mapped entrances. Personal bank matches stay out of
+the drop search. Entry requirements, group availability, time and drop
+probabilities are outside the estimate. Expand a result to inspect items,
+copy an outdoor entrance to TomTom or send its drops to **Route book**.
+
 ### Replace an unavailable upgrade
 
 Select **Skip item** on a catalogue piece in **Best spell outfit** or in a

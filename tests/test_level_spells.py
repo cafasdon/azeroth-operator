@@ -303,6 +303,30 @@ class ArmourySimTests(unittest.TestCase):
                      f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,
                             crit=0,miss=0,mp5=0,**extra)))
 
+    def test_instance_ranking_uses_best_bags_and_reoptimises_for_each_drop_limit(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',"""(()=>{
+          const item=(id,slot,power)=>({id,slot,power,mana:0,intellect:0,mp5:0,questIds:[]});
+          const bag={...item(1,1,8),bag:0,index:1};
+          const groups=[{name:'Keep',items:[item(2,1,16),item(3,3,9)]},
+            {name:'Caves',items:[item(4,3,12)]},{name:'No gain',items:[item(5,1,7)]}];
+          const run=(pin=null,limit=100)=>{
+            const job=instanceOutfits([d.spell],d.f,talentEffects({},{}),groups,[bag],pin,limit);
+            let step;
+            do{step=job.next()}while(!step.done);
+            return step.value
+          };
+          const report=run();
+          const rank=(r,n)=>rankInstances(r,n).map(x=>[x.name,x.cost,x.row.set.power]);
+          return [report.base.dps,rank(report,1),rank(report,2),rank(run(groups[0].items[0]),1),run(null,1).error]
+        })()""",dict(spell=spell,f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,
+                                        vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result[0],simulate([915],power=8)['dps'])
+        self.assertEqual(result[1],[['Caves',1,20],['Keep',1,17]])
+        self.assertEqual(result[2],[['Keep',2,25],['Caves',1,20]])
+        self.assertEqual(result[3],[['Keep',1,16]])
+        self.assertIn('Too many',result[4])
+
     def test_equivalent_partial_outfits_retain_future_quest_and_ring_conflicts(self):
         item=dict(slot=1,id=10,mana=0,power=10,intellect=0,mp5=0,questIds=[52])
         other=dict(item,id=11,questIds=[])

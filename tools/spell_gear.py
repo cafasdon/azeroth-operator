@@ -64,7 +64,7 @@ def _valid_baseline(slot, worn, copies):
 
 
 def _quest_ids(item):
-    # Visible sources stop at three. Check all catalogue quests before pairing.
+    # Check all catalogue quests before pairing, even when the view filters sources.
     return [source['quest'].get('id') for source in item.get('sources', []) if 'quest' in source]
 
 

@@ -114,6 +114,11 @@ h1:before,h1:after{display:none}
 #view button:not(:disabled):not(:hover){background:linear-gradient(#9a3828,#732019 49%,#52110e 51%,#751e16);border-color:#b6945e;box-shadow:inset 0 0 0 1px #260500,inset 0 0 4px #260500,0 2px 2px #0008}
 #view button.go:not(:disabled):not(:hover),#view button.on:not(:disabled):not(:hover){border-color:#ffda73;color:#fff3bd;background:linear-gradient(#d35028,#932012 49%,#6c0f08 51%,#972819)}
 /* Spellbook chapter strips. Keep native details and form keyboard behaviour. */
+#view [data-instance]>summary::after{
+ content:"";display:block;margin-top:5px;height:5px;border:1px solid #261910;
+ background:linear-gradient(90deg,#c37f25,#ffdf8b) left center / var(--gain) 100% no-repeat,#19130e;
+ box-shadow:0 1px #e7b86b44
+}
 #view summary{
  list-style:none;position:relative;margin:5px 0;padding:7px 14px 7px 38px;
  border-block:1px solid #866039;border-left:3px ridge #c79855;
@@ -1688,6 +1693,25 @@ function* armOutfits(priority,f,t,targets,required=null,limit=80000,profilesOut=
   if(!budgets.length||row.dps>budgets.at(-1).row.dps)budgets.push({cost,row})
  });
  return {best,valid,invalid,profiles,budgets}
+}
+function* instanceOutfits(priority,f,t,groups,bags,required=null,limit=80000){
+ const base=yield* armOutfits(priority,f,t,bags,null,limit);
+ if(base.error||!base.best)return {error:base.error||'No valid baseline with equipped gear and bags.'};
+ const rows=[];
+ for(const group of groups){
+  const pool=[...bags,...group.items];
+  if(required&&!pool.some(x=>x.id===required.id&&x.slot===required.slot))continue;
+  const result=yield* armOutfits(priority,f,t,pool,required,limit);
+  if(result.error)return {error:result.error};
+  if(result.best)rows.push({...group,budgets:result.budgets})
+ }
+ return {base:base.best,rows}
+}
+function rankInstances(report,limit){
+ return report.rows.flatMap(group=>{
+  const best=group.budgets.findLast(b=>b.cost<=limit);
+  return best&&best.row.dps>report.base.dps?[{...group,...best,gain:best.row.dps-report.base.dps}]:[]
+ }).sort((a,b)=>b.gain-a.gain||a.cost-b.cost||a.name.localeCompare(b.name))
 }
 function armPairSearch(priority,f,t,rows,focus=null){
  // Both intermediate swaps must be valid. Score the combined stats from scratch.
@@ -3583,6 +3607,33 @@ function skipTargetButton(x,pinned){
  if(x.id===pinned)return '<small>Pinned · clear Include to skip</small>';
  return `<button type="button" data-skip-target="${x.id}" title="Exclude this item from every slot and find another outfit">Skip item</button>`
 }
+function showInstances(output,report,current){
+ if(report.error){output.textContent=report.error;return}
+ const {base,rows}=report;
+ if(!rows.length){output.textContent='No matching instance drops. Check Drops, slot locks, pinned items and Guide coverage.';return}
+ const max=Math.max(1,...rows.map(g=>g.budgets.at(-1).cost));
+ output.innerHTML=`<h3>Which dungeon or raid next?</h3>
+ <p>Equipped · ${fmt(current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
+ <p>Potential gain over your best bag setup if you collect every listed drop. Shortlisted gear only. Same fight and talents. Check entry, group needs and drop rates in game.</p>
+ <label>New drops per instance <select data-drop-limit>${Array.from({length:max},(_,i)=>`<option value="${i+1}" ${i+1===max?'selected':''}>Up to ${i+1}</option>`).join('')}</select></label>
+ <div data-instance-list></div>`;
+ const limit=output.querySelector('[data-drop-limit]'),list=output.querySelector('[data-instance-list]');
+ function draw(){
+  const ranked=rankInstances(report,Number(limit.value));
+  list.innerHTML=`<p>${ranked.length} of ${rows.length} instances improve DPS within this limit.</p>`+ranked.map(({name,entrances,row,cost,gain},i)=>{
+   const drops=row.set.items.filter(x=>x.bag==null),bags=row.set.items.filter(x=>x.bag!=null);
+   const hunt=drops.map(({id,name})=>({id,name}));
+   return `<details data-instance="${i}" ${i?'':'open'}><summary style="--gain:${100*gain/ranked[0].gain}%">${i+1}. ${esc(name)} · ${difference(gain)} DPS · ${cost} ${cost===1?'drop':'drops'}</summary>
+   <p class="mint">${fmt(row.dps)} DPS with these changes</p>
+   ${drops.map(x=>`<div class="pair"><span>${esc(names[x.slot])} · <b>${esc(x.name)}</b><br><small>${esc([...new Set(x.sources.map(s=>s.npc||s.detail.otherName).filter(Boolean).map(n=>n==='Trash'?'Non-boss enemies':n))].join(' / ')||name)}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`).join('')}
+   ${bags.map(x=>`<p>From bags · ${esc(names[x.slot])} · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
+   ${entrances.map(({key,spot})=>`<p>Entrance · ${esc(spot[0])} ${fmt(spot[2])}, ${fmt(spot[3])}</p>
+   ${btn('Copy entrance','vendorGate'+key)}
+   ${routeBook([{name:'Entrance '+name,spot,items:hunt}],'hunt')}`).join('')}</details>`
+  }).join('')
+ }
+ limit.onchange=draw;draw()
+}
 function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const skips=panel.querySelector('[data-skipped]');
  const prefs={manual:new Map(),history:new Map(),share:90};
@@ -3618,8 +3669,10 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const bagsOnly=panel.querySelector('[data-bags-only]');
  const mapped=panel.querySelector('[data-mapped-only]');
  const activities=panel.querySelectorAll('[data-activity],[data-mapped-only]');
+ const instances=panel.querySelector('[data-instances]');
  let comparison=null;
  function activityState(){
+  instances.disabled=bagsOnly.checked||!!active;
   for(const el of activities)el.disabled=bagsOnly.checked||!!active;
   panel.querySelector('[data-activity-note]').textContent=bagsOnly.checked?'Bags only · activities ignored':'';
  }
@@ -3632,7 +3685,9 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   for(const button of skips.querySelectorAll('button'))button.disabled=false;
   active=null;activityState();start.textContent='Find best outfit';bagsOnly.disabled=source.disabled=false;if(pin)pin.disabled=false
  }
- start.onclick=()=>{
+ start.onclick=()=>search(false);
+ instances.onclick=()=>search(true);
+ function search(dungeons){
   if(active){reset();output.textContent='Search stopped. No partial recommendation.';return}
   if(bagsOnly.checked&&!bags.length){
    output.textContent='No eligible bag swaps. Check the saved inventory, slot locks and skipped copies.';return
@@ -3649,7 +3704,8 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   const profiles=[];
   const cap=Number(panel.dataset.retestLimit??Infinity);
   delete panel.dataset.retestLimit;
-  const job=active=armOutfits(priority,f,t,items,required,80000,profiles);
+  const job=active=dungeons?instanceOutfits(priority,f,t,instanceGroups(items,library,L,inventory.character_bank),
+    items.filter(x=>x.bag!=null),required):armOutfits(priority,f,t,items,required,80000,profiles);
   activityState();
   for(const button of skips.querySelectorAll('button'))button.disabled=true;
   start.textContent='Stop search';bagsOnly.disabled=source.disabled=true;if(pin)pin.disabled=true;
@@ -3659,7 +3715,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    const until=performance.now()+12;
    do{
     const step=job.next();
-    if(step.done){reset();show(step.value,profiles,cap,reference);return}
+    if(step.done){reset();if(dungeons)showInstances(output,step.value,current);else show(step.value,profiles,cap,reference);return}
     if(performance.now()>=until){
      const {index,total,profiles}=step.value;
      output.textContent=(index===total?'Simulated profiles · ':'Slot '+(index+1)+' / '+total+' · profiles · ')+fmt(profiles);
@@ -3808,7 +3864,8 @@ function armResults(box,lab,priority,f,t,saved){
  ${outfitActivities(targets)}
  <div class="tools"><label><input type="checkbox" data-bags-only> Bags only</label><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${selected?'<label><input type="checkbox" data-pin-swap> Include '+esc(selected.name)+'</label>':''}
- <button type="button" class="go">Find best outfit</button></div>
+ <button type="button" class="go">Find best outfit</button>
+ <button type="button" data-instances title="Compare drops from one dungeon or raid at a time against your best bag setup">Compare dungeons</button></div>
  <div data-filter-status role="status"></div><div data-skipped></div><div data-outfit-results aria-live="polite"></div></article>`:''}
  ${rows.length>1?`<article id="armPairs"><h3>Two upgrades together</h3>
  <small>Test different slots with the same fight settings. Excludes duplicate items, shared limits and shared quest rewards. Shows up to five pairs.</small>
@@ -5103,6 +5160,34 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
  for(const item of remaining.values())item.reason??='64-stop limit · check off earlier stops';
  return {steps,unmapped:[...remaining.values()],unknown}
 }
+function itemEntrances(item,guide){
+ const entrances=[];
+ if(item.name&&(!item.sourceKinds||item.sourceKinds.includes('drop'))){
+  for(const [key,gate] of Object.entries(guide.entrances||{})){
+   const drops=(item.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===gate.area&&s.zone===gate.name);
+   if(!drops.length)continue;
+   const lead=[...new Set(drops.map(s=>s.npc||s.detail.otherName).filter(Boolean))].join(' / ');
+   entrances.push({key,...gate,lead})
+  }
+ }
+ return entrances
+}
+function instanceGroups(stock,guide,level,bank){
+ const groups=new Map(),owned=new Set((bank||[]).map(x=>x.id));
+ for(const item of stock){
+  if(item.bag!=null||owned.has(item.id)||!item.name||item.level>level)continue;
+  const record=guide.records['i'+item.id];
+  if(record?.name!==item.name||record.level>level)continue;
+  const gates=itemEntrances(item,guide);
+  for(const area of new Set(gates.map(g=>g.area))){
+   const entrances=gates.filter(g=>g.area===area),name=entrances[0].name;
+   if(!groups.has(area))groups.set(area,{area,name,entrances,items:[]});
+   const sources=item.sources.filter(s=>s.kind==='drop'&&s.detail?.zoneId===area&&s.zone===name);
+   groups.get(area).items.push({...item,sources,sourceKinds:['drop']})
+  }
+ }
+ return [...groups.values()]
+}
 function mappedOutfitStock(stock,guide,level,bank){
  const banked=new Set((bank||[]).map(x=>x.id));
  return stock.filter(x=>x.bag!=null||banked.has(x.id)||itemRoute([x],guide,level).steps.length)
@@ -5115,15 +5200,7 @@ function itemRoute(items,guide,level,skip=new Set(),vendors=false,inOrder=false)
   const reason=!record?'No Guide record':item.name&&record.name!==item.name?'Guide name differs':
    record.level>level?'Guide level '+record.level:item.level>level?'Catalogue level '+item.level:'';
   if(reason){blocked.push({...item,reason});continue}
-  const entrances=[];
-  if(item.name&&(!item.sourceKinds||item.sourceKinds.includes('drop'))){
-   for(const [key,gate] of Object.entries(guide.entrances||{})){
-    const drops=(item.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===gate.area&&s.zone===gate.name);
-    if(!drops.length)continue;
-    const lead=[...new Set(drops.map(s=>s.npc||s.detail.otherName).filter(Boolean))].join(' / ');
-    entrances.push({key,...gate,lead})
-   }
-  }
+  const entrances=itemEntrances(item,guide);
   stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0,sourceKinds:item.sourceKinds,entrances})
  }
  const priority=inOrder?new Map(items.map((m,i)=>[m.id,i])):null;
@@ -6770,7 +6847,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  if(e.target.id==='stockRecipe'){previewStock(true);return}
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-drop-limit],[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

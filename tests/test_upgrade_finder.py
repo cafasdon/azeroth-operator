@@ -8,6 +8,17 @@ SCENARIO=dict(duration_seconds=60,attack_power=0,miss_percent=5,crit_percent=5,m
 
 class FinderTests(unittest.TestCase):
     @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_desktop_keeps_later_dungeon_sources_without_expanding_public_response(self):
+        snapshot=dict(sections=dict(stats={'class':'DRUID','level':60,'faction':'Alliance'},
+                                    equipment={'1':dict(item_id=252514,native_stats={})}))
+        def sources(**kwargs):
+            view=u.find(snapshot,PATH,dict(item_ids=[252514]),u.PRESETS['caster'],**kwargs)
+            return view['slots'][0]['choices'][0]['sources']
+        full=sources(full_sources=True)
+        self.assertEqual(sources(),full[:3])
+        self.assertEqual([s['detail']['zoneId'] for s in full if s['kind']=='drop'],[717,491,719,721])
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
     def test_jewellery_sources_slots_and_trinket_power(self):
         from tools.spell_gear import jewellery
         slots={'11':dict(item_id=1319,native_stats={'ITEM_MOD_INTELLECT_SHORT':2})}

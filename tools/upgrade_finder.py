@@ -51,24 +51,24 @@ def weapon(item):
         return dict(item_id=item['id'],speed=item['weaponSpeed'],low=base['weaponDamageMin'],high=base['weaponDamageMax'])
 
 
-def find(snapshot, path, options, weights, *, replay_pool=False):
+def find(snapshot, path, options, weights, *, replay_pool=False, full_sources=False):
     from jsonschema import validate
     validate(options,options_schema())
     if 'scenario' in options:
         scenario=options['scenario']
         if any(type(v) is not int for v in scenario.values()) or scenario['miss_percent']+scenario['crit_percent']>100:
             raise ValueError('Invalid scenario')
-    return _rank(snapshot,path,options,weights,replay_pool=replay_pool)
+    return _rank(snapshot,path,options,weights,replay_pool=replay_pool,full_sources=full_sources)
 
 
 def caster_candidates(snapshot,path,ids):
     """Local recipe and jewellery comparisons without the public shortlist or outfit optimiser."""
     if not ids or len(ids)>4096 or any(type(i) is not int or not 1<=i<=2147483647 for i in ids):
         raise ValueError('Invalid saved outputs')
-    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True)
+    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True,full_sources=True)
 
 
-def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False):
+def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False,full_sources=False):
     data,rules=load(path)
     sections=snapshot['sections']
     stats=sections['stats']
@@ -170,7 +170,7 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
             delta=None if None in old else round(grade-sum(old),5)
             if current(slot).get('item_id')==i['id']: delta=0
             slots[slot].append(dict(item_id=i['id'],name=i['name'],level=i['reqLvl'],quality=i['quality'],**restrictions(i),
-                score=grade,delta=delta,stats=values,displaced=displaced,sources=sources(i)[:3],
+                score=grade,delta=delta,stats=values,displaced=displaced,sources=sources(i) if full_sources else sources(i)[:3],
                 effects_unscored=bool(i.get('itemEffects') or i.get('setId')),future=i['reqLvl']>stats['level']))
             accepted=True
         if not accepted and chosen: missing[str(i['id'])]='slot_or_conflict'

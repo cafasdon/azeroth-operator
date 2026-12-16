@@ -186,7 +186,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
                            levels={})
         for target in sorted({level,min(60,level+5)}):
             view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights,
-                             replay_pool=bool(fights and target==level))
+                             replay_pool=bool(fights and target==level),full_sources=True)
             if fights and target==level:
                 view['replay']=fight_meter.replay(fights,view.get('simulation'))
                 view['backtest']=fight_meter.backtest(fights,view.get('simulation'))

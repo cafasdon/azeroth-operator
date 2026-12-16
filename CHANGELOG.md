@@ -1,5 +1,9 @@
 # Changelog
 
+- Desktop comparisons retain eligible sources beyond the first three for each shortlisted item.
+
+- Compare dungeons in Sim. Rank each instance against your best bag setup, choose a drop limit and copy a hunt route for the selected upgrades.
+
 - Best spell outfit can replace unmapped upgrades with a new simulated set. Compare DPS and gear changes under the same item limit, then plan the stops in Routes.
 
 - Quest comparisons flag choices the game says you cannot use. These items no longer receive a score or enter desktop reward comparisons.
