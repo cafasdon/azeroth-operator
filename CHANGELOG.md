@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.87.0-dev records spell failures. Sim can test observed miss rates for direct spell ranks with matching talents and sufficient data.
+
 - The optional meter and quest reward installers retry brief Windows file locks. They recheck staged files and refuse to replace an existing store.
 
 - Sim plans casts around target downtime. Compare gear with and without gaps, including travel time, movement and lost ticks.

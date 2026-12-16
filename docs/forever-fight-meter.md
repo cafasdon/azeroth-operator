@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-16 December 2026 · interface 16001 · 0.78.0-dev
+16 December 2026 · interface 16001 · 0.87.0-dev
 
 ## Play
 
@@ -26,6 +26,23 @@ gear, character, level or build starts another series on the first valid
 fight. An interrupted or empty encounter leaves the previous record alone.
 The sample time is separate from the character capture time.
 
+## Spell accuracy
+
+The recorder keeps counts by spell ID and failure reason from the player's
+[SPELL_MISSED events](https://warcraft.wiki.gg/wiki/COMBAT_LOG_EVENT).
+It compares purchased ranks before and after combat. It reads the talent tree
+when you start the recorder, after each fight and on talent updates outside combat.
+A talent update during combat invalidates that fight for accuracy estimates.
+Changes, pending points and unavailable ranks leave the ordinary damage report intact.
+
+Open **Sim → Spell accuracy** to test recorded rates. The default stays manual.
+Only single-target fights with a full rank match to the saved character qualify.
+For each supported direct spell rank, the sample is the number of landed direct hits,
+MISS events and RESIST events. The last two counts form the numerator. Absorbs,
+immunity, other failures and periodic ticks stay outside the calculation.
+This estimates a failure rate for the recorded opponents. It cannot isolate enemy
+resistance, buffs or spell hit rating. Different effects can share a spell ID.
+
 ## What gets measured
 
 The observer reads the player's own
@@ -35,7 +52,7 @@ first event or after the last one is outside the sample. It discards interrupted
 changed equipment and unsupported data. Pet and party damage are excluded.
 Raw damage includes overkill. Combat duration includes downtime. Off-hand
 misses do not enter main-hand counts. Targets count distinct destinations
-for eligible damage events and swing attempts. Critical chance, attack
+for eligible damage events, spell failures and swing attempts. Critical chance, attack
 power and main-hand interval are optional observations at combat entry.
 
 The optional meter folder owns a separate SavedVariables string. Its

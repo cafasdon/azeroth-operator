@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.86.0-dev · interface 16001
+16 December 2026 · 0.87.0-dev · interface 16001
 
 **Talent path**. Plan points in Character or preview a path from Sim in Character.
 Use **Copy talent path**, then paste into **Azeroth → Route book** and click **Load**.

@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.86.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.87.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -159,6 +159,15 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(sample['hits'],{'123':{'direct':dict(count=1,critical=1,damage=40)}})
             self.assertEqual((sample['damage'],sample['dps'],sample['first_ms']),(90,9,500))
             self.assertEqual(sample['spells'],{'123':40})
+            self.assertEqual(sample['failures'],{'915':{'RESIST':1}})
+            self.assertEqual(sample['talent_ranks'],{'123':2})
+            self.assertNotIn('talent_ranks',meter['fights'][1])
+            self.assertNotIn('talent_ranks',meter['fights'][3])
+            snapshot['sections']['talents']=dict(staged_changes_observed=False,observed_node_count=1,
+                definition_allocation=dict(definitions={'123':dict(purchased_rank=2)}))
+            matched=fight_meter.report(raw,snapshot)['fights']
+            self.assertTrue(matched[0]['ranks_match'])
+            self.assertFalse(matched[2]['ranks_match'])
             dense=fight_meter.report((stage/'dense-meter.lua').read_bytes(),snapshot)
             self.assertEqual(dense['status'],'recorded')
             self.assertLess(len(dense['fights']),20)

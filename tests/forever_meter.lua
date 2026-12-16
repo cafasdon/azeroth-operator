@@ -29,8 +29,15 @@ function CombatLogGetCurrentEventInfo()
     local function log(...)
         return clock,kind,false,"Player-private","Private actor",0,0,"Target-private","Private target",0,0,...
     end
+    if kind=="SPELL_MISSED" then return log(915,"Private spell",8,"RESIST") end
     if kind=="SWING_DAMAGE" then return log(50,0,1,0,0,0,true,false,false,false) end
     return log(spellID or 123,"Private spell",2,40,0,2,0,0,0,true)
+end
+local rank=1
+AO.collectors.talents=function()
+    assert(not combat)
+    return {staged_changes_observed=false,observed_node_count=1,
+        definition_allocation={definitions={["123"]={purchased_rank=rank}}}}
 end
 meter:click()
 assert(meterFrame and meter.text=="Stop fight recorder")
@@ -41,6 +48,9 @@ for i=1,21 do
     clock=clock+0.5; kind="SWING_DAMAGE"; emit("COMBAT_LOG_EVENT_UNFILTERED")
     kind="SPELL_CAST_SUCCESS"; emit("COMBAT_LOG_EVENT_UNFILTERED")
     kind="SPELL_DAMAGE"; emit("COMBAT_LOG_EVENT_UNFILTERED")
+    kind="SPELL_MISSED"; emit("COMBAT_LOG_EVENT_UNFILTERED")
+    if i==18 then emit("PLAYER_TALENT_UPDATE") end
+    if i==20 then rank=2 end
     clock=clock+9.5; combat=false
     emit("PLAYER_REGEN_ENABLED")
     assert(AzerothOperatorMeterData,meter.text)

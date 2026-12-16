@@ -83,6 +83,12 @@ clock = 16
 hit(45, true, false, false)
 hit(20, nil, true, nil)
 spell(100, 13)
+emit("SPELL_MISSED", player, "Dummy", 100, "Name", 2, "RESIST")
+emit("SPELL_MISSED", player, "Dummy", 100, "Name", 2, "RESIST")
+emit("SPELL_MISSED", player, "Dummy", 100, "Name", 2, "ABSORB")
+emit("SPELL_MISSED", player, "Other", 102, "Name", 2, "MISS")
+emit("SPELL_MISSED", "Pet", "Other", 999, "Name", 2, "MISS")
+emit("SPELL_PERIODIC_MISSED", player, "Other", 100, "Name", 2, "MISS")
 emit("SPELL_PERIODIC_DAMAGE", player, "Dummy", 100, "Name", 2, 7, 0, 2, 0, 0, 0, nil)
 emit("RANGE_DAMAGE", player, "Dummy", 101, "Shot", 1, 33)
 done(2.25)
@@ -90,7 +96,8 @@ fire(finish)
 assert(#rows == 1 and #notices == 0 and table.concat(phases, ",") == "start,end")
 local expected = {duration_ms=2250, swings=3, missed=1, critical=1, glancing=1,
     casts={["1"]={id=8,ms=0},["2"]={id=9,ms=100}},
-    first_ms=125, targets=3, swing_damage=65, offhand_damage=11, ability_damage=13,
+    failures={["100"]={RESIST=2,ABSORB=1},["102"]={MISS=1}},
+    first_ms=125, targets=4, swing_damage=65, offhand_damage=11, ability_damage=13,
     periodic_damage=7, ranged_damage=33, spells={["100"]=20, ["101"]=33},
     hits={["100"]={direct={count=1,critical=1,damage=13},periodic={count=1,critical=0,damage=7}},
           ["101"]={ranged={count=1,critical=0,damage=33}}}}
@@ -126,6 +133,9 @@ discard(function() hit(1, 1) end)
 discard(function() hit(1, true, true) end)
 discard(function() spell(1, 0.1) end)
 discard(function() spell(0, 2) end)
+discard(function() emit("SPELL_MISSED",player,"Dummy",1,"Name",2,secret) end)
+discard(function() emit("SPELL_MISSED",player,"Dummy",1,"Name",2,"UNKNOWN") end)
+discard(function() for i=1,65 do emit("SPELL_MISSED",player,"Dummy",i,"Name",2,"MISS") end end)
 discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7) end)
 discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7,0,2,0,0,0,1) end)
 discard(function() emit("SWING_DAMAGE", player, "Dummy", 1) end)

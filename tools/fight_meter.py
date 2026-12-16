@@ -76,7 +76,7 @@ def check_hits(hits, row):
 
 
 def fight(row,now):
-    check(type(row) is dict and set(row)-{'hits','casts','cast_limit'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
+    check(type(row) is dict and set(row)-{'hits','casts','cast_limit','failures','talent_ranks'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
     for k in DAMAGE:
         integer(row[k],0,10**12)
     for k in COUNTS:
@@ -105,6 +105,21 @@ def fight(row,now):
     check(sum(spells.values())==sum(row[k] for k in DAMAGE[2:]))
     if 'hits' in row:
         check_hits(row['hits'],row)
+    if 'talent_ranks' in row:
+        ranks=row['talent_ranks']
+        check(type(ranks) is dict and 1<=len(ranks)<=128)
+        for key,rank in ranks.items():
+            check(re.fullmatch('[1-9][0-9]{0,9}',key) and int(key)<=2147483647)
+            integer(rank,0,9)
+    if 'failures' in row:
+        failures=row['failures']
+        check('hits' in row and type(failures) is dict and len(failures)<=64)
+        reasons={'MISS','DODGE','PARRY','BLOCK','EVADE','IMMUNE','DEFLECT','ABSORB','RESIST','REFLECT','MISFIRE'}
+        for key,counts in failures.items():
+            check(re.fullmatch('[1-9][0-9]{0,9}',key) and int(key)<=2147483647)
+            check(type(counts) is dict and counts and counts.keys()<=reasons)
+            for count in counts.values():
+                integer(count,1,10**6)
     if 'casts' in row:
         casts=row['casts']
         check(type(casts) is dict and len(casts)<=64)
@@ -133,6 +148,14 @@ def report(raw,snapshot,now=None):
         now=int(time.time()) if now is None else now
         fights=[fight(rows[str(i)],now) for i in range(1,len(rows)+1)]
         check(all(a['finished']<=b['finished'] for a,b in zip(fights,fights[1:])))
+        talents=snapshot['sections'].get('talents') or {}
+        if talents.get('staged_changes_observed') is False:
+            defs=talents.get('definition_allocation',{}).get('definitions',{})
+            for row in fights:
+                ranks=row.get('talent_ranks')
+                if ranks and ranks.keys()==defs.keys() and len(ranks)==talents.get('observed_node_count'):
+                    row['ranks_match']=all(type(defs[k].get('purchased_rank')) is int and
+                                           defs[k]['purchased_rank']==v for k,v in ranks.items())
         return dict(status='recorded',fights=fights[::-1])
     except (ValueError,TypeError,KeyError,OverflowError,RecursionError,OSError):
         return dict(status='unavailable')

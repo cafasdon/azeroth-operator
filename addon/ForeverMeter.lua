@@ -33,9 +33,34 @@ end
 
 function AO.MeterPanel(panel,button,json,hex)
     local stop,startInfo,startKey,last,history,control
+    local ranks,before
+    local function purchased()
+        local t=AO.collectors.talents()
+        assert(t.staged_changes_observed==false)
+        local out,count={},0
+        for id,node in pairs(t.definition_allocation.definitions) do
+            local n=node.purchased_rank
+            assert(type(id)=="string" and id:match("^[1-9]%d*$") and tonumber(id)<=2147483647)
+            assert(n>=0 and n<=9 and n%1==0)
+            out[id],count=n,count+1
+        end
+        assert(count==t.observed_node_count and count>0 and count<=128)
+        return out
+    end
+    -- The Forever collector only runs outside combat.
+    local function refreshRanks()
+        local ok,current=pcall(purchased)
+        before=ok and current or nil
+    end
     local function context(phase)
+        if phase=="talents" then
+            ranks,before=nil,nil
+            if not InCombatLockdown() then refreshRanks() end
+            return
+        end
         local token=json(profile())
         if phase=="start" then
+            ranks=before
             startKey=token
             -- GetSpellBonusDamage uses school indices, the desk uses school masks.
             local power={}
@@ -53,6 +78,10 @@ function AO.MeterPanel(panel,button,json,hex)
                 crit_bp=optional(function() return GetCritChance() end,100,100)
             }
         end
+        if phase=="end" then
+            refreshRanks()
+            if not before or not ranks or json(before)~=json(ranks) then ranks=nil end
+        end
         return token
     end
     local function publish(row)
@@ -64,6 +93,7 @@ function AO.MeterPanel(panel,button,json,hex)
         if key==last then
             for i=math.max(1,#history-18),#history do nextRows[#nextRows+1]=history[i] end
         end
+        row.talent_ranks=ranks
         row.start=startInfo
         row.finished=GetServerTime()
         nextRows[#nextRows+1]=row
@@ -88,6 +118,7 @@ function AO.MeterPanel(panel,button,json,hex)
     local function startRecording()
         assert(AzerothOperatorMeterReady==true and not stop and not UnitAffectingCombat("player"))
         profile()
+        refreshRanks()
         stop=AO.NewFightObserver(context,publish,notify)
         control:SetText("Stop fight recorder")
     end
@@ -97,7 +128,7 @@ function AO.MeterPanel(panel,button,json,hex)
         control:SetText("Record fights")
     end
     control=button(panel,-466,"Record fights",
-        "Opt in for this session. Save damage and the first 64 player spell successes per fight locally, up to 20 fights with the same gear. A new sample replaces older sessions. Reload or log out to save.",
+        "Opt in for this session. Save damage, spell failures and the first 64 player spell successes per fight locally, up to 20 fights with the same gear. A new sample replaces older sessions. Reload or log out to save.",
         function()
             if stop then
                 stopRecording()

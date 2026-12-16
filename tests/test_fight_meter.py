@@ -54,6 +54,19 @@ class MeterTests(unittest.TestCase):
         self.row['casts'].pop('64')
         self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
 
+    def test_optional_spell_failures(self):
+        self.row['failures']={'915':dict(MISS=1,RESIST=2,IMMUNE=3)}
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+        self.row['hits']={'123':dict(direct=dict(count=2,critical=1,damage=25),
+                                     periodic=dict(count=3,critical=0,damage=15))}
+        result=m.report(self.raw(),self.s)['fights'][0]
+        self.assertEqual(result['failures'],self.row['failures'])
+        self.assertEqual(result['damage'],140)
+        for bad in [[],{'1':{}},{'0':{'MISS':1}},{'1':{'user':1}},{'1':{'MISS':True}},
+                    {'1':{'RESIST':0}},{str(i):{'MISS':1} for i in range(1,66)}]:
+            self.row['failures']=bad
+            self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+
     def test_detailed_measurement(self):
         self.row['start']['power']={'4':0,'8':25}
         self.row['hits']={'123':dict(direct=dict(count=2,critical=1,damage=25),

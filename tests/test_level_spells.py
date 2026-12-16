@@ -749,6 +749,31 @@ class DamageTrialTests(unittest.TestCase):
             self.assertEqual(result['median'],result['expected'])
 
 
+class RecordedAccuracyTests(unittest.TestCase):
+    def test_only_matched_single_target_events_adjust_hit_talents(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const hits={915:{direct:{count:17,critical:2},periodic:{count:8,critical:0}},
+                      8045:{direct:{count:19,critical:1}}};
+          const failures={915:{MISS:1,RESIST:2,IMMUNE:6,ABSORB:1}};
+          const fights=[{targets:1,hits,failures,ranks_match:true},{targets:2,hits,failures,ranks_match:true},
+                        {targets:1,hits},{targets:1,hits,failures,ranks_match:false},{targets:1,hits,failures}];
+          const saved={mods:{'Lightning Bolt':{hit:3}}};
+          const {rows,rates}=spellOutcomes(fights,d,saved);
+          const score=(hit,id=915)=>{
+            const f={mana:1000,seconds:3,distance:0,power:0,buff:0,vulnerability:0,
+                     crit:0,miss:40,mp5:0,rankMiss:rates};
+            return castSequence(d.filter(s=>s.id===id),f,{mods:{'Lightning Bolt':{hit}}}).total
+          };
+          return [rates,rows.find(r=>r.s.id===915).sample,score(3),score(5),score(0,8045),
+                  spellOutcomes(fights,d,null).rates]
+        })()""",level_spells.profile(save(915,8045))['spells'])
+        self.assertEqual(result[:2],[{'915':18},20])
+        self.assertAlmostEqual(result[2],74*.85)
+        self.assertAlmostEqual(result[3],74*.87)
+        self.assertAlmostEqual(result[4],71.5*.6)
+        self.assertEqual(result[5],{})
+
+
 class TargetAbsenceTests(unittest.TestCase):
     def test_flight_movement_and_instant_fallback(self):
         result=simulate([915],awayAt=3,awayFor=1,distance=10,motion=1,moveAt=5,moveFor=1)

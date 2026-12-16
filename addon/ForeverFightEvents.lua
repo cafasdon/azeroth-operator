@@ -58,13 +58,29 @@ local function record(f, ...)
         return
     end
     local field = categories[kind]
-    if not field and kind ~= "SWING_DAMAGE" and kind ~= "SWING_MISSED" then return end
+    if not field and kind ~= "SPELL_MISSED" and kind ~= "SWING_DAMAGE" and kind ~= "SWING_MISSED" then return end
     if text(select(4, ...)) ~= f.player then return end
     for i = 1, select("#", ...) do public(select(i, ...)) end
     local r, target = f.row, text(select(8, ...))
     if not f.seen[target] then
         assert(r.targets < 4096)
         f.seen[target], r.targets = true, r.targets + 1
+    end
+    if kind == "SPELL_MISSED" then
+        -- Keep failures separate. A spell can miss on every attempt.
+        local id, reason = integer(select(12, ...)), select(15, ...)
+        assert(id > 0 and id <= 2147483647 and misses[reason])
+        local key = string.format("%.0f", id)
+        local bucket = r.failures[key]
+        if not bucket then
+            f.failedRanks = f.failedRanks + 1
+            assert(f.failedRanks <= 64)
+            bucket = {}
+            r.failures[key] = bucket
+        end
+        bucket[reason] = (bucket[reason] or 0) + 1
+        assert(bucket[reason] <= 1000000)
+        return
     end
     if field then
         local id, amount = integer(select(12, ...)), integer(select(15, ...))
@@ -124,14 +140,16 @@ function AO.NewFightObserver(context, publish, notify)
         frame:UnregisterAllEvents()
     end
     local function handle(event)
-        if event == "PLAYER_REGEN_DISABLED" then
+        if event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" then
+            context("talents")
+        elseif event == "PLAYER_REGEN_DISABLED" then
             assert(not fight)
             local token = public(context("start"))
             assert(type(token) == "string" and token ~= "")
-            fight = {token=token, player=text(UnitGUID("player")), start=now(), seen={}, count=0, castCount=0, lastCast=0,
+            fight = {token=token, player=text(UnitGUID("player")), start=now(), seen={}, count=0, failedRanks=0, castCount=0, lastCast=0,
                 row={swings=0, missed=0, critical=0, glancing=0, first_ms=0, targets=0,
                     swing_damage=0, offhand_damage=0, ability_damage=0, periodic_damage=0,
-                    ranged_damage=0, spells={}, hits={}, casts={}}}
+                    ranged_damage=0, spells={}, hits={}, casts={}, failures={}}}
         elseif not fight then
             return
         elseif event == logEvent then
@@ -161,6 +179,9 @@ function AO.NewFightObserver(context, publish, notify)
         for _, event in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", logEvent,
                 "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD"}) do
             assert(frame:RegisterEvent(event) ~= false)
+        end
+        for _, event in ipairs({"PLAYER_TALENT_UPDATE","TRAIT_CONFIG_UPDATED"}) do
+            pcall(frame.RegisterEvent,frame,event)
         end
         frame:SetScript("OnEvent", onEvent)
     end)
