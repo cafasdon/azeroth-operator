@@ -609,10 +609,16 @@ if AO.family == "forever" then
             b:SetPoint("TOP", i == 1 and -74 or 74, -116)
         end
         local route = button(panel, -150, "Next turn-in", "Send the next ready quest to TomTom. No movement.",
-            function() return AO.NextTurnIn() end)
+            function()
+                if AO.PauseRoute then AO.PauseRoute() end
+                return AO.NextTurnIn()
+            end)
         local paste = button(panel, -184, "TomTom Paste", "Open the TomTom window to review and paste your own route.", function()
             if not (TomTomPaste and TomTomPaste:IsShown()) then SlashCmdList.TOMTOM_PASTE("") end
-            if TomTomPaste and TomTomPaste:IsShown() then panel:Hide() end
+            if TomTomPaste and TomTomPaste:IsShown() then
+                if AO.PauseRoute then AO.PauseRoute() end
+                panel:Hide()
+            end
             return "Review the route in TomTom before you paste."
         end)
         local close = button(panel, -296 - extra - guideSpace, "Close", "Hide this menu.", function() end)
@@ -655,7 +661,10 @@ if AO.family == "forever" then
         end
         if AO.GearPanel and AO.QuestHelp then
             local preview
-            local help=button(panel,-150,"Quest help","Check the selected quest.",function() return AO.QuestHelp(true,preview) end)
+            local help=button(panel,-150,"Quest help","Check the selected quest.",function()
+                if AO.PauseRoute then AO.PauseRoute() end
+                return AO.QuestHelp(true,preview)
+            end)
             help:SetScript("OnLeave",function()
                 preview=nil
                 if GameTooltip then GameTooltip:Hide() end

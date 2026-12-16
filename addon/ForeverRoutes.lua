@@ -346,15 +346,17 @@ local function complete(row,turned,counts)
     return true
 end
 
-local function point(row,index,count)
+local arrivalRadius=8
+local function point(row,index,count,radius)
     if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end
     if row.checklist then return "This list has no map points." end
     local title=("AO %d/%d - %s"):format(index,count,row.label)
     local uid=TomTom:AddWaypoint(row.map,row.x,row.y,
-        {title=title,from="Azeroth Operator",persistent=false,crazy=false,silent=true})
+        {title=title,from="Azeroth Operator",persistent=false,crazy=false,silent=true,
+         arrivaldistance=radius,cleardistance=radius})
     if not uid then return "TomTom did not confirm a pin." end
     if type(TomTom.SetCrazyArrow)=="function" then
-        TomTom:SetCrazyArrow(uid,uid.arrivaldistance,title)
+        TomTom:SetCrazyArrow(uid,radius or uid.arrivaldistance,title)
         return "Sent stop "..index.." to TomTom. Check the arrow.",true
     end
     return "Pin added. TomTom arrow unavailable."
@@ -564,7 +566,7 @@ local function openBook(panel,button,height,launcher)
         send:SetEnabled(row~=nil or plan~=nil)
         send:SetText(plan and "Check" or row and row.checklist and "Shop list" or "Point")
         progress:SetText(following and rows and ("Route %d/%d"):format(index,#rows) or "")
-        follow:SetEnabled(watching)
+        follow:SetEnabled(watching or (row~=nil and not row.checks))
         follow:SetText(following and "Pause" or (plan or row and row.checklist) and "Watch" or "Follow")
         if plan then showPath();return end
         local grouped=false
@@ -584,7 +586,9 @@ local function openBook(panel,button,height,launcher)
             more:Show()
         else more:Hide() end
         heading:SetText(nextSpot() and "Next search spot" or "Coming up")
-        state:SetText(following and grouped and "Needs all counters of this type. For another location use Next, then Follow." or
+        state:SetText(row and not row.checks and (following and "Within 8 yards, point to the next stop. Check loot yourself." or
+            "Follow advances on arrival within 8 yards. Back and Next pause it.") or
+            following and grouped and "Needs all counters of this type. For another location use Next, then Follow." or
             following and "Following quest progress until paused or reloaded." or
             watching and "Follow updates TomTom after quest progress. Back and Next pause it." or
             "Manual route. Clear leaves existing pins on the map.")
@@ -598,7 +602,7 @@ local function openBook(panel,button,height,launcher)
         upcoming:SetText(#lines>0 and table.concat(lines,"\n\n") or (row and "Last stop" or "No stops"))
     end
     local function dispatch()
-        if following and not rows[index].stock then
+        if following and rows[index].checks and not rows[index].stock then
             for _,check in ipairs(rows[index].checks) do
                 if check.kind and not turned[check.id] then
                     local ok,active=pcall(activeQuest,check.id)
@@ -610,9 +614,70 @@ local function openBook(panel,button,height,launcher)
                 end
             end
         end
-        local ok,message,sent=pcall(point,rows[index],index,#rows)
+        local ok,message,sent=pcall(point,rows[index],index,#rows,
+            following and not rows[index].checks and arrivalRadius or nil)
         if not ok or not sent then following=false end
         preview(ok and message or "TomTom unavailable. Check the map and retry.")
+    end
+    -- A new token invalidates pending callbacks even if Follow resumes immediately.
+    local arrivalToken
+    function AO.PauseRoute()
+        if following and rows and not rows[1].checklist then
+            following=false
+            arrivalToken=nil
+            preview("Paused for other directions. Click Follow to resume.")
+        end
+    end
+    local function followArrival()
+        local token={}
+        arrivalToken=token
+        local last
+        local function pause()
+            following=false
+            preview("Arrival unavailable. Check TomTom and HereBeDragons or use Point.")
+        end
+        local function sample()
+            local hbd=LibStub("HereBeDragons-2.0",true)
+            local x,y,map=hbd:GetPlayerZonePosition()
+            local function valid(v)
+                return (not issecretvalue or not issecretvalue(v)) and type(v)=="number" and v>=0 and v<=1
+            end
+            local row=rows[index]
+            if not valid(x) or not valid(y) or (issecretvalue and issecretvalue(map)) or map~=row.map then return end
+            local function distance(a,b)
+                local d=hbd:GetZoneDistance(map,x,y,map,a,b)
+                assert((not issecretvalue or not issecretvalue(d)) and type(d)=="number" and d>=0)
+                return d
+            end
+            if distance(row.x,row.y)>arrivalRadius then return end
+            -- Do not consume a cluster of nearby stops while standing still.
+            if last and last.map==map and distance(last.x,last.y)<2 then return end
+            last={x=x,y=y,map=map}
+            return true
+        end
+        local function schedule(callback)
+            if following and (not C_Timer or not pcall(C_Timer.After,1,callback)) then pause() end
+        end
+        local function tick()
+            if token~=arrivalToken or not following or not rows or rows[1].checks then return end
+            if not InCombatLockdown() then
+                local ok,near=pcall(sample)
+                if not ok then pause();return end
+                if near then
+                    if index==#rows then
+                        following=false
+                        preview("End of route. Check your bags and objectives.")
+                        return
+                    end
+                    index=index+1
+                    dispatch()
+                end
+            end
+            schedule(tick)
+        end
+        if not C_Timer or type(C_Timer.After)~="function" or not LibStub then pause();return end
+        dispatch()
+        schedule(tick)
     end
     local function advance(start)
         if not following or InCombatLockdown() then return end
@@ -653,6 +718,7 @@ local function openBook(panel,button,height,launcher)
         advance(false)
     end)
     local function reset()
+        arrivalToken=nil
         clearMap()
         closeShop()
         plan=nil
@@ -740,10 +806,11 @@ local function openBook(panel,button,height,launcher)
     end)
     local close=half(-74,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
-    follow=half(74,-234,"Follow","Follow a route in TomTom or watch a checklist or talent path with the book closed. Pause to stop.",function()
+    follow=half(74,-234,"Follow","Plain routes advance within 8 yards. Other routes follow quest or bag updates. Works with the book closed. No movement.",function()
         following=not following
         if plan then preview("");return end
-        if following then advance(true) else preview("Paused. Click again to resume.") end
+        if following and not rows[1].checks then followArrival()
+        elseif following then advance(true) else preview("Paused. Click again to resume.") end
     end)
     more=button(book,-404,"More items","Cycle through missing items, or send the next location for the same objective to TomTom without pausing Follow.",function()
         if nextSpot() then

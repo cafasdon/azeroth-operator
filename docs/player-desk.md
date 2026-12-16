@@ -107,7 +107,7 @@ locations in that stop's search list, in order.
 Distances compare the original and proposed routes in map percentage
 points. Terrain, spawn availability and travel time can change which
 route works best. Select **Copy quest route** to use the add-on instructions
-below. If only the manual route is available, advance the stops yourself.
+below. For an ordered route, check your own progress at each stop.
 
 ## Follow stops in order
 
@@ -160,6 +160,13 @@ into the box and click **Load**. Use **Back** and **Next** to preview
 stops. Click **Point** to select the current stop in TomTom. Changing
 the preview leaves the last arrow alone. Click **Point** again after
 each change when you want directions.
+
+With 0.96.0-dev or later, select **Follow** on an ordered route to advance
+the TomTom arrow within eight yards. You can close the book. This uses
+HereBeDragons and the same map ID outside combat. Move at least two yards
+between nearby stops. Arrival does not confirm a kill, loot or quest credit.
+Use **Pause** to stop. **Back** and **Next** also pause directions.
+Quest and inventory routes still use their own progress checks.
 
 Labels are short. A plus sign and count at the end indicate extra tasks
 at that stop. Check the full list on the desktop. The add-on keeps the

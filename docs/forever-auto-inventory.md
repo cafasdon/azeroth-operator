@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.95.0-dev · interface 16001
+16 December 2026 · 0.96.0-dev · interface 16001
 
 With **Azeroth Operator Rewards** enabled, the add-on reads the game's
 completed quest IDs outside combat. It saves positive flags alongside the
@@ -154,6 +154,17 @@ objective counters, the add-on requests the next TomTom direction.
 It can do this with the book closed. **Pause**, **Back** or **Next**
 stops automatic updates. Load before you hand in quests. Reload or logout
 clears the route. See [quest routes](player-desk.md#follow-stops-in-order).
+
+**Follow on arrival**. For an ordered route, press **Follow** to send the
+first selected stop to TomTom. Every second outside combat, the add-on
+checks your position with HereBeDragons. On the same map, within eight
+yards, it requests the next arrow. It waits for at least two yards of
+movement between nearby stops on the same map. It cannot check floors
+that share a map ID, terrain, loot or whether you finished an objective.
+Missing positions and other maps do not advance the route. Use **Pause**
+or **Next** for a missed location. The companion pauses route directions
+when you select Quest help, Next turn-in or open TomTom Paste. Pause first
+if you want directions from another add-on.
 
 **Route book** also accepts the desktop **Copy ordered route** code. Paste
 and click **Load** to preview up to 64 stops. Outside combat, choose

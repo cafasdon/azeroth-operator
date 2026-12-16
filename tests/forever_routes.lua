@@ -108,6 +108,64 @@ do
     assert(AzerothOperatorExport==old and #pins==3 and arrows==2)
     local follow,progress=buttons[offset+7],labels[n+9]
     assert(follow.text=="Follow" and not follow.enabled)
+    do
+        local timer,stub,tom,secret=C_Timer,LibStub,TomTom,issecretvalue
+        local queue,arrows={},{}
+        local x,y,map=.1,.2,11
+        C_Timer={After=function(seconds,fn) assert(seconds==1);queue[#queue+1]=fn end}
+        local function tick() table.remove(queue,1)() end
+        local hbd={
+            GetPlayerZonePosition=function() return x,y,map end,
+            GetZoneDistance=function(_,a,u,v,b,s,t)
+                assert(a==b and a==11)
+                return math.sqrt((u-s)^2+(v-t)^2)*1000
+            end,
+        }
+        LibStub=function(name) assert(name=="HereBeDragons-2.0");return hbd end
+        TomTom={AddWaypoint=function(_,m,u,v,opts)
+            assert(opts.arrivaldistance==8 and opts.cleardistance==8)
+            return {u=u,arrivaldistance=10}
+        end,SetCrazyArrow=function(_,uid,radius) assert(radius==8);arrows[#arrows+1]=uid.u end}
+        start:click()
+        planInput:SetText("AR1;3;11,1000,2000,A;11,1050,2000,B;11,8000,2000,C;END")
+        load:click()
+        assert(follow.enabled and #arrows==0)
+        follow:click()
+        assert(follow.text=="Pause" and arrows[1]==.1)
+        follow:click();follow:click()
+        assert(#queue==2 and #arrows==2)
+        tick()
+        assert(#queue==1 and #arrows==2)
+        hide:click()
+        combat=true;tick();combat=false
+        map=12;tick();map=11
+        issecretvalue=function(v) return v==x end
+        tick();issecretvalue=secret
+        x=.11;tick()
+        assert(#arrows==2)
+        x=.1;tick();tick()
+        assert(#arrows==3 and arrows[3]==.105 and progress.text=="Route 2/3")
+        x=.105;tick()
+        assert(#arrows==4 and arrows[4]==.8)
+        x=.8;tick()
+        assert(#queue==0 and follow.text=="Follow" and feedback.text:find("End of route"))
+        start:click()
+        back:click();follow:click();forward:click();tick()
+        assert(#queue==0 and #arrows==5)
+        follow:click();route:click();tick()
+        assert(#queue==0 and follow.text=="Follow" and feedback.text:find("Paused"))
+        follow:click()
+        local savedTimer=C_Timer
+        C_Timer=nil;x=.2;tick();C_Timer=savedTimer
+        assert(#queue==0 and follow.text=="Follow" and feedback.text:find("unavailable"))
+        follow:click();clear:click();tick()
+        assert(#queue==0 and not follow.enabled)
+        planInput:SetText(code);load:click()
+        LibStub=nil;follow:click()
+        assert(#queue==0 and feedback.text:find("unavailable"))
+        C_Timer,LibStub,TomTom,issecretvalue=timer,stub,tom,secret
+        clear:click();hide:click()
+    end
     for _,bad in ipairs({"T0","T4294967296","T1+","T1+T1","I2:1+T1","M2:65","I2:0",
         "I2:1+I2:2","T1:2","I2","T1++T2","T1;2,3,4,M2:1"}) do
         assert(not parse("AR2;1;2,3,4,"..bad..",A;END"),bad)

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.96.0-dev adds optional TomTom directions on arrival for ordered routes. Follow waits during combat and pauses when you request other directions in the companion.
+
 - Plan a continuous atlas trip for one source. Copy up to 64 stops per part or select smaller groups of ten without changing the route.
 
 - Find items and quest targets on the World atlas from the Guide. Choose a source type and area, including possible sources of quest items.

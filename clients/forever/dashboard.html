@@ -5935,7 +5935,7 @@ function routeBook(steps,mode){
  const panel=(value,title,hint)=>`<div class="routeBook" data-format="${value.slice(0,3)}"><div class="tools"><button class="go" type="button" data-act="routeBook">Copy ${title} · ${steps.length} ${steps.length===1?'stop':'stops'}</button>
  <small role="status"></small></div><small>Azeroth → Route book · ${hint}</small>
  <details><summary>Route code</summary><textarea readonly rows="2" aria-label="${title[0].toUpperCase()+title.slice(1)} code">${esc(value)}</textarea></details></div>`;
- const manual=panel(code,'ordered route','Paste and load. Review each stop in order. Use Point for the TomTom arrow. Requires add-on 0.75 or later.');
+ const manual=panel(code,'ordered route','Paste and load. Use Point for one stop or Follow to advance within 8 yards with TomTom and HereBeDragons (0.96+).');
  if(!follow)return manual;
  const collection=mode==='supply'||mode==='hunt';
  const trigger=mode==='supply'?'your bags hold the full quantities at the stop. Withdraw planned bank stock first':
