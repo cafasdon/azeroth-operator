@@ -274,7 +274,14 @@ Use **+1** for more. **Make missing parts** first reserves existing bag
 stock, then works out the extra crafts for components. The planner uses
 the minimum recorded yield and shows the steps in production order.
 It leaves cycles, ambiguous recipes, unknown yields and unknown stock
-for manual review. Only the displayed recipes participate. Requested
+for manual review. The planner follows learned component recipes beyond
+the 48 displayed recipes, up to 256 extra ingredient rows. Each step
+shows the required inputs, expected minimum output and surplus. A warning
+flags saved cooldowns or too few charges for the planned quantity.
+Select **Source this part instead** to keep the other production steps
+and recalculate withdrawals, the shopping list and the supply route.
+Select **Make this part** to reverse the choice. These choices last until
+the list is empty or the page reloads. Requested
 crafts are final products and do not supply other requested crafts.
 **Copy missing materials** copies the outstanding quantities with item
 IDs. Switch to **Use direct materials** to buy or gather the components

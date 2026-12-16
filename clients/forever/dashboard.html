@@ -1681,6 +1681,7 @@ document.addEventListener('submit',e=>{
  customFight=f;render()
 });
 let basket=new Map(),makeParts=false;
+const sourceParts=new Set();
 function recipeActions(itemId){
  return data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===itemId).map(r=>
   `<p>${esc(r.name)} · recipe #${r.id} · ${r.ready?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>${btn('Plan materials','planRecipe'+r.id)}`).join('')
@@ -1793,7 +1794,7 @@ function journal(){
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
  ${q.matched?rewardChoices('q'+q.id):''}${questRecovery(q)}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
-function materialPlan(recipes,orders,expand,banks=new Map()){
+function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
  const stock=new Map(),steps=[],makers=new Map();
  function add(recipe,count){
   for(const m of recipe.materials){
@@ -1824,7 +1825,7 @@ function materialPlan(recipes,orders,expand,banks=new Map()){
  for(const id of queue){
   if(edges.has(id))continue;
   const r=makers.get(id);
-  const deps=r?.yield_min>0?r.materials.map(m=>m.id):[];
+  const deps=r?.yield_min>0&&!source.has(id)?r.materials.map(m=>m.id):[];
   edges.set(id,deps);
   for(const dep of deps){
    queue.push(dep)
@@ -1961,8 +1962,23 @@ function bankControls(){
   btn((useBanks.has(k)?'Exclude ':'Include ')+bankLabel(k),'include_'+k,useBanks.has(k)?'on':'')).join(' ')}</div>
  <small>Capture with the bank open to update stock. Only the shopping list uses selected banks. Withdraw the listed items before crafting.</small>`
 }
+function currentMaterials(){
+ const c=data.crafts;
+ return materialPlan([...c.recipes,...(c.components||[])],basket,makeParts,bankRows(inventory,useBanks),sourceParts)
+}
+function partStep({recipe:r,count},stock){
+ const output=stock.get(r.output_item_id),cd=r.cooldown;
+ const batch=count+(basket.get(r.id)||0);
+ const blocked=cd&&(cd.charges!=null?cd.charges<batch:cd.remaining_seconds>0);
+ const extra=output.have+output.made-output.total;
+ return `<li><article><div class="pair"><b>${esc(r.name)} × ${count}</b>${tag('#'+r.id)}</div>
+ <p>${esc(output.name)} · ${output.have} available + ${output.made} made / ${output.total} needed${extra?' · '+extra+' spare':''}</p>
+ <p>${r.materials.map(m=>m.need*count+' × '+esc(m.name)).join(' · ')}</p>
+ ${blocked?`<p class="gold">Check cooldown · ${batch} craft${batch===1?'':'s'} planned${cd.charges!=null?' · '+cd.charges+(cd.charges===1?' charge':' charges')+' saved':''}${cd.remaining_seconds?' · '+fmt(cd.remaining_seconds)+'s left at capture':''}</p>`:''}
+ ${btn('Source this part instead','sourcePart'+output.id)} ${lookup('i'+output.id,'Item guide')}</article></li>`
+}
 function workshop(){
- const c=data.crafts,{stock,steps,overflow}=materialPlan(c.recipes,basket,makeParts,bankRows(inventory,useBanks));
+ const c=data.crafts,{stock,steps,overflow}=currentMaterials();
  const missing=[...stock.values()].filter(m=>m.have!=null&&m.total>m.have+m.made)
   .map(m=>(m.total-m.have-m.made)+' × '+m.name+' (#'+m.id+')').join('\n');
  const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?m.withdrawals?.length?'After withdrawal':'In bags':'Need '+(n-m.have))}</div>
@@ -1978,8 +1994,9 @@ function workshop(){
  ${c.recipes.filter(r=>basket.has(r.id)).map(r=>`<div class="pair"><b>${esc(r.name)} × ${basket.get(r.id)}</b><div>${btn('−1','less'+r.id)} ${btn('+1','more'+r.id)}</div></div>`).join('')}
  ${bankPlan(stock)}
  ${btn(makeParts?'Use direct materials':'Make missing parts','parts')}
- ${makeParts?`<h3>Make these first</h3><p>Use bags and selected banks first. Extra crafts use the minimum saved yield. Check cooldowns and tools. Uncertain recipes stay on the shopping list.</p>
- ${overflow?'Batch too large. Direct materials shown.':steps.length?`<ol>${steps.map(s=>`<li>${esc(s.recipe.name)} × ${s.count} · recipe #${s.recipe.id} · ${stock.get(s.recipe.output_item_id).have} before crafts</li>`).join('')}</ol>`:'No extra crafts available.'}`:''}
+ ${makeParts?`<div id="partPlan"><h3>Make these first</h3><p>Use bags and selected banks first. Extra crafts use the minimum saved yield. Check cooldowns and tools. Uncertain recipes stay on the shopping list.</p>
+ ${[...sourceParts].filter(id=>stock.has(id)).map(id=>`<p>${esc(stock.get(id).name)} · source separately ${btn('Make this part','sourcePart'+id)}</p>`).join('')}
+ ${overflow?'Batch too large. Direct materials shown.':steps.length?`<ol>${steps.map(s=>partStep(s,stock)).join('')}</ol>`:'No extra crafts available.'}</div>`:''}
  <h3>Materials to gather or use</h3>
  ${missing?`<p>${btn('Open supply route','supplyOpen')} ${btn('Copy missing materials','copySupplies')}</p><textarea id="supplies" aria-label="Missing materials" readonly rows="3">${esc(missing)}</textarea><small role="status"></small>`:''}
  <div class="grid">${[...stock.values()].filter(m=>!m.made).map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
@@ -2125,7 +2142,7 @@ function detail(){
  const linked=Object.entries(r.links||{}).sort(([a],[b])=>Number(priority.includes(b))-Number(priority.includes(a)));
  const related=linked.filter(([title])=>['Quest objective for','Related quests','Provided for quest','Required for quest'].includes(title)).flatMap(([,keys])=>keys);
  const active=[...new Set(related.filter(k=>book[k].state))];
- const demand=reading[0]==='i'&&materialPlan(data.crafts.recipes,basket,makeParts,bankRows(inventory,useBanks)).stock.get(Number(reading.slice(1)));
+ const demand=reading[0]==='i'&&currentMaterials().stock.get(Number(reading.slice(1)));
  const required=demand?.total;
  const pin=spot?btn('Copy TomTom pin','vendorRef'+reading):'';
  return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
@@ -2300,14 +2317,19 @@ document.addEventListener('click',e=>{
   if(!basket.has(n)){basket.set(n,1);resetSupplies()}
   tab=6;render();$('recipe').value=n;$('recipe').scrollIntoView({block:'center'});return
  }
+ if(act.startsWith('sourcePart')){
+  if(!sourceParts.delete(n))sourceParts.add(n);
+  resetSupplies();render();$('partPlan').scrollIntoView({block:'center'});return
+ }
  if(act==='parts'||act==='clearlist')resetSupplies();
  if(act==='parts')makeParts=!makeParts;
- if(act==='clearlist'){basket.clear();makeParts=false}
+ if(act==='clearlist'){basket.clear();makeParts=false;sourceParts.clear()}
  if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
   resetSupplies();
   const id=act==='addrecipe'?Number($('recipe').value):n;
   const count=(basket.get(id)||0)+(act.startsWith('less')?-1:1);
   if(count>0)basket.set(id,count);else basket.delete(id);
+  if(!basket.size)sourceParts.clear();
   render();$('recipe').value=id;$('recipe').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}

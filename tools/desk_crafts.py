@@ -99,11 +99,7 @@ def guide(snapshot, world, *, compare=None):
     gear = compare([recipe for _,recipe,_ in plans]) if compare else []
     preferred = {x['id'] for group in gear for x in group['options']}
     consumers = defaultdict(list)
-    budget = 256
-    for _, recipe, reagents in sorted(plans,key=lambda p:(p[1]['output_item_id'] not in preferred,p[0])):
-        if len(recipes) == 48 or len(reagents) > budget:
-            continue
-        budget -= len(reagents)
+    def attach_materials(recipe, reagents):
         for key, need in reagents.items():
             item = int(key)
             name, leads = item_info(item)
@@ -112,7 +108,38 @@ def guide(snapshot, world, *, compare=None):
             recipe['materials'].append(dict(id=item, name=name, need=need, have=have,
                                             missing=missing, sources=leads))
             consumers[item].append(recipe['name'])
+
+    budget = 256
+    for _, recipe, reagents in sorted(plans,key=lambda p:(p[1]['output_item_id'] not in preferred,p[0])):
+        if len(recipes) == 48 or len(reagents) > budget:
+            continue
+        budget -= len(reagents)
+        attach_materials(recipe, reagents)
         recipes.append(recipe)
+    # Follow only dependencies of visible recipes. Keep a separate bounded
+    # budget so adding a component cannot evict a requested end product.
+    makers = {r['output_item_id']: (r, reagents) for _, r, reagents in plans
+              if r['learned'] is True and r['output_item_id'] and not r['ambiguous_output']
+              and r['yield_min'] and r['yield_min'] > 0 and reagents}
+    components = []
+    pending = list(consumers)
+    seen = {r['id'] for r in recipes}
+    budget = 256
+    incomplete = False
+    for item in pending:
+        if item not in makers:
+            continue
+        recipe, reagents = makers[item]
+        if recipe['id'] in seen:
+            continue
+        seen.add(recipe['id'])
+        if len(reagents) > budget:
+            incomplete = True
+            continue
+        budget -= len(reagents)
+        attach_materials(recipe, reagents)
+        components.append(recipe)
+        pending.extend(m['id'] for m in recipe['materials'])
     shown = {r['output_item_id'] for r in recipes if r['learned']}
     crafted = []
     for group in gear:
@@ -135,10 +162,14 @@ def guide(snapshot, world, *, compare=None):
         limits.append('Open a profession in game and save a fresh snapshot to see its recipes.')
     if len(recipes)<len(plans):
         limits.append(f'Showing {len(recipes)} of {len(plans)} recipes. Supported gear takes priority.')
+    if components:
+        limits.append(f'Make missing parts also checks {len(components)} additional learned component recipes.')
+    if incomplete:
+        limits.append('Some component recipes exceed the planning limit. Check remaining materials in game.')
     if preferred-shown:
         limits.append(f'{len(preferred-shown)} supported gear outputs exceed the display limit and are omitted from Sim.')
     if len(consumers)>96 or any(len(names)>12 for names in consumers.values()):
         limits.append('Some material uses are omitted.')
     return dict(status='ready' if recipes else 'no_schematics', profession_id=profession,
                 profession_name=profession_name, rank=view.get('rank_observation'),
-                recipes=recipes, uses=uses, truncated=truncated, limits=limits, crafted=crafted)
+                recipes=recipes, components=components, uses=uses, truncated=truncated, limits=limits, crafted=crafted)

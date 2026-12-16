@@ -73,11 +73,20 @@ class SupplyRouteTests(unittest.TestCase):
 
 
 class MaterialPlanTests(unittest.TestCase):
-    def plan(self, recipes, orders, expand=True, banks=()):
+    def plan(self, recipes, orders, expand=True, banks=(), source=()):
         return js('materialPlan','workshop','''(()=>{
-            const p=materialPlan(d.recipes,new Map(d.orders),d.expand,new Map(d.banks));
+            const p=materialPlan(d.recipes,new Map(d.orders),d.expand,new Map(d.banks),new Set(d.source));
             return {steps:p.steps.map(x=>[x.recipe.id,x.count]),stock:Object.fromEntries(p.stock)}
-        })()''', dict(recipes=recipes,orders=orders,expand=expand,banks=banks))
+        })()''', dict(recipes=recipes,orders=orders,expand=expand,banks=banks,source=source))
+
+    def test_source_one_part_keeps_other_crafts_and_shared_stock(self):
+        recipes=[self.recipe(1,100,[(10,3,1),(11,4,0)]),
+                 self.recipe(2,10,[(12,3,1)]),self.recipe(3,11,[(12,1,1)],2)]
+        result=self.plan(recipes,[[1,1]],source=[10])
+        self.assertEqual(result['steps'],[[3,2]])
+        self.assertEqual(result['stock']['12']['total'],2)
+        self.assertEqual(result['stock']['10']['made'],0)
+        self.assertEqual(self.plan(recipes,[[1,1]])['stock']['12']['total'],8)
 
     def recipe(self,key,output,materials,yield_min=1):
         return dict(id=key,output_item_id=output,yield_min=yield_min,learned=True,
@@ -224,6 +233,24 @@ class DeskCraftsTest(unittest.TestCase):
         self.assertEqual(result['recipes'][0]['id'],99)
         self.assertEqual(len(result['recipes']),48)
         self.assertEqual(result['crafted'][0]['options'],[dict(id=42)])
+
+    def test_hidden_learned_parts_feed_visible_recipe(self):
+        self.mat['coverage']='reported_known_spell_schematics'
+        self.mat['entries'].update({str(i):self.row for i in range(100,147)})
+        def maker(output,ingredient):
+            return dict(status='fixed_items',output_item_id=output,reagents={str(ingredient):2},
+                        base_output_quantity={'minimum':2})
+        self.mat['entries'].update({'201':maker(1,4),'202':maker(4,5),'203':maker(9,6)})
+        result=self.run_guide()
+        self.assertEqual(len(result['recipes']),48)
+        self.assertEqual([r['id'] for r in result['components']],[201,202])
+        uses={m['id']:m['recipes'] for m in result['uses']}
+        self.assertEqual(uses[5],['Recipe #202'])
+        plan=MaterialPlanTests().plan(result['recipes']+result['components'],[[11,5]])
+        self.assertEqual(plan['steps'],[[202,2],[201,2]])
+        self.assertEqual(plan['stock']['5']['total'],4)
+        self.mat['entries']['204']=maker(1,7)
+        self.assertEqual(self.run_guide()['components'],[])
 
     def test_prioritises_ready_skill_up_and_bounds_whole_recipes(self):
         self.view['entries']['11']['learned']=True

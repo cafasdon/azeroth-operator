@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft can find learned components beyond the visible recipe list. Each step shows ingredients, minimum output and cooldown warnings. Players can source individual parts separately.
+
 - The objective trail now prioritises nearby quest sources and offers a search chart with alternate TomTom pins when a target is absent.
 
 - Sim tests ring and trinket pairs in both eligible slot orders. Routes can plan either the top set or a selected pair.
