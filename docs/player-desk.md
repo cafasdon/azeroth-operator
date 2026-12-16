@@ -519,6 +519,29 @@ A lower priority spell fills idle time when the first is unavailable.
 The top result shows casts, possible ticks and expected damage by spell.
 Where the exact item ID and name match the Guide, use **Find** for sources.
 
+### Compare cast pace
+
+In **Fight and manual adjustments**, set **Extra cast gap** to 0–1,500 ms.
+Zero assumes immediate input. The simulator adds the gap after the later
+of cast completion and the global cooldown. Mana regenerates during the
+gap. Movement, spell cooldowns and rests can overlap it. Linked pulls
+keep any time left on the gap. The simulator still excludes projectiles
+that would arrive after the fight.
+
+**Cast pace** compares the same gear and priority with and without a gap.
+The button reruns the full gear comparison at the selected pace. A delay
+can change which spell fits, so damage can increase or decrease.
+
+The suggested gap uses the median of at least three intervals between
+adjacent successes of the same rank in single-target fights. Only spells
+with a cast time and no periodic effect or spell cooldown qualify. The
+estimate subtracts the longer of the modelled cast and global cooldown,
+then excludes residuals outside 0–1,500 ms. It uses the imported fight,
+selected recorded sequence or, by default, available fight history.
+Current saved talents can differ from those at the time of the fight.
+Movement, haste and event delivery affect this estimate. It cannot
+measure network latency. No recorded estimate applies automatically.
+
 ### Test shields and exposed targets
 
 In **Sim → Spell comparison**, open **Target phase**. For a target that

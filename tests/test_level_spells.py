@@ -369,6 +369,44 @@ class JointSearchTests(unittest.TestCase):
             self.assertEqual(result['best'][2],result['expected'])
 
 
+class CastPaceTests(unittest.TestCase):
+    def test_delay_changes_gear_winner_at_projectile_deadline(self):
+        groups=[[dict(id=i,slot=8,power=p,mana=m,mp5=0,intellect=0)
+                 for i,p,m in [(1,10,0),(2,0,60)]]]
+        def winner(ms):
+            result=simulate([915],groups=groups,mana=60,seconds=5.6,distance=10,castGap=ms)
+            return result['rows'][0]['set']['items'][0]['id']
+        self.assertEqual(winner(100),2)
+        self.assertEqual(winner(101),1)
+
+    def test_global_cooldown_and_rest_overlap(self):
+        result=simulate([8042,915],castGap=250,seconds=5)
+        self.assertEqual([e['time'] for e in result['events']],[0,1750])
+        for gap,start in [(0,2750),(.1,2750),(.5,3000)]:
+            pulls=chain(mana=120,seconds=2.75 if gap==0 else 2.5,gap=gap,castGap=250)['pulls']
+            if gap==.1:
+                self.assertFalse(pulls[1]['events'])
+            else:
+                self.assertEqual(pulls[1]['events'][0]['time'],start)
+
+    def test_recorded_pace_uses_adjacent_successes_and_saved_cast_time(self):
+        def fight(times,targets=1):
+            return dict(targets=targets,casts=[dict(id=915 if t>=0 else 999,ms=abs(t)) for t in times])
+        data=dict(spells=level_spells.profile(save(915))['spells'],
+                  rules=level_spells.modifiers()['shaman'],
+                  fights=[fight([100,2200,4400,6700,8600,14000]),
+                          fight([0,2100,4200,6300],2),fight([0,-900,2100,4500])])
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({'Elemental Alacrity':3},d.rules);
+          return [recordedPace(d.fights,d.spells,t),recordedPace(d.fights.slice(1),d.spells,t)]
+        })()""",data)
+        self.assertEqual(result,[dict(ms=250,count=4,pulls=2),dict(ms=None,count=1,pulls=1)])
+
+    def test_shared_cooldown_absorbs_gap(self):
+        result=simulate([8042],castGap=300,seconds=7)
+        self.assertEqual([e['time'] for e in result['events']],[0,6000])
+
+
 class TargetPhaseTests(unittest.TestCase):
     def test_flight_and_half_open_repeat_window(self):
         # Cast ends at 2.5s, then travels 10 yards in 0.5s.

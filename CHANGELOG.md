@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim now compares gear with and without a gap between casts. Players can use a manual gap or an estimate from repeated casts in recorded fights.
+
 - Sim can now search one-point talent changes, gear and spell priorities together. Compare the result with the best saved build, use the winning setup in Sim and see its talent choice in Routes.
 
 - Quests now combines missing hand-ins and direct crafting materials into a TomTom route. Players can switch to finished items, try alternate stops and see why a source has no pin.

@@ -512,7 +512,7 @@ function castSequence(priority,f,t,state=null){
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
    cooldowns[s.name]=finish+s.cd;
    ready[s.name]=Math.max(cooldowns[s.name],s.dot&&s.name!=='Fireball'?time+s.duration:0);
-   next=time+Math.max(s.cast,s.gcd);
+   next=clock(time+Math.max(s.cast,s.gcd)+(f.castGap||0));
    if(state)state.gcd=next;
    time=finish;
   }
@@ -584,6 +584,26 @@ function castOpening(at,cast,begin,move){
  const period=start+Math.max(0,Math.floor((at-start)/every))*every;
  if(at<period+length)return period+length;
  return at+cast<=period+every?at:period+every+length
+}
+function recordedPace(fights,spells,t){
+ const known=new Map(spells.map(s=>[s.id,modifiedSpell(s,t)])),gaps=[];
+ let pulls=0;
+ for(const fight of fights){
+  if(fight?.targets!==1||!fight.casts)continue;
+  const casts=Object.values(fight.casts),before=gaps.length;
+  for(let i=1;i<casts.length;i++){
+   const a=casts[i-1],b=casts[i],s=known.get(a.id);
+   // Success timestamps include the next cast. Never bridge an unknown event.
+   if(a.id!==b.id||!s?.cast||s.cd||s.shared||s.dot)continue;
+   const gap=b.ms-a.ms-Math.max(s.cast,s.gcd);
+   if(gap>=0&&gap<=1500)gaps.push(gap)
+  }
+  if(gaps.length>before)pulls++
+ }
+ gaps.sort((a,b)=>a-b);
+ const mid=Math.floor(gaps.length/2);
+ const ms=gaps.length<3?null:Math.round((gaps[mid]+gaps[Math.floor((gaps.length-1)/2)])/2);
+ return {ms,count:gaps.length,pulls}
 }
 function castOpener(fight,spells,trace){
  const known=new Map(spells.map(s=>[s.id,s]));
@@ -1250,6 +1270,30 @@ function phasePanel(priority,f,t,leaders){
   return `<div class="pair"><b>${label}</b><span>${fmt(base)} → ${fmt(r.dps)} DPS · ${difference(r.dps-base)}</span></div>`
  }).join('')}</article>`
 }
+function pacePanel(priority,f,t,saved,leaders){
+ const history=data.meter?.fights||[];
+ const sequence=f.mix?.[0]?.number;
+ const sample=sequence?f.mix.map(row=>history[history.length-row.number]):f.pull>=0?[history[f.pull]]:history;
+ const pace=recordedPace(sample,data.lab.spells,saved);
+ if(!f.castGap&&pace.ms==null)return '';
+ const gap=f.castGap||pace.ms;
+ const scores=leaders.map(([,r])=>{
+  const score=castGap=>fightScore(priority,{...f,castGap,mana:r.mana,power:r.power,mp5:r.mp5,trinketActive:r.trinketActive},t).dps;
+  return f.castGap?[score(0),r.dps]:[r.dps,score(gap)]
+ });
+ const scale=Math.max(1,...scores.flat());
+ return `<article id="paceResult"><h3>Cast pace · ${f.castGap?f.castGap+' ms gap':'no extra gap'} selected</h3>
+ ${pace.ms!=null?`<p>Median extra time · ${pace.ms} ms from ${pace.count} intervals in ${pace.pulls} ${sequence?'selected':f.pull>=0?'imported':'recorded'} fight${pace.pulls===1?'':'s'}.</p>
+ <small>Same-rank repeat casts only. ${data.talents.trees?'Assumes current saved talents.':'Talent data missing. Uses base cast times.'} Movement, haste and event timing can affect the estimate. This does not measure network latency.</small>
+ ${pace.ms>0&&pace.ms!==f.castGap?`<button type="button" data-pace="${pace.ms}">Compare with ${pace.ms} ms</button>`:''}`:
+ '<p>Need at least three eligible intervals for a recorded estimate.</p>'}
+ ${f.castGap?'<button type="button" data-pace="0">Compare without extra time</button>':''}
+ ${gap?`<p>Same sets and priority at both speeds. Blue · no extra gap. Gold · ${gap} ms after each cast or global cooldown, whichever ends last.</p>
+ ${leaders.map(([label,r],i)=>`<b>${label} · ${r.set.items.map(x=>comparedItem(x)).join(' + ')||'Current gear'}</b>
+ <div class="sky">${fmt(scores[i][0])} DPS</div>${bar(100*scores[i][0]/scale,'var(--sky)')}
+ <div class="gold">${fmt(scores[i][1])} DPS · ${difference(scores[i][1]-scores[i][0])}</div>${bar(100*scores[i][1]/scale,'var(--gold)')}`).join('')}`:''}
+ </article>`
+}
 function movementPanel(priority,f,t,leaders){
  const move=movementPlan(f);
  if(!move)return '';
@@ -1366,6 +1410,8 @@ function spellLab(){
  <form id="spellForm"><input type="hidden" name="pull" value="-1"><div id="pullInfo"></div><div class="tools">${defaults.map(select).join('')}</div>
  <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
+ <label>Extra cast gap (ms)<input name="castGap" type="number" min="0" max="1500" step="1" value="0" required></label>
+ <small>Extra time after each cast or global cooldown, whichever ends last. The first cast starts without a delay. Cooldowns, movement and rest can overlap the gap.</small>
  <p>Use equipped totals before selected effects. Extra damage taken applies to all schools for the whole fight.</p></details>
  ${mixControls()}
  <details><summary>Movement and instant spells</summary>
@@ -1762,6 +1808,7 @@ function runSpells(form){
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${replayPanel(f,leaders,saved,t)}
+ ${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
@@ -1819,6 +1866,14 @@ function castLog(trace,title){
  `
 }
 document.addEventListener('click',e=>{
+ const pace=e.target.closest('button[data-pace]');
+ if(pace){
+  const form=$('spellForm');
+  form.elements.namedItem('castGap').value=pace.dataset.pace;
+  form.requestSubmit();
+  ($('paceResult')||$('spellResult')).scrollIntoView();
+  return
+ }
  if(e.target.closest('[data-forgetfight]')){
   const form=$('spellForm');
   form.elements.namedItem('pull').value=-1;
