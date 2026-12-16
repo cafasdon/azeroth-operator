@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from tools import atlas_materials, level_spells, spell_gear, desk_crafts
+from tools import atlas_materials, auctionator_prices, level_spells, spell_gear, desk_crafts, desk_character
 from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
@@ -203,6 +203,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     unscored={item['id'] for item in catalogue['items'] if item.get('itemEffects') or item.get('setId')}
     unique_ids={item['id'] for item in catalogue['items'] if item.get('unique')}
     limit_categories={item['id']:item['limitCategory'] for item in catalogue['items'] if item.get('limitCategory')}
+    enchant_names=desk_character.enchant_name_map(catalogue)
     if fights:
         ids={int(key) for f in fights for key in f['spells']}
         ids.update(int(key) for f in fights for key in f.get('failures',{}))
@@ -282,10 +283,16 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     library=desk_library.build(snapshot,world,areas,continents)
     library['entrances']=companion_routes.dungeon_entrances(source.export.parents[4]/'Interface/AddOns',areas)
+    relevant_ids=desk_character.relevant_item_ids(snapshot,crafts,quests)
+    character=desk_character.character_status(snapshot,world=world,enchant_names=enchant_names)
+    account_stock=desk_character.account_stock(getattr(source,'database',None),source.config['account_key'],snapshot,selected['snapshot_id'],relevant_ids=relevant_ids)
+    sibling_addons=desk_character.detect_sibling_addons(source.export,snapshot)
+    cues=desk_character.instance_cues()
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=library,quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level,
-                ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored,unique=unique_ids,limit_categories=limit_categories))
+                ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored,unique=unique_ids,limit_categories=limit_categories),
+                character=character,accountStock=account_stock,siblingAddons=sibling_addons,instanceCues=cues)
 
 
 def quote_scope(snapshot, account_key):
@@ -570,14 +577,17 @@ def publish(source,sync):
     key.update(encoded.encode())
     key.update(quest_json.encode())
     key.update(source.config['account_key'].encode())
-    for name in ('player_desk','atlas_materials','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
-                 'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
+    for name in ('player_desk','atlas_materials','auctionator_prices','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
+                 'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','desk_character','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
+    auction_raw,auction_mtime=auctionator_prices.read_raw(source.export)
+    auction_digest=b'invalid' if auction_raw is None else (hashlib.sha256(auction_raw).digest() if auction_raw else b'')
     key.update(hashlib.sha256(stores_raw).digest())
     if export_mark:
         key.update(export_mark.encode())
     key.update(hashlib.sha256(meter_raw).digest())
+    key.update(auction_digest)
     key.update(TEMPLATE.read_bytes())
     try:
         spell_table=level_spells.reference()
@@ -595,6 +605,12 @@ def publish(source,sync):
     key.update(hashlib.sha256(atlas).digest())
     references=reference_state(addons)
     key.update(references)
+    siblings=desk_character.detect_sibling_addons(source.export,snapshot)
+    key.update(desk_character.sibling_addons_digest(siblings))
+    cues_digest=desk_character.instance_cues_digest()
+    key.update(cues_digest)
+    stock_digest=desk_character.account_inventory_digest(getattr(source,'database',None),source.config['account_key'])
+    key.update(stock_digest)
     marker='<!-- saved:'+key.hexdigest()+' -->'
     if sync and not save_history and not save_quests and ordinary(OUTPUT).exists():
         refresh_owned._private(OUTPUT)
@@ -617,6 +633,20 @@ def publish(source,sync):
     remove_superseded(report['crafts']['offers'],stamp,visits,history)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
     report['crafts']['shopPins']=shop_pins(report['crafts'],history)
+    craft_ids={m['id'] for group in ('recipes','components','referenceRecipes','referenceComponents')
+               for r in report['crafts'].get(group,[]) for m in r['materials']}
+    craft_ids.update(r['output_item_id'] for group in ('recipes','components','referenceRecipes','referenceComponents')
+                     for r in report['crafts'].get(group,[]) if type(r.get('output_item_id')) is int)
+    if auction_raw:
+        auction=auctionator_prices.read_prices(
+            source.export,snapshot.get('character',{}).get('realm'),
+            snapshot['sections'].get('stats',{}).get('faction'),
+            now=now,item_ids=craft_ids,raw=auction_raw,observed_at=auction_mtime)
+        if auction['status']=='ready':
+            report['crafts']['auctionPrices']=dict(
+                realm=auction['realm_key'],
+                observed_at=auction['observed_at'],
+                items={str(k):v for k,v in auction['prices'].items()})
     report['unchangedQuests']=quest_comparisons(quests)
     report['unchangedObjectives']=quest_comparisons(quests,'objectives')
     page=html(report)
@@ -626,7 +656,12 @@ def publish(source,sync):
         raise ValueError("Export changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
+    if auctionator_prices.file_digest(source.export)!=auction_digest:
+        raise ValueError("Auctionator prices changed")
     if (reference_state(addons)!=references or atlas_materials.reference(addons)!=atlas
+            or desk_character.detect_sibling_addons(source.export,snapshot)!=siblings
+            or desk_character.instance_cues_digest()!=cues_digest
+            or desk_character.account_inventory_digest(getattr(source,'database',None),source.config['account_key'])!=stock_digest
             or source.select()['snapshot_id']!=selected['snapshot_id']):
         raise ValueError('Capture changed')
     if save_history:

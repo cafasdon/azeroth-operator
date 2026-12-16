@@ -1896,6 +1896,13 @@ retain the per-operation detail.
 | Achievements and collections | Tracked player counts, in-game criterion names and available collection views | Missing collection targets by zone and shared routes |
 | Controls | Explicit menu actions, passive counters, optional integrations | In-game usability and performance qualification on supported builds |
 
+## Wave 2 companion features
+
+- **World buffs & class Int/Mana talents (Sim):** eight Classic world buffs are available under **Buffs and target** in **Sim**. World buffs are never auto-selected from a save; enabling one displays a base-stat double-count warning. All six Classic class Intellect/Mana percentage talents (`Ancestral Knowledge`, `Arcane Mind`, `Mental Strength`, `Fel Vitality`, `Heart of the Wild`, `Divine Intellect`) scale mana consistently across gear comparisons, effect comparisons and consecutive pulls.
+- **Auctionator v8 CBOR prices (Craft):** when a local `SavedVariables/Auctionator.lua` v8 database matches the character’s realm/faction (or regional ruleset on Forever), **Craft** offers an opt-in **Include Auctionator scans** toggle. Saved merchant quotes always take precedence over Auctionator scan values, which are labelled with quote age and realm key as offline reference estimates only.
+- **Dungeon pre-run cues & Companion preferences:** **Quests → Dungeon and raid prep** includes concise, role-filtered (`All roles`, `Tank`, `Healer`, `Melee DPS`, `Caster DPS`) pre-run preparation cues across all 30 Classic/Forever instances (`clients/forever/instance-cues.json`). Live combat timers stay with your encounter add-on (DBM/BigWigs). **Companion preferences** (saved locally in the browser) lets you filter hint banners by activity (`All`, `Questing`, `Dungeons`, `Crafting`, `Atlas`), toggle individual hint categories, or override duplicate hints for detected sibling add-ons (`Questie`, `Baganator`, `Bagnon`, `Auctionator`, `Plater`).
+- **Character status panels:** **Character** surfaces projected instance & world-boss lockouts (clearly marked projected, confirm live in game), visible reputation bars, privacy-stripped mailbox summary (funds & attachment slots/items without senders or subjects, never counted as available stock), gear durability & repair quote with temporary/permanent enchant advisories, and a read-only cross-alt & last-observed historical character bank summary kept strictly separate from current-save stock.
+
 ## Local operation and verification
 
 The installed Windows task AzerothOperator-PlayerDesk runs the project

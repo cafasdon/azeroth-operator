@@ -39,7 +39,7 @@ footer{font-size:12px;opacity:.85;padding:2px 0 12px}#message{font-size:12px;col
 .divider{padding:9px 0;border-bottom:1px solid var(--line)}.divider button{max-width:100%;text-align:left}.tools label.grow{flex:1 1 155px}.tools input{min-width:0;width:100%}main{overflow-wrap:anywhere} h1{overflow-wrap:normal}
 /* The travel journal — hammered brass, red leather, ink and vellum. */
 body{background:radial-gradient(ellipse at top,#27343b,transparent 60%),repeating-linear-gradient(115deg,#121718 0 2px,#101415 2px 5px);color:#f4e2bc;font:15px/1.48 "Trebuchet MS",sans-serif;padding:clamp(9px,2vw,30px)}
-main{--ink:#f6e6c5;--dim:#d7c5a6;--sky:#83d7ff;--gold:#ffda83;--mint:#96e489;--line:#63503a;--slate:#211c18;--rad:3px;--edge:#a7834a;--rim:inset 0 0 0 2px #281c12,inset 0 0 0 3px #776047,inset 0 0 20px #080503ae,0 2px 5px #0008;max-width:1090px;background:#100e0d;padding:12px;border:4px ridge #987a4d;outline:1px solid #221910;box-shadow:0 8px 35px #000a,inset 0 0 0 2px #403629}
+main{--ink:#f6e6c5;--dim:#d7c5a6;--sky:#83d7ff;--gold:#ffda83;--mint:#96e489;--line:#63503a;--slate:#211c18;--rad:3px;--edge:#a7834a;--verb-loot:#ffda83;--verb-turn-in:#96e489;--verb-pick-up:#83d7ff;--verb-gather:#5ee6cf;--verb-buy:#ffb067;--verb-rare:#ff9eb5;--verb-entrance:#cfa8ff;--rim:inset 0 0 0 2px #281c12,inset 0 0 0 3px #776047,inset 0 0 20px #080503ae,0 2px 5px #0008;max-width:1090px;background:#100e0d;padding:12px;border:4px ridge #987a4d;outline:1px solid #221910;box-shadow:0 8px 35px #000a,inset 0 0 0 2px #403629}
 header{background:radial-gradient(ellipse at 50% 110%,#a53e23a6,transparent 68%),repeating-linear-gradient(90deg,#430f10 0,#531515 3px,#501012 6px);border:1px solid #b99858;box-shadow:var(--rim);padding:12px 24px;display:grid;grid-template-columns:1fr auto 1fr;margin:0;text-shadow:0 2px 2px #140602}
 header .identity{display:flex;align-items:center;gap:12px}header .seal{text-align:center}header small{font:small-caps bold 14px Georgia,serif;color:#f1c788;letter-spacing:2px}header time{justify-self:end;text-align:right;font-size:13px;color:var(--dim)}
 h1,h2,h3,summary,button,legend{font-family:Georgia,"Times New Roman",serif;color:var(--gold);text-shadow:0 1px 2px #000}h1{font-size:34px;color:#ffe3a3;letter-spacing:3px;font-variant:small-caps;line-height:1}h2{font-size:23px}h3{font-size:17px}h1:before,h1:after{content:"✦";font-size:17px;vertical-align:middle;margin:0 13px;color:#dcaf5e}
@@ -180,6 +180,14 @@ summary::-webkit-details-marker{display:none}
 #armoury select{max-width:100%}
 @media(max-width:680px){.armFrame{grid-template-columns:repeat(2,minmax(0,1fr))}.armFrame .armSeal{display:none}#view #armoury button[aria-pressed]{font-size:13px;padding:5px}.armHands{gap:3px}}
 #view #armOutfit button[aria-pressed=true]{background:linear-gradient(#785324,#42250f);border-color:#ffe5a6;box-shadow:inset 0 0 0 2px #2c180d,0 0 7px #daad58}
+.verb{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:2px 8px;border-radius:3px;background:#16120e;color:var(--ink);border:1px solid var(--edge);line-height:1.35;vertical-align:middle;margin:2px 4px 2px 0}
+.verb-loot{color:var(--verb-loot);border-color:#9e7b3c}.verb-turnin{color:var(--verb-turn-in);border-color:#4b7d53}.verb-pickup{color:var(--verb-pick-up);border-color:#438cb3}
+.verb-gather{color:var(--verb-gather);border-color:#349181}.verb-buy{color:var(--verb-buy);border-color:#b56e2e}.verb-rare{color:var(--verb-rare);border-color:#b85670}.verb-entrance{color:var(--verb-entrance);border-color:#8d68c4}
+.wbPills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:8px 0}
+.wbPills label{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid #795435;background:#17110c;border-radius:3px;font-size:13px;color:var(--ink);cursor:pointer}
+.wbPills input[type=checkbox]{flex:none;margin-top:2px}
+.warnBox{border:1px solid #d49b38;background:#2b1f12;color:#ffe6ad;padding:8px 11px;border-radius:3px;margin:8px 0;font-size:13px}
+#companionPrefs .tools label{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #795435;background:#17110c;border-radius:3px;font-size:13px;color:var(--ink);cursor:pointer}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
@@ -205,6 +213,9 @@ const opts=(entries,chosen)=>entries.map(([val,title])=>`<option value="${esc(va
 const bar=(n,color='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(100,Math.max(0,n))}%;background:${color}"></i></div>`;
 const btn=(label,action,cls='')=>`<button class="${cls}" data-act="${esc(action)}">${esc(label)}</button>`;
 const tag=v=>`<span class="tag">${esc(v)}</span>`;
+const verbKinds={loot:'Loot',turnin:'Turn in',pickup:'Pick up',gather:'Gather',buy:'Buy',rare:'Rare',entrance:'Entrance'};
+const verbClass=m=>{const s=String(m||'').toLowerCase();if(s.startsWith('buy')||s.startsWith('seen here')||s==='vendor'||s==='soldby')return 'buy';if(s.startsWith('gather'))return 'gather';if(s.startsWith('loot')||s==='drop')return 'loot';if(s.startsWith('turn')||s==='return')return 'turnin';if(s.startsWith('pick')||s==='start')return 'pickup';if(s.startsWith('rare'))return 'rare';if(s.startsWith('entrance')||s==='inside')return 'entrance';return 'loot'};
+const verbBadge=(kind,text='')=>{const k=verbKinds[kind]?kind:verbClass(kind);return `<span class="verb verb-${k}">${esc(text||verbKinds[k])}</span>`};
 const craftJobs={1:'Alchemy',2:'Blacksmithing',3:'Enchanting',4:'Engineering',5:'Herbalism',6:'Inscription',8:'Leatherworking',9:'Mining',10:'Skinning',11:'Tailoring'};
 const src=s=>{let d=s.detail||{};return ({crafted:(craftJobs[d.profession]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId+(d.repLevel?' · rank '+d.repLevel:''),pvp:'PvP',unknown:'No catalogue source'})[s.kind]||s.kind};
 const hills=`<svg class="hills" aria-hidden="true" viewBox="0 0 600 180" preserveAspectRatio="xMidYMax slice">
@@ -435,7 +446,7 @@ function trackedRoute(items,hunt=null){
  ${steps.some(s=>s.entrance)?'<p class="gold">Entrance pins lead to the outdoor approach. Check group, faction access and lockouts before travel. Follow waits for all listed items. Use Next → Point to skip a stop after a run.</p>':''}
  ${steps.map(({key,name,spot,items,entrance},i)=>`<div class="point"><span class="pin">${i+1}</span><div>
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
- ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}${m.lead?' · '+esc(m.lead):''}</p>${controls(m.id)}`).join('')}
+ ${items.map(m=>`<p>${verbBadge(entrance?'entrance':m.method,m.method)} ${esc(m.name)} #${m.id}${m.lead?' · '+esc(m.lead):''}</p>${controls(m.id)}`).join('')}
  <div class="row">${entrance?btn('Copy entrance','vendorGate'+key):btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${entrance?'':lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
  ${routeBook(steps,'hunt')}
  ${lines&&!hunt?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
@@ -541,7 +552,7 @@ function today(v){
  const top=leads[0],left=stops.length-done.size;
  const talentLine=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks`;
  const bagLine=!bags?'Bags not captured':`${fmt(bags.free_slots)} / ${fmt(bags.total_slots)} bag slots free`;
- return `<section class="hero">${hills}${compass}<div><div class="label mint">Next stop · ${left} remaining</div>
+ return `<section class="hero">${hills}${compass}<div><div class="label mint">${s&&typeof verbBadge==='function'?verbBadge('turnin')+' ':''}Next stop · ${left} remaining</div>
  <h2>${s?esc(s.label):stops.length?'Route checked off':'Review your quest log'}</h2>
  <p>${s?esc(s.zone)+' · '+fmt(s.x_percent)+', '+fmt(s.y_percent)+'<br>'+s.quests.map(q=>esc(q.title)).join(' · '):stops.length?'All listed stops checked off. Confirm turn-ins in game.':nice(R.status)}</p>
  ${btn('Open route →','tab2','go')} ${s?btn('Copy pin','copy'+index):''}<div id="message" role="status"></div></div></section>
@@ -554,10 +565,11 @@ function today(v){
  <p>${talentLine}<br>${bagLine}</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  ${quickOutfitCard()}
  ${questWatch()}
+ ${typeof todayStatusCard==='function'?todayStatusCard():''}
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(craftOrderCount()?"Resume crafts · "+craftOrderCount():"Plan crafts · "+(data.crafts?.recipes?.length||0),"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
- <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
+ <small>Check off stops in Routes. This list uses the saved quest log.</small></section>${typeof companionPrefsPanel==='function'?companionPrefsPanel():''}`;
 }
 function controls(v){
  const goals=Object.entries(data.views||{}).filter(([,x])=>x?.levels).map(([k])=>k);
@@ -642,6 +654,7 @@ function storageCaptureStatus(inventory,capturedAt,now=Math.floor(Date.now()/100
  })
 }
 function storageCaptureLine(inventory,capturedAt,now=Math.floor(Date.now()/1000)){
+ if(typeof hintAllowed==='function'&&!hintAllowed('bank_splits'))return '';
  return `<div class="row" data-storage-age>${storageCaptureStatus(inventory,capturedAt,now)
   .map(s=>`<span class="tag">${esc(s.text)}</span>`).join('')}</div>`
 }
@@ -896,13 +909,14 @@ function rareLabel(r){
  return (r.rare===2?'Rare Elite':'Rare')+(lo?' · L'+lo+(hi?'–'+hi:''):'')
 }
 function nearbyRaresPanel(stop){
+ if(typeof hintAllowed==='function'&&!hintAllowed('rare_detours')){trailRares=[];return '<p><small>Nearby rare detours hidden by Companion preferences.</small></p>'}
  const wanted=new Set(trackedIds.filter(id=>!targetStatus(id,inventory).found));
  trailRares=nearbyRares(stop,library,L,wanted);
  if(!trailRares.length)return '';
  const hasTracked=trailRares.some(r=>r.trackedDrops.length);
- return `<details id="nearbyRares" ${hasTracked?'open':''}><summary>Nearby rare references · ${trailRares.length}${hasTracked?' · drops tracked item':''}</summary>
+ return `<details id="nearbyRares" ${hasTracked?'open':''}><summary><span class="verb verb-rare">Rare</span> Nearby rare references · ${trailRares.length}${hasTracked?' · drops tracked item':''}</summary>
  <small>Catalogue spawn coordinates within 10 map points of this stop, not live sightings or guaranteed spawns. Check level, group difficulty and faction in game.</small>
- <div class="list">${trailRares.map((r,i)=>`<div class="divider"><div><b>${esc(r.name)}</b> ${tag(rareLabel(r))}${r.high?' '+tag('Above saved level'):''}
+ <div class="list">${trailRares.map((r,i)=>`<div class="divider"><div><b>${esc(r.name)}</b> <span class="verb verb-rare">${esc(rareLabel(r))}</span>${r.high?' '+tag('Above saved level'):''}
  <br><small>${fmt(r.x_percent)}, ${fmt(r.y_percent)} · ${fmt(r.distance)} map pts · ${r.trackedDrops.length?'Drops tracked: '+esc(r.trackedDrops.map(d=>d.name).join(', ')):r.drops+(r.drops===1?' possible drop':' possible drops')}</small></div>
  <div class="row">${lookup(r.key,'Guide')}${btn('Copy pin','vendorRare'+i)}</div></div>`).join('')}</div></details>`
 }
@@ -919,10 +933,10 @@ function trailPanel(stops,done,stop,objectives){
  <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} For the original order, use Route book above. Nothing moves automatically.</p>
  <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
  <div class="grid route"><article><div class="label">Itinerary</div><div class="list">
- ${stops.map((q,i)=>`<div class="point"><button type="button" class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-pressed="${i===stop}" aria-label="View stop ${i+1}${done.has(i)?' (completed)':''}">${done.has(i)?'✓':i+1}</button>
- <div><h3>${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title+(objectives?' · '+t.target+(t.remaining?' × '+t.remaining:''):''))).join('')}</div></div>
- ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`).join('')}</div></article>
- <article><div class="label">Stop ${stop+1} · ${esc(s.continent||'Zone map')}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
+ ${stops.map((q,i)=>{const vk=!objectives?'turnin':q.quests?.some(t=>t.category==='object')&&!q.quests.some(t=>t.category==='monster')?'gather':'loot';const vl=vk==='turnin'?'Turn in':vk==='gather'?'Gather':'Loot';return `<div class="point"><button type="button" class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-pressed="${i===stop}" aria-label="View stop ${i+1}${done.has(i)?' (completed)':''}">${done.has(i)?'✓':i+1}</button>
+ <div><h3><span class="verb verb-${vk}">${vl}</span> ${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title+(objectives?' · '+t.target+(t.remaining?' × '+t.remaining:''):''))).join('')}</div></div>
+ ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`}).join('')}</div></article>
+ <article><div class="label">${(()=>{const vk=!objectives?'turnin':s.quests?.some(t=>t.category==='object')&&!s.quests.some(t=>t.category==='monster')?'gather':'loot';return `<span class="verb verb-${vk}">${vk==='turnin'?'Turn in':vk==='gather'?'Gather':'Loot'}</span> `})()}Stop ${stop+1} · ${esc(s.continent||'Zone map')}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
  ${objectives?s.quests.filter((q,i,a)=>a.findIndex(t=>t.id===q.id)===i).map(q=>btn(q.title+' · Help','helpQuest'+q.id)).join(' '):''}
  ${mapLayers(s.ui_map_id,remaining,`<div class="chart"><svg role="img" viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
@@ -938,24 +952,28 @@ function castSequence(priority,f,t,state=null){
  const clock=ms=>Math.round(ms*1e6)/1e6;
  const begin=state?.nextPull??0,end=clock(begin+f.seconds*1000);
  const locks=state?.locks??{},cooldowns=state?.cooldowns??{},ready={...cooldowns},parts={},events=[];
+ const effects=f.effects||{},wb=worldBuffTotals(effects,f.worldBuffs);
+ const wbIntPct=(t?.intellectPct??2*(t?.knowledge||0))+wb.intellectPct,wbManaPct=(t?.manaPct||0)+wb.manaPct;
+ const maxMana=f.mana+(wb.intellect?wb.intellect*15*(1+wbIntPct/100)*(1+wbManaPct/100):0);
+ const effMp5=(f.mp5||0)+wb.mp5;
  // Keep capacity separate from available mana. Shared pull state wins even at zero.
- let time=begin,mana=state?.mana??(f.mana*((f.startPercent??100)/100)),total=0;
- const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
+ let time=begin,mana=state?.mana??(maxMana*((f.startPercent??100)/100)),total=0;
+ const burns=[],regen=[effects.wisdom,effects.spring].filter(Boolean);
  const movement=movementPlan(f),away=absencePlan(f);
  const absent=at=>away&&at>=begin+away.first&&(at-begin-away.first)%away.every<away.length;
  const phase=targetPhase(f);
  const inPhase=at=>phase&&at>=begin+phase.start&&(at-begin-phase.start)%phase.period<phase.length;
  const credit=f.manaTiming===1;
- const perTick=f.mp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
+ const perTick=effMp5/50+regen.reduce((sum,x)=>sum+x.value*100/x.period,0);
  const recover=(from,to)=>{
-  if(credit)return Math.min(f.mana,mana+perTick*(Math.floor(to/100)-Math.floor(from/100)));
-  let value=(to-from)*f.mp5/5000;
+  if(credit)return Math.min(maxMana,mana+perTick*(Math.floor(to/100)-Math.floor(from/100)));
+  let value=(to-from)*effMp5/5000;
   for(const x of regen)value+=(Math.floor(to/x.period)-Math.floor(from/x.period))*x.value;
-  return Math.min(f.mana,mana+value);
+  return Math.min(maxMana,mana+value);
  };
  const infusion=effects.infusion,start=(f.infusionStart||0)*1000;
  if(state){
-  mana=Math.min(f.mana,recover(state.lastEnd,begin)+(begin-state.lastEnd)*(f.restMana||0)/1000);
+  mana=Math.min(maxMana,recover(state.lastEnd,begin)+(begin-state.lastEnd)*(f.restMana||0)/1000);
  }
  const initial=mana;
  if(state?.gcd>begin){
@@ -975,12 +993,14 @@ function castSequence(priority,f,t,state=null){
  const infused=(s,at)=>infusion&&(infusion.mask&s.school)&&at>=start&&at<start+infusion.duration;
  const choices=state?.choices??priority.map(s=>modifiedSpell(s,t)).filter(s=>s.range>=f.distance).map(s=>{
   const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
-  const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
+  const wbSum=arr=>arr.reduce((sum,x)=>sum+(!x.mask||(x.mask&s.school)?x.value:0),0);
+  const wbMul=arr=>arr.reduce((prod,x)=>prod*(!x.mask||(x.mask&s.school)?1+x.value/100:1),1);
+  const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school)+wbSum(wb.power);
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
   const rankMissVal=f.rankMiss?.[s.id]??f.familyMiss?.[s.name]??f.rankMiss?.[s.name];
   const miss=Math.min(100,Math.max(0,(rankMissVal??f.miss)-(m.hit||0)))/100;
-  const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
-  const recorded=f.rankCrit?.[s.id],family=f.familyCrit?.[s.name]??f.rankCrit?.[s.name],added=(effects.moonkin?.value||0)+(m.crit||0);
+  const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100)*wbMul(wb.damage);
+  const recorded=f.rankCrit?.[s.id],family=f.familyCrit?.[s.name]??f.rankCrit?.[s.name],added=(effects.moonkin?.value||0)+wbSum(wb.crit)+(m.crit||0);
   const chance=Math.max(0,Math.min(100,(recorded?.direct??family?.direct??f.crit)+added))/100;
   const tickChance=Math.max(0,Math.min(100,(recorded?.periodic??family?.periodic??f.crit)+added))/100;
   const bonus=.5*(1+(m.criticalBonus||0)/100),crit=1+chance*bonus,tickCrit=1+tickChance*bonus;
@@ -993,9 +1013,9 @@ function castSequence(priority,f,t,state=null){
  while(time<end){
   let next=Infinity,spell;
   for(const s of choices){
-   if(s.cost>f.mana+1e-8)continue;
+   if(s.cost>maxMana+1e-8)continue;
    const wait=mana+1e-8>=s.cost?0:credit?
-    (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana-1e-8)*5000/f.mp5):Infinity;
+    (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):effMp5?Math.ceil((s.cost-mana-1e-8)*5000/effMp5):Infinity;
    if(wait>0&&!credit)for(const x of regen)next=Math.min(next,(Math.floor(time/x.period)+1)*x.period);
    const earliest=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
    const at=away?targetOpening(earliest,s,begin,end,movement,away):castOpening(earliest,s.cast,begin,movement);
@@ -1070,6 +1090,37 @@ function castSequence(priority,f,t,state=null){
  if(state&&auto)auto(end,false);
  if(state)Object.assign(state,{choices,locks,cooldowns,mana:Math.max(0,mana),lastEnd:end,nextPull:clock(end+f.gap*1000)});
  return {dps:total/f.seconds,total,parts,events,mana:Math.max(0,mana),initial,begin}
+}
+function worldBuffTotals(effects,extra){
+ const list=[];
+ if(effects)for(const v of Object.values(effects))if(v&&v.worldBuff)list.push(v);
+ if(Array.isArray(extra))for(const v of extra)if(v)list.push(v);
+ const out={mp5:0,intellect:0,intellectPct:0,manaPct:0,power:[],crit:[],damage:[]};
+ for(const wb of list){
+  const items=Array.isArray(wb.effects)?wb.effects:[];
+  if(!items.length){
+   if(wb.spellPower)out.power.push({value:Number(wb.spellPower)||0,mask:0});
+   if(wb.spellCrit||wb.spellCritPct||wb.critPct)out.crit.push({value:Number(wb.spellCrit||wb.spellCritPct||wb.critPct)||0,mask:0});
+   if(wb.damagePct)out.damage.push({value:Number(wb.damagePct)||0,mask:0});
+   if(wb.mp5)out.mp5+=Number(wb.mp5)||0;
+   if(wb.intellect||wb.allStats)out.intellect+=(Number(wb.intellect)||0)+(Number(wb.allStats)||0);
+   if(wb.intellectPct||wb.allStatsPct)out.intellectPct+=(Number(wb.intellectPct)||0)+(Number(wb.allStatsPct)||0);
+   if(wb.manaPct)out.manaPct+=Number(wb.manaPct)||0;
+   continue
+  }
+  for(const e of items){
+   const v=Number(e.value)||0,mask=Number(e.mask)||0;
+   if(!v)continue;
+   if(e.kind==='spellPower')out.power.push({value:v,mask});
+   else if(e.kind==='spellCritPct'||e.kind==='critPct')out.crit.push({value:v,mask});
+   else if(e.kind==='damagePct')out.damage.push({value:v,mask});
+   else if(e.kind==='mp5')out.mp5+=v;
+   else if(e.kind==='allStats'||e.kind==='intellect')out.intellect+=v;
+   else if(e.kind==='allStatsPct'||e.kind==='intellectPct')out.intellectPct+=v;
+   else if(e.kind==='manaPct')out.manaPct+=v
+  }
+ }
+ return out
 }
 function trinketKey(auto,items){
  return [13,14].map(slot=>items.find(x=>x.slot===slot)?.id??auto.worn[slot])
@@ -1311,7 +1362,9 @@ function spellBacktest(fights,spells,t,mana){
 function historicalGear(tests,set,saved){
  const rows=[],skipped={};
  const zero=n=>Math.abs(n)<=1e-8?0:n;
- const extra=zero(set.mana+set.intellect*3*saved.knowledge/10);
+ const intPct=saved?.intellectPct??2*(saved?.knowledge||0);
+ const manaPct=saved?.manaPct||0;
+ const extra=zero((set.mana+set.intellect*15*(intPct/100))*(1+manaPct/100));
  for(const test of tests){
   const {setup,entry,priority}=test;
   const power=setup.power+set.power;
@@ -1617,7 +1670,9 @@ function* rankManaBands(selected,highest,f,t,limit=600){
  return bands
 }
 function projectedMana(mana,flat,intellect,t){
- return mana+flat+intellect*15*(1+.02*t.knowledge)
+ const intPct=t?.intellectPct??2*(t?.knowledge||0);
+ const manaPct=t?.manaPct||0;
+ return mana+(flat+intellect*15*(1+intPct/100))*(1+manaPct/100)
 }
 function* rankForecast(reference,priority,level,f,t){
  const groups=rankChoices(reference,priority,level);
@@ -1789,8 +1844,13 @@ function scoreSets(priority,f,t,sets,cache,required=null){
    for(const item of required)for(const key of ['mana','power','mp5','intellect'])set[key]+=item[key];
    set.items=[...required,...base.items];
   }
-  const knowledge=set.intellect<0?(f.savedKnowledge??0):t.knowledge;
-  const mana=f.mana+set.mana+set.intellect*15*.02*knowledge;
+  const wb=worldBuffTotals(f.effects,f.worldBuffs);
+  const savedIntPct=f.savedIntellectPct??2*(f.savedKnowledge??0);
+  const trialIntPct=(t?.intellectPct??2*(t?.knowledge||0))+wb.intellectPct;
+  const intPct=set.intellect<0?savedIntPct:trialIntPct;
+  const trialManaPct=(t?.manaPct??0)+wb.manaPct;
+  const rawDelta=set.mana+set.intellect*15*(intPct/100);
+  const mana=f.savedManaPct!=null?(f.mana/(1+f.savedManaPct/100)+rawDelta)*(1+trialManaPct/100):f.mana+rawDelta*(1+(rawDelta<0?0:trialManaPct)/100);
   const power=f.power+set.power,mp5=f.mp5+set.mp5;
   if(mana<=0||power<0||mp5<0){skipped+=set.count;continue}
   // Positive sources are equipped slots. Negative sources identify a quest choice.
@@ -1979,9 +2039,10 @@ function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f,compare
  // Simulate each effective talent profile once. Keep its best outfit at
  // each exact price, then take the running maximum for each spending cap.
  const caps=[...limits].sort((a,b)=>a-b),scores=new Map();
- const names=[...Object.keys(rules),'Ancestral Knowledge'];
- const savedKnowledge=(tree?.trees||[]).flatMap(tr=>tr.nodes||[]).find(n=>n.name==='Ancestral Knowledge')?.rank||0;
- const setup={...f,savedKnowledge};
+ const names=rules?.['Ancestral Knowledge']?Object.keys(rules):[...Object.keys(rules||{}),'Ancestral Knowledge'];
+ const savedRanks=Object.fromEntries((tree?.trees||[]).flatMap(tr=>(tr.nodes||[]).filter(n=>n.rank).map(n=>[n.name,n.rank])));
+ const savedEff=talentEffects(savedRanks,rules);
+ const setup={...f,savedKnowledge:savedEff.knowledge,savedIntellectPct:savedEff.intellectPct,savedManaPct:savedEff.manaPct};
  const better=(a,b)=>a&&(!b||a.dps>b.dps||a.dps===b.dps&&swapOrder(a.set.items,b.set.items)<0);
  function* score(ranks,cap){
   const key=names.map(n=>ranks[n]||0).join('/');
@@ -2522,8 +2583,8 @@ function pathGearSearch(tree,plans,depth,rules,spells,f,report,widePool){
  if(!Number.isInteger(depth)||depth<1||builds.length<2||builds.slice(1).some(b=>b.steps.length!==depth))
   throw Error('Invalid shared point budget');
  const state={builds:builds.length,results:[],done:0};
- const savedKnowledge=(tree?.trees||[]).flatMap(tr=>tr.nodes||[]).find(n=>n.name==='Ancestral Knowledge')?.rank||0;
- const setup={...f,savedKnowledge};
+ const savedEff=talentEffects(planRanks(tree,[]),rules);
+ const setup={...f,savedKnowledge:savedEff.knowledge,savedIntellectPct:savedEff.intellectPct,savedManaPct:savedEff.manaPct};
  function* trials(){
   for(const build of builds){
    const t=talentEffects(planRanks(tree,build.steps),rules);
@@ -2544,13 +2605,14 @@ function pathGearSearch(tree,plans,depth,rules,spells,f,report,widePool){
 }
 function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild,widePool=null){
  // Reuse gear profiles only while the mana conversion is unchanged.
- const setup={...f,savedKnowledge:f.savedKnowledge??t.knowledge};
- const pools=new Map([[t.knowledge,{report,owned}]]);
+ const scaleKey=x=>`${x?.intellectPct??2*(x?.knowledge||0)}/${x?.manaPct||0}`;
+ const setup={...f,savedKnowledge:f.savedKnowledge??t.knowledge,savedIntellectPct:f.savedIntellectPct??(t.intellectPct??2*(t.knowledge||0)),savedManaPct:f.savedManaPct??(t.manaPct||0)};
+ const pools=new Map([[scaleKey(t),{report,owned}]]);
  const builds=[{t,index:-1},...changes.map((change,index)=>({t:talentEffects(change.ranks,rules),index}))];
  const state={builds:builds.length,finished:0,done:0};
  function* trials(){
   for(const build of builds){
-   const key=build.t.knowledge;
+   const key=scaleKey(build.t);
    if(!widePool&&!pools.has(key))pools.set(key,rebuild(build.t));
    const pool=widePool?{report,owned}:pools.get(key);
    if(!pool?.owned||!pool.report||!!pool.report.pairLimit!==!!report.pairLimit){
@@ -2575,18 +2637,24 @@ function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild,widePool
 }
 function talentEffects(ranks,rules){
  const mods={};
- for(const [name,rank] of Object.entries(ranks)){
+ let intellectPct=0,manaPct=0;
+ for(const [name,rank] of Object.entries(ranks||{})){
   if(!rank)continue;
-  for(const {kind,ranks:values,spells} of rules[name]||[]){
+  for(const {kind,ranks:values,spells} of rules?.[name]||[]){
    const value=values[rank-1];
-   for(const spell of spells){
+   if(value==null)continue;
+   if(kind==='intellectPct'){intellectPct+=value;continue}
+   if(kind==='manaPct'){manaPct+=value;continue}
+   for(const spell of spells||[]){
     const m=mods[spell]??={};
     if(['direct','periodic','cost','reach'].includes(kind))m[kind]=(m[kind]??1)*(1+value/100);
     else m[kind]=(m[kind]||0)+value;
    }
   }
  }
- return {mods,ranks,knowledge:ranks['Ancestral Knowledge']||0}
+ const knowledge=ranks?.['Ancestral Knowledge']||0;
+ if(!intellectPct&&knowledge&&!rules?.['Ancestral Knowledge'])intellectPct=2*knowledge;
+ return {mods,ranks,knowledge,intellectPct,manaPct}
 }
 function modifiedSpell(s,t){
  const m=t.mods?.[s.name]||{};
@@ -2623,7 +2691,8 @@ function talentComparison(priority,f,saved,changes,selected){
  const base=fightScore(priority,f,saved);
  const results=changes.map((change,i)=>{
   const candidate=talentEffects(change.ranks,data.lab.modifiers);
-  const trial=fightScore(priority,f,candidate);
+  const trialMana=f.savedManaPct!=null&&candidate.manaPct!==f.savedManaPct?f.mana*(1+(candidate.manaPct||0)/100)/(1+f.savedManaPct/100):f.mana;
+  const trial=fightScore(priority,trialMana===f.mana?f:{...f,mana:trialMana},candidate);
   return {i,label:changeLabel(change),delta:trial.dps-base.dps}
  }).sort((a,b)=>b.delta-a.delta);
  if(!results.length)return '';
@@ -2822,29 +2891,52 @@ function bindRankAdvice(box,spells,entries,f,t){
 }
 const auraNames={wisdom:'Blessing',spring:'Totem',moonkin:'Party crit',elixir:'Spell power',school:'School power',food:'Food',infusion:'Timed buff',curse:'Target debuff'};
 function auraLabel(group,x){
+ if(x?.worldBuff||String(group).startsWith('wb_'))return (x?.name||'World buff')+(worldBuffSummary(x)?' · '+worldBuffSummary(x):'')+(x?.id?' (#'+x.id+')':'');
  const units={wisdom:'mana / 5 s',spring:'mana / 2 s',moonkin:'% crit',elixir:'spell power',school:'school power',food:'spell power',infusion:'% damage for 15 s',curse:'% damage taken'};
  return x.name+' · +'+x.value+' '+units[group]+' (#'+x.id+')'
 }
+function worldBuffEntries(a){
+ const raw=a?.world_buffs||a?.worldBuffs||data?.lab?.auras?.worldBuffs||data?.lab?.auras?.world_buffs;
+ if(!raw)return [];
+ if(Array.isArray(raw))return raw.map((x,i)=>({slug:String(x.slug||x.key||x.id||i),...x}));
+ return Object.entries(raw).map(([slug,x])=>({slug,...x}))
+}
+function worldBuffSummary(wb){
+ const map={spellCritPct:'% spell crit',critPct:'% crit',damagePct:'% damage',spellPower:' spell power',mp5:' MP5',allStats:' all stats',allStatsPct:'% all stats',intellect:' Int',intellectPct:'% Int',manaPct:'% mana',attackPower:' AP (melee)',rangedAttackPower:' RAP',meleeCritPct:'% melee crit',meleeHastePct:'% melee haste',health:' HP',staminaPct:'% Stamina',speedPct:'% speed'};
+ const items=Array.isArray(wb?.effects)?wb.effects:[];
+ const parts=items.map(e=>'+'+e.value+(map[e.kind]||' '+e.kind));
+ if(!parts.length){
+  for(const [k,u] of [['spellPower',' spell power'],['spellCrit','% spell crit'],['spellCritPct','% spell crit'],['damagePct','% damage'],['mp5',' MP5'],['intellect',' Int'],['allStats',' all stats'],['allStatsPct','% all stats']])if(wb?.[k])parts.push('+'+wb[k]+u)
+ }
+ return parts.join(', ')
+}
 function fightEffects(a){
- if(!a.groups.wisdom)return '<p>Named effects unavailable. Check the aura reference.</p>';
- return `<details><summary>Buffs and target · ${Object.keys(a.selected).length} preselected from save</summary>
+ if(!a?.groups?.wisdom)return '<p>Named effects unavailable. Check the aura reference.</p>';
+ const wbs=worldBuffEntries(a),obs=new Set(a.observed_world_buffs||[]);
+ return `<details><summary>Buffs and target · ${Object.keys(a.selected||{}).length} preselected from save</summary>
  <p>${a.captured?'Saved helpful auras':'No saved helpful aura list'}</p>
- ${a.seen.map(x=>tag((x.name||'Unknown')+' #'+x.id+(x.selected?' · preselected':' · reference only'))).join('')}
+ ${(a.seen||[]).map(x=>tag((x.name||'Unknown')+' #'+x.id+(x.selected?' · preselected':' · reference only'))).join('')}
  <p>One matching saved aura per group is preselected. Conflicting ranks, Power Infusion and enemy effects need a choice. Enter base stats without selected effects.</p>
  <div class="tools"><button type="button" data-auras="saved">Restore saved buffs</button><button type="button" data-auras="off">Clear named effects</button></div>
  <div class="grid">${Object.entries(auraNames).map(([group,label])=>`<label>${label}<br><select name="aura_${group}" style="width:100%"><option value="0">None</option>${a.groups[group].map(x=>`<option value="${x.id}" ${a.selected[group]===x.id?'selected':''}>${esc(auraLabel(group,x))}</option>`).join('')}</select></label>`).join('')}
  <label>Mana timing<br><select name="manaTiming" style="width:100%"><option value="1">WoWSims · 100 ms credits</option><option value="0">Original spell intervals</option></select></label>
  <label>Power Infusion start (s)<br><input type="number" name="infusionStart" value="0" min="0" max="300" step="any" required></label></div>
+ ${wbs.length?`<fieldset id="worldBuffs"><legend>Optional Classic world buffs (off by default)</legend>
+ <p id="worldBuffWarn" class="warnBox" role="status" hidden>World buffs enabled: your active character sheet stats (mana, crit, spell power) may already include buffs observed in your save. Adjust base stats to avoid double-counting.</p>
+ <div class="wbPills">${wbs.map(wb=>{const note=worldBuffSummary(wb),seen=obs.has(wb.slug)||a.seen?.some(s=>s.id===wb.id);return `<label><input type="checkbox" name="wb_${esc(wb.slug)}" value="1" data-world-buff="${esc(wb.slug)}"><span><b>${esc(wb.name)}</b>${seen?' '+tag('In save · off by default'):''}<br><small>${esc(note||'Reference world buff')}</small></span></label>`}).join('')}</div>
+ <small>World buffs are never auto-selected. Spell crit, spell damage %, spell power, MP5, flat Intellect (15 mana/pt) and % all-stats (gear Int scaling) apply in the spell simulator. Melee-only and Stamina effects do not change spell DPS.</small></fieldset>`:''}
  <small>Hypothetical effects can come from other players. Check level, availability and stacking in game. Assume full uptime except for one Power Infusion. The first mana credit arrives one interval after pull. Curse models damage only.</small></details>`
 }
 function effectComparison(priority,f,t,current){
  const active=Object.entries(f.effects);
  if(!active.length)return '';
- const plain=fightScore(priority,{...f,effects:{}},t);
+ const base=combinations([]);
+ const evalEffects=effects=>scoreSets(priority,{...f,effects},t,base,new Map()).current||{dps:0};
+ const plain=evalEffects({});
  const marginal=active.map(([key,x])=>{
   const effects={...f.effects};
   delete effects[key];
-  const delta=current.dps-fightScore(priority,{...f,effects},t).dps;
+  const delta=current.dps-evalEffects(effects).dps;
   return {key,x,delta}
  }).sort((a,b)=>b.delta-a.delta);
  const max=Math.max(.01,...marginal.map(x=>Math.abs(x.delta)));
@@ -2855,12 +2947,14 @@ function effectComparison(priority,f,t,current){
  <strong class="${delta<0?'neg':'mint'}">${signed(delta)} DPS</strong></div>${bar(100*Math.abs(delta)/max,delta<0?'#ffa3a3':'var(--mint)')}`).join('')}
  <p>Manual extra power and vulnerability apply to both runs. Power Infusion applies at cast completion for direct hits and separately at each periodic tick.</p></article>`
 }
-document.addEventListener('click',e=>{
+if(typeof document!=='undefined')document.addEventListener('click',e=>{
  const mode=e.target.closest('button[data-auras]')?.dataset.auras;
  if(!mode)return;
  const form=$('spellForm');
  form.elements.namedItem('infusionStart').value=0;
  for(const key of Object.keys(auraNames))form.elements.namedItem('aura_'+key).value=mode==='saved'?(data.lab.effects.selected[key]||0):0;
+ for(const box of form.querySelectorAll('input[data-world-buff]'))box.checked=false;
+ const warn=$('worldBuffWarn');if(warn)warn.hidden=true;
  form.requestSubmit()
 });
 function comparedItem(x){
@@ -3138,7 +3232,7 @@ function spellLab(){
  const select=(chosen,i)=>`<label class="grow">Priority ${i+1}<br><select name="pick${i}" style="width:100%"><option value="">Skip</option>${spells.map(s=>`<option value="${s.id}" ${s===chosen?'selected':''}>${esc(s.name)} R${s.rank} · ${s.cost} base mana</option>`).join('')}</select></label>`;
  const fields=[['seconds','Fight (s)',60,1,300],['distance','Range (yd)',10,0,50],['mana','Full mana',lab.mana??1000,1,100000],['power','Spell power',0,0,100000],['mp5','Mana per 5 s',0,0,5000],['crit','Crit on hit (%)',5,0,100],['miss','Miss (%)',5,0,100],['buff','Other extra power',0,0,5000],['vulnerability','Extra damage taken (%)',0,0,100]];
  const changes=talentChanges();
- const tracked=[...Object.keys(lab.modifiers),'Ancestral Knowledge'];
+ const tracked=[...new Set([...Object.keys(lab.modifiers||{}),'Ancestral Knowledge'])];
  const talents=Object.entries(spellTalents().ranks).map(([name,r])=>tag(name+' '+r+(tracked.includes(name)?' · included in part':' · omitted'))).join('');
  return `<section id="rotation"><div class="pair"><h2>Spell comparison</h2>${tag('Level '+L+' · single target')}</div>
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
@@ -3186,7 +3280,7 @@ function spellLab(){
  <p>Zero repeat means one use. The schedule runs through rest between linked pulls. Separate fights reset it. Casts that finish during the effect keep the bonus for all ticks. Assumes instant use without a cast delay.</p></fieldset></details>`:''}
  <label>Talent setup <select name="trial" style="max-width:100%"><option value="-1">Saved build</option>${talentSteps.length?`<option value="-2">Character plan · +${talentSteps.length} points</option>`:''}${changes.map((c,i)=>`<option value="${i}">${esc(changeLabel(c))}</option>`).join('')}</select></label>
  <details><summary>Saved talents and model limits</summary><p>${talents||'No active ranks available. No talent modifiers applied.'}</p>
- <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Ancestral Knowledge affects intellect changes only. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, melee or pets.</p>
+ <p>Enter miss and crit chances before modelled bonuses, including Nature’s Reach and Arcane Instability. Direct and periodic critical hits add 50% before talent bonuses. Only supported passive spell modifiers apply. Intellect percentage talents (such as Arcane Mind, Ancestral Knowledge, Divine Intellect, Heart of the Wild and Mental Strength) affect intellect changes only; maximum mana percentage talents (such as Fel Vitality) scale total mana. No changes in game. Fireball refreshes on hit. Other periodic spells wait a full duration between attempts, even on a miss. Choose mana timing under Buffs and target. No procs, resists, melee or pets.</p>
  <p>Gear changes use generic spell damage, mana and regeneration only. Assumes both intellect totals exceed 20. Ignores ratings, enchants, school bonuses and set effects. Confirm availability and training before you farm.</p>
  <a class="sky" href="https://github.com/wowsims/forever" target="_blank" rel="noopener noreferrer">WoWSims Forever spell data ↗</a></details>
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. One new item keeps each target visible even when stats match.</p>
@@ -3553,7 +3647,7 @@ function bindTalentAdvice(box,priority,f){
  button.onclick=()=>{
   const rules=data.lab.modifiers,prefix=talentSteps.slice();
   const {result,search}=talentSearch(data.talents,prefix,+select.value,rules,
-   ranks=>fightScore(priority,f,talentEffects(ranks,rules)).dps);
+   ranks=>{const eff=talentEffects(ranks,rules);const m=f.savedManaPct!=null&&eff.manaPct!==f.savedManaPct?f.mana*(1+(eff.manaPct||0)/100)/(1+f.savedManaPct/100):f.mana;return fightScore(priority,m===f.mana?f:{...f,mana:m},eff).dps});
   button.disabled=select.disabled=true;
   out.textContent='Checking legal paths…';
   function advance(){
@@ -3774,7 +3868,7 @@ function bindRankForecast(host,priority,f,t,row,label){
  panel.innerHTML=`<h3>Spell ranks · ${label}</h3>
  <p>Preview later ranks of the selected spells. Gear, talents, spell order and fight settings stay fixed. Check training requirements in game.</p>
  <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} · gear change ${signed(row.mana-f.mana)} · ${fmt(row.mana)} full mana</p>
- <small>Optional growth assumptions. Add flat mana and intellect separately. Each extra intellect adds 15 mana before Ancestral Knowledge. Assumes more than 20 intellect.</small>
+ <small>Optional growth assumptions. Add flat mana and intellect separately. Each extra intellect adds 15 mana before class intellect and mana percentage talents. Assumes more than 20 intellect.</small>
  <div class="tools"><label>Preview level<select>${opts(Array.from({length:61-L},(_,i)=>[L+i,L+i]),pending[0]?.level??60)}</select></label>
  <label>Extra mana<input data-flat type="number" required min="0" max="100000" step="1" value="0"></label>
  <label>Extra intellect<input data-int type="number" required min="0" max="5000" step="1" value="0"></label>
@@ -4428,7 +4522,7 @@ function compareWorkshop(box,lab,priority,f,t){
  if(!gear.length)return limitMessage(box,'No matching new gear with a single learned recipe and known yield. Check locks, skipped items and saved stock.');
  if(gear.reduce((n,g)=>n*(1+g.options.length),1)>1025)
   return limitMessage(box,'Over 1,024 recipe combinations. Lock some slots and compare again.');
- const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000));
+ const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000),includeAuction);
  const banks=bankRows(inventory,useBanks),reserve=questReserve(craftReleased);
  const planCraft=items=>craftSetPlan(items,c,basket,makeParts,banks,sourceParts,reserve,manualPrices,craftSave.paused);
  runWide(box,wideSearch(priority,f,t,lab.bags.options,gear,'workshop',planCraft),(owned,report)=>{
@@ -4455,7 +4549,7 @@ function compareWorkshop(box,lab,priority,f,t){
    <button type="button" data-craft-rank="ready">Ready in bags</button>
    <button type="button" data-craft-rank="units">Fewest missing materials</button>
    <button type="button" data-craft-rank="price">Lowest known cost</button>
-   <button type="button" data-scope-gear="open">Gear filters</button>${pricing.needPrices?btn('Enter prices in Craft','craftPrices'):''}${btn('Craft settings','tab6')}</div>
+   <button type="button" data-scope-gear="open">Gear filters</button>${Object.keys(c.auctionOffers||{}).length?btn(includeAuction?'Exclude Auctionator scan':'Use Auctionator scan','workshopAuction',includeAuction?'on':''):''}${pricing.needPrices?btn('Enter prices in Craft','craftPrices'):''}${btn('Craft settings','tab6')}</div>
    <div data-craft-results aria-live="polite"></div></section>`;
   const list=box.querySelector('[data-craft-results]'),buttons=box.querySelectorAll('[data-craft-rank]');
   function draw(mode,count=8){
@@ -4486,7 +4580,7 @@ function compareWorkshop(box,lab,priority,f,t){
       ${plan.missing.length&&!plan.overflow?`<p class="gold">${craftPriceHeader(plan)}</p>
        ${plan.missing.map(m=>{
         const line=plan.priced.get(m.id),miss=plan.unpriced.get(m.id);
-        return `<div class="pair"><span>${m.need} × ${esc(m.name)}${'reserved' in m?' · Quest stock protected':''}<br><small>${line?coins(line.cost)+' · '+quoteSource(line.quote,m.id,c,line.count):miss?.reason==='over 1,000 units'?'Over 1,000 units · enter manual price':miss?.reason==='total too large'?'Total too large':'No saved price'}</small></span>${lookup('i'+m.id,'Sources')}</div>`
+        return `<div class="pair"><span>${m.need} × ${esc(m.name)}${'reserved' in m?' · Quest stock protected':''}<br><small>${line?coins(line.cost)+' · '+esc(quoteSource(line.quote,m.id,c,line.count)):miss?.reason==='over 1,000 units'?'Over 1,000 units · enter manual price':miss?.reason==='total too large'?'Total too large':'No saved price'}</small></span>${lookup('i'+m.id,'Sources')}</div>`
        }).join('')}`:''}
       ${plan.paused?'Resolve the paused order in Craft first.':'<button type="button" class="go" data-craft-set="'+i+'">Plan in Craft</button>'}</details>`
     }).join('')+(rows.length>count?'<button type="button" data-more-sets>Show more</button>':'');
@@ -4624,12 +4718,15 @@ function runSpells(form){
  lastSpellRun=new Map(values);
  // Disabled controls do not enter FormData. Keep them for tab restoration.
  for(const input of form.querySelectorAll('#mixFields [name],#manualUse input,input[name^=move],input[name=seconds]'))lastSpellRun.set(input.name,input.value);
+ for(const cb of form.querySelectorAll('input[data-world-buff]'))lastSpellRun.set(cb.name,cb.checked?'1':'0');
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
  f.savedKnowledge=saved.knowledge;
+ f.savedIntellectPct=saved.intellectPct;
+ f.savedManaPct=saved.manaPct;
  if(f.useCriticals){const c=spellCriticals(data.meter?.fights||[],lab.spells,saved);f.rankCrit=c.rates;f.familyCrit=c.byName}
  if(f.useOutcomes){const o=spellOutcomes(data.meter?.fights||[],lab.spells,saved);f.rankMiss=o.rates;f.familyMiss=o.byName}
  if(f.useSource===100&&lab.trinkets)f.autoUses=lab.trinkets;
@@ -4643,10 +4740,19 @@ function runSpells(form){
   useRecordedPlan(f,plan)
  }else f.mix=fightMix(f);
  f.effects={};
- for(const [key,opts] of Object.entries(lab.effects.groups)){
+ for(const [key,opts] of Object.entries(lab.effects?.groups||{})){
   const chosen=opts.find(x=>x.id===f['aura_'+key]);
   if(chosen)f.effects[key]=chosen;
  }
+ const activeWbs=[];
+ for(const wb of worldBuffEntries(lab.effects)){
+  if(form.elements.namedItem('wb_'+wb.slug)?.checked){
+   f.effects['wb_'+wb.slug]={...wb,worldBuff:true};
+   activeWbs.push(wb.name)
+  }
+ }
+ const wbWarn=$('worldBuffWarn');
+ if(wbWarn)wbWarn.hidden=!activeWbs.length;
  const fight=data.meter?.fights?.[f.pull];
  const source=fight&&fromEncounter(fight,lab.spells,priority);
  const schools={2:'Holy',4:'Fire',8:'Nature',16:'Frost',32:'Shadow',64:'Arcane'};
@@ -4687,6 +4793,7 @@ function runSpells(form){
   trial?talentEffects(trial.ranks,lab.modifiers):saved;
  if(f.rankCrit)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded crit · ${priority.filter(s=>f.rankCrit[s.id]).map(s=>esc(s.name)+' R'+s.rank+' ('+Object.keys(f.rankCrit[s.id]).join(', ')+')').join(' · ')||'No selected ranks qualify'}. Other effects use manual Crit.${f.effects.moonkin?' Moonkin Aura adds to recorded rates. Check for overlap.':''}</p>`);
  if(f.rankMiss)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded miss rates · ${lab.spells.filter(s=>f.rankMiss[s.id]!=null).map(s=>esc(s.name)+' R'+s.rank).join(', ')}. Other ranks use manual Miss.</p>`);
+ if(activeWbs.length)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="warnBox" data-rate-note>Active world buffs in this run: ${esc(activeWbs.join(', '))}. Active sheet stats may already include these buffs — check base mana, crit and spell power to avoid double-counting.</p>`);
  const pool=values.get('pool');
  if(pool==='workshop')return compareWorkshop(box,lab,priority,f,t);
  if(pool==='questPreview')return previewQuests(box,lab,priority,f,t);
@@ -4732,6 +4839,7 @@ function runSpells(form){
  const targetLeader=rows.find(r=>r.set.items.some(i=>i.bag==null));
  if(bagLeader)leaders.push(['Bag alternative',bagLeader]);
  if(targetLeader)leaders.push(['Target alternative',targetLeader]);
+ const equippedSetup={...f,mana:current.mana,power:current.power,mp5:current.mp5,trinketActive:current.trinketActive};
  const setup={...f,mana:best.mana,power:best.power,mp5:best.mp5,trinketActive:best.trinketActive};
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
@@ -4766,8 +4874,8 @@ function runSpells(form){
  <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
  <h3>Selected priority</h3>
  ${best.set.items.length?'<button type="button" data-track-fixed>Track this set in Routes</button>':''}
- ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
- ${!f.multi&&fight?.casts&&fight.duration_ms===Math.round(f.seconds*1000)?openerComparison(fight,castSequence(priority,f,t)):''}
+ ${chain?pullPanel(chain,best,current,priority,equippedSetup,t):durationPanel(f,report,owned)}
+ ${!f.multi&&fight?.casts&&fight.duration_ms===Math.round(f.seconds*1000)?openerComparison(fight,castSequence(priority,equippedSetup,t)):''}
  ${watched?`<p>Tracked targets · ${watched.flatMap(g=>g.options).length} eligible from ${trackedIds.length} tracked IDs. Includes all eligible bag swaps. Targets come from the current caster shortlist and supported recipes. ${inventory.bags&&inventory.equipped?'Matches in the save are excluded.':'Inventory incomplete. Unmatched items may already be owned.'} Catalogue filters do not apply.</p>`:''}
  ${pool==='craft'?'<p>Saved recipes only · one supported output at a time, including items outside the catalogue shortlist. Bag copies take priority. Check materials and cooldowns in Craft.</p>':''}
  ${report.targets?upgradeBoard(report,owned,lab.bags,f):''}
@@ -4780,7 +4888,7 @@ function runSpells(form){
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
  if(chain){
-  bindRestSearch(box,priority,f,setup,t,chain,best===current,wide);
+  bindRestSearch(box,priority,equippedSetup,setup,t,chain,best===current,wide);
   bindGearPace(box,priority,f,t,chain,report,owned,wide?widePool:null)
  }
  bindDamageTrials(box,priority,f,t,leaders);
@@ -5197,6 +5305,8 @@ document.addEventListener('click',e=>{
  set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
  for(const key of ['buff','vulnerability','phaseFor','awayFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
+ for(const cb of form.querySelectorAll('input[data-world-buff]'))cb.checked=false;
+ const warn=$('worldBuffWarn');if(warn)warn.hidden=true;
  toggleTrinket(form);
  showEntryMana(form);
  $('spellResult').textContent='Compare again to update the results.';
@@ -5291,6 +5401,7 @@ const sourceParts=new Set();
 const manualPrices=new Map();
 let preferCost=false;
 let includeHistory=true;
+let includeAuction=false;
 function recipeActions(itemId){
  return data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===itemId).map(r=>
   `<p>${esc(r.name)} · recipe #${r.id} · ${r.ready?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>${btn('Plan materials','planRecipe'+r.id)}`).join('')
@@ -5643,6 +5754,7 @@ function stalledTargets(q,history){
  return rows
 }
 function questWatch(){
+ if(typeof hintAllowed==='function'&&!hintAllowed('quest_routes'))return '';
  const rows=data.quests.flatMap(q=>stalledTargets(q,data.unchangedObjectives));
  if(!rows.length)return '';
  rows.sort((a,b)=>a.same.since.localeCompare(b.same.since)||b.same.saves-a.same.saves);
@@ -5897,9 +6009,9 @@ function instanceTrip(area,chosen,gate){
  let out='';
  if(orderedSteps.length&&gate?.spot?.[4]){
   const stops=[...orderedSteps,{name:'Entrance '+gate.name,spot:gate.spot}];
-  out+=`<p class="gold">Before the entrance · ${orderedSteps.length} pickup ${orderedSteps.length===1?'stop':'stops'}</p>
-  ${orderedSteps.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
-  <p>${stops.length}. ${esc(gate.name)} · ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
+  out+=`<p class="gold"><span class="verb verb-pickup">Pick up</span> Before the entrance · ${orderedSteps.length} pickup ${orderedSteps.length===1?'stop':'stops'}</p>
+  ${orderedSteps.map((s,i)=>`<p>${i+1}. <span class="verb verb-pickup">Pick up</span> ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+  <p>${stops.length}. <span class="verb verb-entrance">Entrance</span> ${esc(gate.name)} · ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
   ${routeBook(stops)}`
  }else if(orderedSteps.length){
   out+='<small>No mapped outdoor entrance for this pickup route.</small>'
@@ -5907,8 +6019,8 @@ function instanceTrip(area,chosen,gate){
   out+='<small>Tick a possible pickup to add a stop before the entrance.</small>'
  }
  if(orderedReturns.length){
-  out+=`<p class="gold">After the run · ${orderedReturns.length} return ${orderedReturns.length===1?'contact':'contacts'}</p>
-  ${orderedReturns.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} ${fmt(s.spot[2])}, ${fmt(s.spot[3])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+  out+=`<p class="gold"><span class="verb verb-turnin">Turn in</span> After the run · ${orderedReturns.length} return ${orderedReturns.length===1?'contact':'contacts'}</p>
+  ${orderedReturns.map((s,i)=>`<p>${i+1}. <span class="verb verb-turnin">Turn in</span> ${esc(s.name)} · ${esc(s.spot[0])} ${fmt(s.spot[2])}, ${fmt(s.spot[3])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
   ${routeBook(orderedReturns,'turnin')}`
  }
  return out
@@ -5978,16 +6090,52 @@ function instanceLoot(area,name,views,level,goal,inventory){
   return a.item.name.localeCompare(b.item.name)
  })
 }
+let instanceRole='';
+const cueRoles=[['all','All roles'],['tank','Tank'],['healer','Healer'],['caster','Caster DPS'],['melee','Melee DPS']];
+function defaultInstanceRole(goal){
+ return ['tank','healer','caster','melee'].includes(goal)?goal:'all'
+}
+function instanceCueEntry(area){
+ const root=data?.instanceCues?.instances||data?.instanceCues;
+ const entry=root?.[String(area)]??root?.[area];
+ if(!entry)return null;
+ if(Array.isArray(entry))return {cues:entry};
+ return Array.isArray(entry.cues)?entry:null
+}
+function cueMatchesRole(cue,role){
+ if(!role||role==='all')return true;
+ const r=String(cue?.role||'all').toLowerCase();
+ if(r==='all'||r===role)return true;
+ return r==='dps'&&(role==='caster'||role==='melee')
+}
+function instanceCuesBlock(area,role){
+ if(typeof hintAllowed==='function'&&!hintAllowed('instance_cues'))return '';
+ const entry=instanceCueEntry(area);
+ if(!entry?.cues?.length)return '';
+ const list=entry.cues.filter(c=>cueMatchesRole(c,role));
+ const sib=data?.siblingAddons?.detected||data?.siblingAddons;
+ const activeTimer=v=>v===true||(v&&typeof v==='object'&&(v.enabled===true||(v.installed&&v.enabled!==false)));
+ const hasTimerAddon=Boolean(sib&&(activeTimer(sib.DBM)||activeTimer(sib.BigWigs)));
+ const roleName=cueRoles.find(([k])=>k===role)?.[1]||'All roles';
+ return `<div class="divider" data-instance-cues="${area}"><div class="pair"><h4>Pre-run preparation cues · ${esc(roleName)}</h4>${tag('Pre-run reference · not live combat timers')}</div>
+ <small>Concise pre-run reminders only. Live combat timers stay with your encounter add-on.${hasTimerAddon?' Encounter add-on detected (DBM/BigWigs).':''}</small>
+ ${list.length?`<div class="list">${list.map(c=>`<div><div class="pair"><span>${tag(String(c.role||'all').toUpperCase())}${c.boss?' '+tag(c.boss):''} ${esc(c.action)}</span></div>
+  ${Array.isArray(c.prep_item_ids)&&c.prep_item_ids.length?`<div class="row">${c.prep_item_ids.map(id=>{const rec=book?.['i'+id];return (rec?lookup('i'+id,rec.name):tag('Item #'+id))+(typeof itemStorageBadges==='function'?' '+itemStorageBadges(id,inventory,false):'')}).join(' ')}</div>`:''}</div>`).join('')}</div>`:`<p><small>No specific ${esc(roleName.toLowerCase())} cues listed for this instance.</small></p>`}</div>`
+}
 function instanceJournal(area,gates,options={}){
  const {includeEntrance=false,includeLoot=false,goal=preset}=options;
+ const role=options.role||(instanceRole||defaultInstanceRole(goal));
  const {rows,returnStops}=instancePrep(library,area,new Set());
  const mappedGates=(gates||[]).filter(g=>g.spot?.[4]);
  const loot=includeLoot?instanceLoot(area,mappedGates[0]?.name||gates?.[0]?.name,data.views,L,goal,inventory):[];
- if(!rows.length&&!loot.length)return '';
+ const cuesHtml=instanceCuesBlock(area,role);
+ const cueCount=cuesHtml?instanceCueEntry(area).cues.filter(c=>cueMatchesRole(c,role)).length:0;
+ if(!rows.length&&!loot.length&&!cuesHtml)return '';
  const logged=rows.filter(r=>r.q.state).length;
  const parts=[];
  if(rows.length)parts.push(`${logged} in log · ${rows.length-logged} to check`);
  if(includeLoot&&loot.length)parts.push(`${loot.length} ${esc(goal)} ${loot.length===1?'drop':'drops'}`);
+ if(cueCount)parts.push(`${cueCount} pre-run ${cueCount===1?'cue':'cues'}`);
  const showRoute=rows.some(r=>r.pickup)||returnStops.length>0;
  const renderPrereqs=prereqs=>{
   if(!prereqs.length)return '';
@@ -5997,21 +6145,22 @@ function instanceJournal(area,gates,options={}){
  };
  const renderReturns=returns=>{
   if(!returns.length)return '';
-  return `<div><small>Return to · ${returns.map(r=>esc(r.name)+(r.inside?' (inside dungeon)':r.spot?.[0]?' · '+esc(r.spot[0])+' '+fmt(r.spot[2])+', '+fmt(r.spot[3]):'')).join(' / ')}</small></div>`
+  return `<div><small><span class="verb verb-turnin">Turn in</span> Return to · ${returns.map(r=>esc(r.name)+(r.inside?' (inside dungeon)':r.spot?.[0]?' · '+esc(r.spot[0])+' '+fmt(r.spot[2])+', '+fmt(r.spot[3]):'')).join(' / ')}</small></div>`
  };
  return `<details data-prep="${area}"><summary>${includeEntrance||includeLoot?'Run prep':'Dungeon quests'} · ${parts.join(' · ')}</summary>
- ${includeEntrance&&mappedGates.length?`<div class="list">${mappedGates.map(g=>`<div><p class="gold">Entrance · ${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</p>
+ ${includeEntrance&&mappedGates.length?`<div class="list">${mappedGates.map(g=>`<div><p class="gold"><span class="verb verb-entrance">Entrance</span> Entrance · ${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</p>
   ${g.key?btn('Copy entrance','vendorGate'+g.key)+' ':''}${routeBook([{name:'Entrance '+g.name,spot:g.spot}])}</div>`).join('')}</div>`:''}
+ ${cuesHtml}
  ${rows.length?`<p>Guide area matches. Check completed quests, requirements and group access in game. Only single mapped starts without known prerequisites enter the pickup route; single outdoor return contacts enter the post-run route.</p>
  ${rows.some(r=>r.pickup)?`<div class="tools">${btn('Select all pickups','pickInstanceAll')} ${btn('Clear pickups','pickInstanceNone')}</div>`:''}
  ${rows.map(({key,q,pickup,reason,contact,prereqs,returns})=>`<div class="pair"><div>
- ${pickup?`<label><input type="checkbox" data-pickup="${key}"> ${esc(q.name)}</label>`:`<b>${esc(q.name)}</b>`}
+ ${pickup?`<label><input type="checkbox" data-pickup="${key}"> <span class="verb verb-pickup">Pick up</span> ${esc(q.name)}</label>`:`<b>${esc(q.name)}</b>`}
  <br><small>${esc(reason)}${q.level?' · Level '+q.level+'+':''}${pickup?' · '+esc(contact.name)+' · '+esc(contact.spot[0]):''}</small>
  ${renderPrereqs(prereqs)}${renderReturns(returns)}</div>
  <div>${q.state&&data.quests.some(r=>r.matched&&'q'+r.id===key)?btn('Quest help','helpQuest'+key.slice(1)):''} ${lookup(key,'Guide')}</div></div>`).join('')}
  ${showRoute?`${mappedGates.length>1&&rows.some(r=>r.pickup)?`<label>Entrance <select data-pickup-gate>${mappedGates.map((g,i)=>`<option value="${i}">${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</option>`).join('')}</select></label>`:''}
  <div data-pickup-route>${instanceTrip(area,new Set(),mappedGates[0])}</div>`:''}`:''}
- ${includeLoot&&loot.length?`<h4>Relevant loot · ${esc(goal)} · Level ${L}</h4>
+ ${includeLoot&&loot.length?`<h4><span class="verb verb-loot">Loot</span> Relevant loot · ${esc(goal)} · Level ${L}</h4>
  <div class="list">${loot.map(({slot,item:c,wornInSlot,unscored,bosses,delta})=>`<div><div class="pair"><span>${esc(names[slot])} · <b>${esc(c.name)}</b>
   <br><small>${esc(bosses.join(' / ')||'Check drop source')} · Level ${fmt(c.level)}</small></span>
   ${wornInSlot?'<strong class="mint">Equipped</strong>':unscored?'<strong class="gold">Gain hidden · effect unscored</strong>':`<strong class="${delta>0?'mint':delta<0?'neg':''}">${delta==null?'Score unavailable':signed(delta)+' pts'}</strong>`}</div>
@@ -6022,6 +6171,7 @@ let instanceGoal='';
 function instanceDirectory(open=false){
  const goals=Object.keys(data.views||{});
  const goal=data.views?.[instanceGoal]?instanceGoal:preset;
+ const role=instanceRole||defaultInstanceRole(goal);
  const groups=new Map();
  for(const [key,gate] of Object.entries(library.entrances||{})){
   if(!gate.spot?.[4])continue;
@@ -6030,16 +6180,19 @@ function instanceDirectory(open=false){
  }
  const allGroups=[...groups.values()];
  const hasQuests=area=>Boolean(library.instanceQuests?.[area]?.some(k=>book[k]&&!book[k].completed&&!book[k].titleMismatch));
- const active=allGroups.filter(gates=>hasQuests(gates[0].area)||
+ const cuesAllowed=typeof hintAllowed!=='function'||hintAllowed('instance_cues');
+ const hasCues=area=>cuesAllowed&&Boolean(instanceCueEntry(area)?.cues?.length);
+ const active=allGroups.filter(gates=>hasQuests(gates[0].area)||hasCues(gates[0].area)||
   instanceLoot(gates[0].area,gates[0].name,data.views,L,goal,inventory).length>0)
   .sort((a,b)=>a[0].name.localeCompare(b[0].name));
  const anyMatch=active.length>0||allGroups.some(gates=>goals.some(g=>
   instanceLoot(gates[0].area,gates[0].name,data.views,L,g,inventory).length>0));
  if(!anyMatch&&!open)return '';
+ const anyCues=allGroups.some(gates=>hasCues(gates[0].area));
  return `<details id="instanceDirectory"${open?' open':''}><summary>Dungeon and raid prep · ${active.length} ${active.length===1?'location':'locations'}</summary>
- <div class="tools"><label>Loot goal <select id="instanceGoal">${opts(goals.map(k=>[k,k[0].toUpperCase()+k.slice(1)]),goal)}</select></label></div>
- <small>Bundles each dungeon’s outdoor entrance, quests, prerequisites, return contacts and shortlisted drops for your saved level. Confirm lockouts, drops and group needs in game.</small>
- ${active.length?active.map(gates=>`<article><h3>${esc(gates[0].name)}</h3>${instanceJournal(gates[0].area,gates,{includeEntrance:true,includeLoot:true,goal})}</article>`).join(''):`<p>No dungeon quests or shortlisted ${esc(goal)} drops at saved level ${L}. Choose another loot goal above.</p>`}</details>`
+ <div class="tools"><label>Loot goal <select id="instanceGoal">${opts(goals.map(k=>[k,k[0].toUpperCase()+k.slice(1)]),goal)}</select></label>${anyCues?`<label>Cue role <select id="instanceRole">${opts(cueRoles,role)}</select></label>`:''}</div>
+ <small>Bundles each dungeon’s outdoor entrance, pre-run reference cues, quests, prerequisites, return contacts and shortlisted drops for your saved level. Confirm lockouts, drops and group needs in game.</small>
+ ${active.length?active.map(gates=>`<article><h3>${esc(gates[0].name)}</h3>${instanceJournal(gates[0].area,gates,{includeEntrance:true,includeLoot:true,goal,role})}</article>`).join(''):`<p>No dungeon quests or shortlisted ${esc(goal)} drops at saved level ${L}. Choose another loot goal above.</p>`}</details>`
 }
 function questPreviewButton(){
  return data.lab?.questPreviews?.length?btn('Simulate future quest rewards','questPreviewSim','go'):''
@@ -6133,8 +6286,8 @@ function zonePlanner(){
  </svg></div>`)}
  <small>Route detail · north up · ${origin?'From saved position':'Free start · no saved position in this zone'} · ${exact?'Shortest line through the listed spot choices':'Nearest stops or original order'}.
  ${baseline>0?'Map distance · '+fmt(baseline)+' → '+fmt(distance)+' units. ':''}Straight lines ignore terrain and travel time.</small></div>
- <div><ol>${steps.map(p=>`<li><b>${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)} ${p.alternate?tag('Alternate '+p.alternate):''}
- <p>${p.quests.map(q=>esc(q.title)+' · '+esc(q.target)+(q.remaining?' × '+q.remaining:'')).join('<br>')}</p></li>`).join('')}</ol></div></div>
+ <div><ol>${steps.map(p=>{const vk=p.quests?.some(q=>q.category==='object')&&!p.quests.some(q=>q.category==='monster')?'gather':'loot';return `<li><span class="verb verb-${vk}">${vk==='gather'?'Gather':'Loot'}</span> <b>${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)} ${p.alternate?tag('Alternate '+p.alternate):''}
+ <p>${p.quests.map(q=>esc(q.title)+' · '+esc(q.target)+(q.remaining?' × '+q.remaining:'')).join('<br>')}</p></li>`}).join('')}</ol></div></div>
  ${routeBook(steps,'objective')||'<p>Route too large. Select fewer quests.</p>'}`:'<p>Select a quest to build the route.</p>'}
  ${trip.extra?tag(trip.extra+' stops beyond the objective trail limit'):''}</article>`
 }
@@ -6544,7 +6697,7 @@ function auctionPanel(scope,steps,unmapped){
  <div class="tools">${gaps.length?btn('No stop only','auctionGaps'):''} ${btn('All supplies','auctionAll')} ${btn('Clear','auctionClear')}</div>
  <div class="grid">${rows.map(m=>`<label><input type="checkbox" value="${esc(m.term)}" ${m.gap?'data-gap':''} ${!m.term?'disabled':selected.includes(m)?'checked':''}>
  ${esc(m.need+' × '+m.name+' #'+m.id)} <small>${!m.term?'Check name manually':m.gap?'No stop':esc(m.method)}</small></label>`).join('')}</div>
- <p>Auctionator → Shopping → Import. A matching list name replaces its contents. Check the name before import.</p>
+ ${typeof hintAllowed==='function'&&!hintAllowed('ah_quotes')?'<small>Auctionator import tip hidden by Companion preferences.</small>':'<p>Auctionator → Shopping → Import. A matching list name replaces its contents. Check the name before import.</p>'}
  <div class="tools"><button type="button" class="go" data-act="auctionCopy">Copy Auctionator list · ${selected.length}</button><small role="status"></small></div>
  <textarea readonly rows="2" aria-label="Auctionator import">${esc(auctionCode(scope,selected.map(m=>m.term)))}</textarea>
  </details>`
@@ -6600,7 +6753,7 @@ function supplyPanel(stock,shops,quest=null){
  ${auctionPanel(scope||'Craft',steps,unmapped)}
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
- ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
+ ${items.map(m=>`<div class="label">${typeof verbBadge==='function'?verbBadge(m.method,m.method):esc(m.method)}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
  ${steps.length?`<p class="gold">Mapped items · ${steps.reduce((n,s)=>n+s.items.length,0)}${unmapped.length?' · No selected stop for '+unmapped.length+' more. Check the list below.':''}${unknown.length?' · Unknown stock for '+unknown.length+'.':''}</p>`:''}
  ${routeBook(steps,'supply')}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
@@ -6689,18 +6842,28 @@ function formatQuoteDate(date,age){
 }
 function quoteSource(quote,id,c,count){
  if(quote.manual)return count+' at your unit price';
+ if(quote.bundles?.[0]?.auction){
+  const days=c?.auctionAges?.[id]??quote.bundles[0].ageDays;
+  const age=days!=null?days+'d old':'age unknown';
+  return count+' × '+coins(quote.bundles[0].price)+' · Auctionator scan · '+age+(c?.auctionMeta?.realm?' · '+c.auctionMeta.realm:'')+' (reference only)'
+ }
  const dated=c?.historyEnabled&&c.dates?.[id];
  return quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+
   ' · '+(quote.units-count)+' spare · '+(dated?formatQuoteDate(dated,c.ages?.[id]):'current save')
 }
 function basketQuoteSummary(bill,c){
- const dated=[];
- if(c?.historyEnabled)for(const line of bill.lines){
-  if(line.quote.manual||!c.dates?.[line.id])continue;
-  dated.push({id:line.id,name:line.name,date:c.dates[line.id],age:c.ages?.[line.id]??null})
+ const dated=[],auctionLines=[];
+ for(const line of bill.lines){
+  if(line.quote.manual)continue;
+  if(line.quote.bundles?.[0]?.auction){
+   auctionLines.push({id:line.id,name:line.name,ageDays:c?.auctionAges?.[line.id]??line.quote.bundles[0].ageDays??null});
+   continue
+  }
+  if(c?.historyEnabled&&c.dates?.[line.id])dated.push({id:line.id,name:line.name,date:c.dates[line.id],age:c.ages?.[line.id]??null})
  }
  const oldest=dated.reduce((a,b)=>!a||(b.age??-1)>(a.age??-1)?b:a,null);
- return {dated,oldest}
+ const oldestAuction=auctionLines.reduce((a,b)=>!a||(b.ageDays??-1)>(a.ageDays??-1)?b:a,null);
+ return {dated,oldest,auctionLines,oldestAuction}
 }
 function craftPriceHeader(plan){
  const unpriced=plan.bill.unpriced.filter(u=>u.reason!=='unknown stock');
@@ -6709,7 +6872,8 @@ function craftPriceHeader(plan){
   plan.bill.lines.length?'Known subtotal '+coins(plan.bill.total)+(unpriced.length?' · '+unpriced.length+' unpriced':''):
   unpriced.length&&unpriced.every(u=>u.reason==='no price')?'No saved prices ('+unpriced.length+' unpriced)':
   'Incomplete prices'+(unpriced.length?' ('+unpriced.length+' unpriced)':'');
- return `Shopping list · ${fmt(plan.units)} ${plan.units===1?'unit':'units'} · ${summary}${plan.oldest?' · oldest quote '+formatQuoteDate(plan.oldest.date,plan.oldest.age):''}`
+ const aucNote=plan.auctionLines?.length?' · Auctionator scan'+(plan.oldestAuction?.ageDays!=null?' · '+plan.oldestAuction.ageDays+'d old':''):'';
+ return `Shopping list · ${fmt(plan.units)} ${plan.units===1?'unit':'units'} · ${summary}${plan.oldest?' · oldest quote '+formatQuoteDate(plan.oldest.date,plan.oldest.age):''}${aucNote}`
 }
 function craftPriceSummary(upgrades,c){
  if(!upgrades.length)return {note:'',needPrices:false};
@@ -6723,11 +6887,15 @@ function craftPriceSummary(upgrades,c){
  const allNoPrice=list.every(u=>u.reason==='no price');
  const labels=list.map(u=>u.reason==='no price'?u.name:u.name+' ('+u.reason+')');
  const oldest=upgrades.flatMap(p=>p.plan.dated).reduce((a,b)=>!a||(b.age??-1)>(a.age??-1)?b:a,null);
+ const oldestAuction=upgrades.flatMap(p=>p.plan.auctionLines||[]).reduce((a,b)=>!a||(b.ageDays??-1)>(a.ageDays??-1)?b:a,null);
  const excludedSaved=!c.historyEnabled?list.filter(u=>u.reason==='no price'&&c.dates?.[u.id]).length:0;
+ const excludedAuction=!c.auctionEnabled?list.filter(u=>u.reason==='no price'&&c.auctionOffers?.[u.id]).length:0;
  const note=`${priced} of ${upgrades.length} eligible ${upgrades.length===1?'upgrade':'upgrades'} fully priced`+
   (labels.length?` · ${allNoPrice?'Missing prices':'Unpriced'}: ${esc(labels.slice(0,8).join(', '))}${labels.length>8?' +'+(labels.length-8)+' more':''}`:'')+
   (oldest?` · Uses saved shop quotes (oldest ${formatQuoteDate(oldest.date,oldest.age)})`:
-   excludedSaved?` · ${excludedSaved} saved shop ${excludedSaved===1?'quote':'quotes'} excluded in Craft`:'');
+   excludedSaved?` · ${excludedSaved} saved shop ${excludedSaved===1?'quote':'quotes'} excluded in Craft`:'')+
+  (oldestAuction?` · Uses Auctionator scan${oldestAuction.ageDays!=null?' · '+oldestAuction.ageDays+'d old':''} (reference only)`:
+   excludedAuction?` · ${excludedAuction} Auctionator scan ${excludedAuction===1?'price':'prices'} available in Craft`:'');
  return {note,needPrices:list.length>0}
 }
 function skillDifficulty(r){
@@ -6787,7 +6955,7 @@ function craftSetPlan(items,c,orders,expand,banks,source,reserve,manual,pausedOr
  const price=bill.unknown||overflow?null:bill.total;
  const priced=new Map(bill.lines.map(l=>[l.id,l]));
  const unpriced=new Map(bill.unpriced.map(u=>[u.id,u]));
- const {dated,oldest}=basketQuoteSummary(bill,c);
+ const {dated,oldest,auctionLines,oldestAuction}=basketQuoteSummary(bill,c);
  const state=blocked.length?'Blocked':unknown.length?'Check in game':units?'Materials needed':
    withdrawals.length?'Withdraw first':parts.length?'Make parts first':'Ready in bags';
  function conflicts(swaps){
@@ -6800,7 +6968,7 @@ function craftSetPlan(items,c,orders,expand,banks,source,reserve,manual,pausedOr
   }
   return false
  }
- return {state,blocked,unknown,missing,units,price,overflow,bill,priced,unpriced,dated,oldest,withdrawals,parts,conflicts,paused}
+ return {state,blocked,unknown,missing,units,price,overflow,bill,priced,unpriced,dated,oldest,auctionLines,oldestAuction,withdrawals,parts,conflicts,paused}
 }
 function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attempts,level){
  const recipes=[...c.recipes,...(c.components||[])];
@@ -6919,7 +7087,7 @@ function coins(value){
  const g=Math.floor(value/10000),s=Math.floor(value/100)%100;
  return (g?g+'g ':'')+(s?s+'s ':'')+(value%100)+'c'
 }
-function pricedCrafts(c,enabled,now){
+function pricedCrafts(c,enabled,now,useAuction=false){
  const offers={...c.offers},dates={},ages={};
  for(const [id,[at,...rows]] of Object.entries(c.previousOffers||{})){
   if(offers[id]||at>now||now-at>7*86400||!rows.length)continue;
@@ -6931,30 +7099,66 @@ function pricedCrafts(c,enabled,now){
  for(const [id,pin] of Object.entries(c.shopPins||{})){
   if(offers[id]&&pin.at<=now&&now-pin.at<=7*86400)shops[id]=pin
  }
- return {...c,offers,dates,ages,shops,historyEnabled:!!enabled}
+ const rawAuction=c.auctionPrices,auctionOffers={},auctionAges={};
+ const auctionMeta=rawAuction?{
+  realm:String(rawAuction.realm||rawAuction.realm_key||''),
+  scannedDay:rawAuction.scannedDay??null,
+  ageDays:Number.isFinite(rawAuction.ageDays)?rawAuction.ageDays:null,
+  observedAt:Number.isFinite(rawAuction.observed_at)?rawAuction.observed_at:null
+ }:null;
+ if(rawAuction){
+  const source=rawAuction.items&&typeof rawAuction.items==='object'?rawAuction.items:
+   rawAuction.prices&&typeof rawAuction.prices==='object'?rawAuction.prices:null;
+  if(source)for(const [id,val] of Object.entries(source)){
+   const price=typeof val==='object'?Number(val?.min_copper??val?.price):Number(val);
+   if(!Number.isSafeInteger(price)||price<=0)continue;
+   const days=typeof val==='object'&&Number.isFinite(val?.age_days)?val.age_days:
+    auctionMeta.ageDays!=null?auctionMeta.ageDays:
+    auctionMeta.observedAt!=null&&now>=auctionMeta.observedAt?Math.floor((now-auctionMeta.observedAt)/86400):null;
+   auctionAges[id]=days;
+   if(!offers[id]){
+    const row=[{slot:0,size:1,price,auction:true,ageDays:days}];
+    auctionOffers[id]=row;
+    if(useAuction)offers[id]=row
+   }
+  }
+ }
+ return {...c,offers,dates,ages,shops,auctionOffers,auctionAges,auctionMeta,historyEnabled:!!enabled,auctionEnabled:!!useAuction}
 }
 function materialPrices(c,stock){
  const items=new Map();
  for(const r of [...c.recipes,...(c.components||[])])for(const m of r.materials)items.set(m.id,m.name||'Item #'+m.id);
  if(!items.size)return '';
  const offers=c.offers||{},bill=shoppingCost(stock,offers,manualPrices);
- const {dated,oldest}=basketQuoteSummary(bill,c);
- const editor=[...items].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>
-  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}${c.dates?.[id]&&c.historyEnabled?' · '+formatQuoteDate(c.dates[id],c.ages?.[id]):''}</small>
-  <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`).join('');
+ const {dated,oldest,auctionLines,oldestAuction}=basketQuoteSummary(bill,c);
+ const merchantCount=Object.values(offers).filter(rows=>!rows?.[0]?.auction).length;
+ const auctionUsed=Object.values(offers).filter(rows=>rows?.[0]?.auction).length;
+ const auctionAvail=Object.keys(c.auctionOffers||{}).length;
+ const editor=[...items].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>{
+  const cur=offers[id],auc=c.auctionOffers?.[id]?.[0],days=c.auctionAges?.[id];
+  const line=cur?.[0]?.auction?coins(cur[0].price)+' · Auctionator scan'+(days!=null?' · '+days+'d old':''):
+   cur?cur.map(x=>x.size+' for '+coins(x.price)).join(' · ')+(c.dates?.[id]&&c.historyEnabled?' · '+formatQuoteDate(c.dates[id],c.ages?.[id]):''):
+   auc?'No merchant offer · Auctionator scan '+coins(auc.price)+(days!=null?' · '+days+'d old':'')+' (off)':'No saved offer';
+  return `<label>${esc(name)} #${id}<br><small>${esc(line)}</small>
+  <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`
+ }).join('');
  const savedCount=Object.keys(c.dates||{}).length;
- return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(Object.keys(offers).length+' merchant items · '+manualPrices.size+' manual')}</div>
+ const scanAge=c.auctionMeta?.ageDays??Object.values(c.auctionAges||{}).find(v=>v!=null)??null;
+ return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(merchantCount+' merchant items'+(auctionUsed?' · '+auctionUsed+' Auctionator scan':'')+' · '+manualPrices.size+' manual')}</div>
  <p>Capture with the merchant goods tab open. Only unlimited coin offers count. Check stock and prices before travel.</p>
  ${savedCount?`<p class="gold">${savedCount} saved shop ${savedCount===1?'quote':'quotes'} · up to seven days old · ${c.historyEnabled?'included':'excluded'}</p>
  ${btn(c.historyEnabled?'Use current save only':'Include saved shop quotes','priceHistory')}`:''}
+ ${auctionAvail?`<p class="gold">${auctionAvail} Auctionator scan ${auctionAvail===1?'price':'prices'}${c.auctionMeta?.realm?' · '+esc(c.auctionMeta.realm):''}${scanAge!=null?' · '+scanAge+'d old':''} · ${c.auctionEnabled?'included as fallback after merchant quotes (never auto-buys)':'off by default'}</p>
+ ${btn(c.auctionEnabled?'Exclude Auctionator scan':'Use Auctionator scan fallback','priceAuction',c.auctionEnabled?'on':'')}`:''}
  <details><summary>Enter your own prices</summary>
  <p>Enter copper for one item. A manual price replaces all saved bundles for that item until you clear it or reload. Blank restores the saved offers.</p>
  <form id="priceForm"><div class="grid">${editor}</div><button class="go" type="submit">Apply prices</button></form></details>
  ${btn(preferCost?'Sort by difficulty':'Prefer lower cost','priceOrder')}
  ${basket.size?`<h3 class="gold">${bill.total==null?'Total too large':(bill.unknown?'Known subtotal':'Shopping total')+' · '+coins(bill.total)}</h3>
  ${oldest?`<p class="gold">Basket uses ${dated.length} saved shop ${dated.length===1?'quote':'quotes'} · oldest ${formatQuoteDate(oldest.date,oldest.age)}</p>`:''}
+ ${auctionLines.length?`<p class="gold">Basket uses ${auctionLines.length} Auctionator scan ${auctionLines.length===1?'price':'prices'}${oldestAuction?.ageDays!=null?' · oldest '+oldestAuction.ageDays+'d old':''} · fallback after merchant quotes, never auto-buys.</p>`:''}
  ${bill.unknown?`<p>${bill.unknown} ${bill.unknown===1?'material':'materials'} with unknown stock or cost: ${bill.unpriced.map(u=>esc(u.name)+' ('+u.reason+')').join(' · ')}. Merchant estimates cover up to 1,000 units per material.</p>`:''}
- ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quoteSource(quote,id,c,count)}</small></p>`).join('')}`:''}</article>`
+ ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${esc(quoteSource(quote,id,c,count))}</small></p>`).join('')}`:''}</article>`
 }
 function trainingPanel(){
  return `<article id="training"><h3>Plan a training batch</h3>
@@ -6978,7 +7182,7 @@ function bindTraining(panel){
   ready()
  };
  button.onclick=()=>{
-  const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000));
+  const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000),typeof includeAuction!=='undefined'&&includeAuction);
   const {state,trials}=trainingSearch(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,
    manualPrices,questReserve(craftReleased),Number(count.value),Number(level.value));
   button.disabled=true;
@@ -7218,7 +7422,7 @@ function workshop(){
   if(craftSave.notice===unsaved)$('craftSave')?.scrollIntoView({block:'center'})
  });
  craftSave.notice=unsaved;
- const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)),{stock,steps,overflow}=currentMaterials();
+ const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000),includeAuction),{stock,steps,overflow}=currentMaterials();
  const reserve=questReserve(craftReleased);
  const previews=c.recipes.map(r=>recipePreview(r,reserve));
  const opened=previews.find(r=>r.opened);
@@ -7380,7 +7584,8 @@ function planRanks(t,steps){
 function talentSearch(t,prefix,limit,rules,score,knowledge=false){
  // Legal continuations depend only on ranks. Keep the path with the best
  // intermediate scores when different orders reach the same allocation.
- const cache=new Map(),names=[...Object.keys(rules),'Ancestral Knowledge'];
+ const cache=new Map(),names=rules?.['Ancestral Knowledge']?Object.keys(rules):[...Object.keys(rules||{}),'Ancestral Knowledge'];
+ const hasRule=name=>{const list=rules?.[name];if(!list)return name==='Ancestral Knowledge'&&knowledge;if(!Array.isArray(list))return true;return list.some(e=>e.kind!=='intellectPct'||knowledge)};
  function* evaluate(steps){
   const ranks=planRanks(t,steps);
   const key=names.map(n=>ranks[n]||0).join('/');
@@ -7404,7 +7609,7 @@ function talentSearch(t,prefix,limit,rules,score,knowledge=false){
      const prior=next.get(key);
      if(prior&&prior.parentSum>=path.sum)continue;
      const {dps,items}=prior?.history.at(-1)??(yield* evaluate(steps));
-     const supported=!!rules[node.name]||node.name==='Ancestral Knowledge'&&knowledge;
+     const supported=hasRule(node.name);
      const step={name:node.name,rank:node.rank+1,dps,supported,items};
      next.set(key,{steps,history:[...path.history,step],dps,sum:path.sum+dps,
       parentSum:path.sum,omitted:path.omitted+Number(!supported)})
@@ -8157,13 +8362,335 @@ function refreshArmoury(selector){
  $('armoury').outerHTML=armouryPanel();
  document.querySelector(selector).focus({preventScroll:true})
 }
+const prefKey='azeroth.hints.v1.'+(inventory.scope||'default');
+const activityScopes=[['all','All activities'],['questing','Questing'],['dungeons','Dungeons'],['crafting','Crafting'],['atlas','Atlas']];
+const hintMeta=[['quest_routes','Quest & turn-in hints'],['instance_cues','Dungeon pre-run cues'],['rare_detours','Nearby rare detours'],['ah_quotes','Auctionator & shopping hints'],['bank_splits','Bank split & capture age hints']];
+const siblingDefs=[
+ {key:'Questie',hint:'quest_routes',note:'Suppress duplicate quest & turn-in banners'},
+ {key:'DBM',hint:'',note:'Live timers stay in DBM; pre-run cues remain'},
+ {key:'BigWigs',hint:'',note:'Live timers stay in BigWigs; pre-run cues remain'},
+ {key:'Baganator',hint:'bank_splits',note:'Suppress bank split & capture age banners'},
+ {key:'Bagnon',hint:'bank_splits',note:'Suppress bank split & capture age banners'},
+ {key:'Auctionator',hint:'ah_quotes',note:'Suppress basic AH paste reminders'},
+ {key:'TomTom',hint:'',note:'Waypoint arrow stays in TomTom'},
+ {key:'Plater',hint:'rare_detours',note:'Suppress nearby rare detour banners'},
+ {key:'AtlasLootClassic',hint:'',note:'Drop tables stay in AtlasLootClassic'}
+];
+const defaultPrefs=()=>({v:1,activity:'all',audio:false,hints:{quest_routes:true,instance_cues:true,rare_detours:true,ah_quotes:true,bank_splits:true},suppress_override:{}});
+let companionPrefs=defaultPrefs();
+function loadCompanionPrefs(){
+ companionPrefs=defaultPrefs();
+ try{
+  const raw=localStorage.getItem(prefKey);
+  if(!raw||raw.length>4096)return;
+  const parsed=JSON.parse(raw);
+  if(!parsed||typeof parsed!=='object')return;
+  if(activityScopes.some(([k])=>k===parsed.activity))companionPrefs.activity=parsed.activity;
+  companionPrefs.audio=Boolean(parsed.audio);
+  if(parsed.hints&&typeof parsed.hints==='object')for(const [k] of hintMeta)if(typeof parsed.hints[k]==='boolean')companionPrefs.hints[k]=parsed.hints[k];
+  if(parsed.suppress_override&&typeof parsed.suppress_override==='object')for(const [k,v] of Object.entries(parsed.suppress_override))if(['auto','force_show','force_hide'].includes(v))companionPrefs.suppress_override[k]=v
+ }catch{}
+}
+function saveCompanionPrefs(){
+ try{localStorage.setItem(prefKey,JSON.stringify(companionPrefs))}catch{}
+}
+function siblingAddonRows(){
+ const raw=data?.siblingAddons;
+ if(!raw)return [];
+ const source=raw.detected&&typeof raw.detected==='object'?raw.detected:raw;
+ const detected=new Map();
+ if(Array.isArray(source)){
+  for(const name of source)if(typeof name==='string')detected.set(name,{installed:true,enabled:null});
+ }else if(typeof source==='object'){
+  for(const [k,v] of Object.entries(source)){
+   if(v===true)detected.set(k,{installed:true,enabled:true});
+   else if(v&&typeof v==='object'&&(v.installed||v.enabled===true))detected.set(k,{installed:Boolean(v.installed??v.enabled),enabled:typeof v.enabled==='boolean'?v.enabled:null})
+  }
+ }
+ const rows=[];
+ for(const def of siblingDefs)if(detected.has(def.key))rows.push({...def,...detected.get(def.key)});
+ for(const [k,st] of detected)if(!siblingDefs.some(d=>d.key===k))rows.push({key:k,hint:'',note:'Detected sibling add-on',...st});
+ return rows
+}
+function hintAllowed(kind){
+ if(companionPrefs.hints[kind]===false)return false;
+ const matching=siblingAddonRows().filter(r=>r.hint===kind);
+ let forceShow=false;
+ for(const r of matching){
+  const mode=companionPrefs.suppress_override[r.key]||'auto';
+  if(mode==='force_hide')return false;
+  if(mode==='force_show')forceShow=true;
+ }
+ if(forceShow)return true;
+ const act=companionPrefs.activity;
+ if(act==='dungeons'&&['rare_detours','ah_quotes'].includes(kind))return false;
+ if(act==='crafting'&&['rare_detours','instance_cues'].includes(kind))return false;
+ if(act==='questing'&&['ah_quotes'].includes(kind))return false;
+ if(act==='atlas'&&['ah_quotes','instance_cues'].includes(kind))return false;
+ return true
+}
+function companionPrefsPanel(){
+ const siblings=siblingAddonRows();
+ const actLabel=activityScopes.find(([k])=>k===companionPrefs.activity)?.[1]||'All activities';
+ const hiddenCount=hintMeta.filter(([k])=>!hintAllowed(k)).length;
+ return `<details id="companionPrefs"><summary>Companion preferences · ${esc(actLabel)}${hiddenCount?' · '+hiddenCount+' hint '+(hiddenCount===1?'group':'groups')+' hidden':''}${siblings.length?' · '+siblings.length+' add-on'+(siblings.length===1?'':'s')+' detected':''}</summary>
+ <p>Filter hint banners for your current activity or suppress advice another add-on already gives. Audio stays off by default. Saved locally in this browser.</p>
+ <div class="tools">${activityScopes.map(([k,label])=>`<button type="button" data-pref-activity="${k}" class="${companionPrefs.activity===k?'on':''}" aria-pressed="${companionPrefs.activity===k}">${esc(label)}</button>`).join('')}</div>
+ <div class="tools">${hintMeta.map(([k,label])=>`<label><input type="checkbox" data-pref-hint="${k}" ${companionPrefs.hints[k]?'checked':''}> ${esc(label)}</label>`).join('')}</div>
+ ${siblings.length?`<div><div class="label">Detected sibling add-ons</div>
+ <div class="row">${siblings.map(r=>tag(r.key+' · '+(r.enabled===true?'enabled':r.enabled===false?'disabled':'installed'))).join('')}</div>
+ <div class="tools">${btn('Suppress duplicate hints for detected add-ons','prefSuppressDetected')} ${btn('Reset preferences','prefReset')}</div>
+ <div class="list">${siblings.filter(r=>r.hint).map(r=>{const mode=companionPrefs.suppress_override[r.key]||'auto';return `<div class="pair"><span><b>${esc(r.key)}</b><br><small>${esc(r.note)}</small></span><select data-pref-sibling="${esc(r.key)}" aria-label="${esc(r.key)} hint override">${opts([['auto','Auto'],['force_hide','Suppress duplicate hints'],['force_show','Always show']],mode)}</select></div>`}).join('')}</div></div>`:
+ `<div class="tools">${btn('Reset preferences','prefReset')}</div><small>No sibling add-ons detected in local Interface/AddOns.</small>`}</details>`
+}
+function parseStamp(value){
+ if(typeof value==='number'&&Number.isFinite(value))return value;
+ if(typeof value==='string'&&value){const ms=Date.parse(value);if(Number.isFinite(ms))return Math.floor(ms/1000)}
+ return null
+}
+function resetCountdown(seconds){
+ if(!Number.isFinite(seconds))return 'Reset unknown';
+ if(seconds<=0)return 'Projected reset passed (confirm in game)';
+ const d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);
+ return (d?d+'d ':'')+(h||d?h+'h ':'')+m+'m left · projected'
+}
+function normalizedLockouts(now=Math.floor(Date.now()/1000)){
+ const raw=data?.character?.saved_instances||data?.lockouts||data?.savedInstances||data?.saved_instances;
+ if(!raw)return null;
+ const list=Array.isArray(raw)?raw:Array.isArray(raw.entries)?raw.entries:raw.entries&&typeof raw.entries==='object'?Object.values(raw.entries):[];
+ const bosses=Array.isArray(raw.world_bosses)?raw.world_bosses:raw.world_bosses&&typeof raw.world_bosses==='object'?Object.values(raw.world_bosses):[];
+ const capTs=parseStamp(raw.captured_at||data?.captured_at),age=Number(raw.update_age_seconds)||0;
+ const mapRow=r=>{
+  const parsedResets=parseStamp(r.resets_at);
+  const resetAt=Number.isFinite(r.reset_at)?r.reset_at:parsedResets!=null?parsedResets:(capTs!=null&&Number.isFinite(r.reset_seconds)&&r.reset_seconds>=0?capTs+r.reset_seconds-age:null);
+  const remaining=resetAt!=null?resetAt-now:null;
+  return {...r,
+   difficulty_name:r.difficulty_name||r.difficulty||null,
+   encounter_total:r.encounter_total??r.num_encounters??null,
+   reported_encounter_progress:r.reported_encounter_progress??r.encounter_progress??null,
+   resetAt,remaining}
+ };
+ return {entries:list.map(mapRow),bosses:bosses.map(mapRow),age}
+}
+function lockoutsPanel(){
+ const info=normalizedLockouts();
+ if(!info||(!info.entries.length&&!info.bosses.length))return '';
+ const active=info.entries.filter(r=>r.locked!==false&&(r.remaining==null||r.remaining>0));
+ return `<section id="lockoutsPanel"><div class="pair"><h2>Instance lockouts</h2>${tag(active.length+' active · '+info.entries.length+' saved')}</div>
+ <p>Projected from the last save’s reset timers. Confirm live lockouts and extensions in game.</p>
+ <div class="list">${info.entries.map(r=>`<div><div class="pair"><span><b>${esc(r.name||'Instance')}</b> ${tag(r.is_raid?'Raid':'Dungeon')}${r.max_players?' '+tag(r.max_players+'p'):''}${r.extended?' '+tag('Extended'):''}${r.locked===false?' '+tag('Expired in save'):''}</span>
+  <strong class="${r.remaining!=null&&r.remaining<=0?'dim':'gold'}">${esc(resetCountdown(r.remaining))}</strong></div>
+  ${r.encounter_total>0&&r.reported_encounter_progress!=null?`<small>${fmt(r.reported_encounter_progress)} / ${fmt(r.encounter_total)} bosses recorded${r.difficulty_name?' · '+esc(r.difficulty_name):''}</small>${bar(100*r.reported_encounter_progress/r.encounter_total,'var(--gold)')}`:(r.difficulty_name?`<small>${esc(r.difficulty_name)}</small>`:'')}
+  </div>`).join('')}
+ ${info.bosses.map(b=>`<div><div class="pair"><span><b>${esc(b.name||'World boss')}</b> ${tag('World boss')}</span><strong class="gold">${esc(resetCountdown(b.remaining))}</strong></div></div>`).join('')}</div></section>`
+}
+function reputationPanel(){
+ const raw=data?.character?.reputation||data?.reputation||data?.reputations;
+ if(!raw)return '';
+ const list=Array.isArray(raw)?raw:Array.isArray(raw.entries)?raw.entries:raw.entries&&typeof raw.entries==='object'?Object.values(raw.entries):[];
+ if(!list.length)return '';
+ const ranks=['','Hated','Hostile','Unfriendly','Neutral','Friendly','Honored','Revered','Exalted'];
+ const norm=list.map(r=>{
+  const reaction=r.reaction??r.standing_id??0;
+  const standing=r.standing??r.current??null;
+  const threshold=r.threshold??r.min??null;
+  const next_threshold=r.next_threshold??r.max??null;
+  return {...r,reaction,standing,threshold,next_threshold}
+ });
+ const sorted=[...norm].sort((a,b)=>(b.watched?1:0)-(a.watched?1:0)||(b.reaction||0)-(a.reaction||0)||((b.standing||0)-(a.standing||0))||String(a.name||'').localeCompare(String(b.name||'')));
+ const rowHtml=r=>{
+  const label=r.renown?`Renown ${fmt(r.renown.level)}`:r.friendship?`Standing ${fmt(r.friendship.standing)}`:(r.standing_label||ranks[r.reaction]||'Unknown');
+  const span=r.span??(r.next_threshold!=null&&r.threshold!=null?r.next_threshold-r.threshold:0);
+  const earned=r.earned??(r.standing!=null&&r.threshold!=null?r.standing-r.threshold:0);
+  const pct=r.pct!=null?r.pct:r.reaction>=8?100:span>0?Math.max(0,Math.min(100,100*earned/span)):0;
+  const detail=r.capped||r.reaction>=8?'Exalted':span>0?`${fmt(earned)} / ${fmt(span)}`:`${fmt(r.standing)}`;
+  const colour=r.reaction>=7?'var(--mint)':r.reaction>=5?'var(--sky)':r.reaction<=3?'#ffa39b':'var(--gold)';
+  return `<div><div class="pair"><span><b>${esc(r.name||'Faction')}</b>${r.watched?' '+tag('Watched'):''}${r.at_war?' '+tag('At war'):''}${r.account_wide?' '+tag('Account-wide'):''}</span><small>${esc(label)} · ${esc(detail)}</small></div>${bar(pct,colour)}</div>`
+ };
+ const head=sorted.slice(0,8),rest=sorted.slice(8);
+ return `<section id="reputationPanel"><div class="pair"><h2>Reputation</h2>${tag(sorted.length+' visible factions')}</div>
+ <p>Visible faction rows from your last save. Expand collapsed headers in game to include hidden factions.</p>
+ <div class="list">${head.map(rowHtml).join('')}</div>
+ ${rest.length?`<details><summary>More factions · ${rest.length}</summary><div class="list">${rest.map(rowHtml).join('')}</div></details>`:''}</section>`
+}
+function normalizedMail(){
+ const m=data?.character?.mail||data?.mail,funds=m?.funds||data?.mail_funds,att=m?.attachments&&!Array.isArray(m.attachments)?m.attachments:(data?.mail_attachments||m?.attachments_raw);
+ if(!m&&!funds&&!att)return null;
+ const newMail=Boolean(m?.new_mail_indicator);
+ const fundsObserved=funds?.observed===false?false:(funds?.observed===true||m?.money_copper!=null||funds?.copper!=null||Boolean(funds?.messages&&typeof funds.messages==='object'));
+ const attObserved=att?.observed===false?false:(att?.observed===true||Array.isArray(m?.attachments)||Array.isArray(att?.items)||Boolean(att?.messages&&typeof att.messages==='object'));
+ if(!fundsObserved&&!attObserved&&!newMail)return null;
+ let money=Number(m?.money_copper??funds?.copper)||0,cod=Number(m?.cod_copper??funds?.cod_copper)||0,unavail=Number(m?.unavailable_funds??funds?.unavailable_messages)||0;
+ if(funds?.messages&&typeof funds.messages==='object'&&m?.money_copper==null&&funds?.copper==null){
+  for(const msg of Object.values(funds.messages)){
+   if(msg.status==='reported'){money+=Number(msg.money_copper)||0;cod+=Number(msg.cod_copper)||0}
+   else unavail++
+  }
+ }
+ const loaded=m?.loaded_messages??funds?.loaded_messages??att?.loaded_messages??null;
+ const total=m?.total_messages??funds?.total_messages??att?.total_messages??loaded;
+ const byId=new Map();
+ const addItem=row=>{
+  if(!row?.item_id)return;
+  const prev=byId.get(row.item_id)||{item_id:row.item_id,name:row.name||'',count:0};
+  if(!prev.name&&row.name)prev.name=row.name;
+  prev.count+=Number(row.count)||0;
+  byId.set(row.item_id,prev)
+ };
+ let rawItemSlots=0;
+ if(Array.isArray(m?.attachments)){rawItemSlots=m.attachments.length;for(const row of m.attachments)addItem(row)}
+ else if(Array.isArray(att?.items)){rawItemSlots=att.items.length;for(const row of att.items)addItem(row)}
+ else if(att?.messages&&typeof att.messages==='object'){
+  for(const slots of Object.values(att.messages))for(const row of Object.values(slots||{})){
+   if(row?.kind==='item'&&row.item_id){rawItemSlots++;addItem(row)}
+  }
+ }
+ const items=[...byId.values()];
+ const itemSlots=Number(att?.item_slots??m?.item_slots??rawItemSlots)||0;
+ const currencies=Array.isArray(m?.currencies)?m.currencies:Array.isArray(att?.currencies)?att.currencies:[];
+ const currencySlots=Number(att?.currency_slots??m?.currency_slots??currencies.length)||0;
+ const unknown=Number(m?.unknown_attachments??att?.unknown_attachments)||0;
+ const truncated=Boolean(att?.truncated||m?.truncated);
+ if(!newMail&&loaded==null&&total==null&&!money&&!cod&&!items.length&&!itemSlots&&!currencies.length&&!currencySlots&&!unknown)return null;
+ return {newMail,fundsObserved,attObserved,loaded,total,money,cod,unavail,items,itemSlots,currencies,currencySlots,unknown,truncated}
+}
+function mailPanel(){
+ const m=normalizedMail();
+ if(!m)return '';
+ const unloaded=m.total!=null&&m.loaded!=null&&m.total>m.loaded?m.total-m.loaded:0;
+ const headTag=m.loaded!=null||m.total!=null?tag((m.loaded??m.total)+(m.total!=null&&m.loaded!=null&&m.total!==m.loaded?' / '+m.total:'')+' messages'):tag('New mail indicator');
+ return `<section id="mailPanel"><div class="pair"><h2>Mailbox summary</h2>${headTag}</div>
+ <p>${m.fundsObserved||m.attObserved?'Snapshot taken while inbox was open. Mail is not available bag or bank stock and is not proof of delivery.':'New mail indicator observed in this save. Open your mailbox in game to capture funds and attachments.'}</p>
+ <div class="grid"><article><div class="label">Attached coin</div>${m.fundsObserved?`<div class="num gold">${coins(m.money)}</div>${m.cod?`<small>COD pending · ${coins(m.cod)}</small>`:''}${m.unavail?`<small>${m.unavail} messages with unavailable funds</small>`:''}`:'<div class="num dim">Not captured</div><small>Not captured in this save</small>'}</article>
+ <article><div class="label">Attachments</div>${m.attObserved?`<div class="num sky">${fmt(m.itemSlots)} <small>item ${m.itemSlots===1?'slot':'slots'}</small></div>${m.items.length&&m.items.length!==m.itemSlots?`<small>${fmt(m.items.length)} distinct ${m.items.length===1?'item':'items'} shown</small>`:''}${m.currencySlots?`<small>${fmt(m.currencySlots)} currency ${m.currencySlots===1?'slot':'slots'}</small>`:''}${unloaded?`<small class="gold">${fmt(unloaded)} unloaded inbox messages excluded</small>`:''}${m.truncated?`<small class="gold">Sample truncated (more than 32 item or 16 currency slots)</small>`:''}${m.unknown?`<small>${fmt(m.unknown)} unknown attachments</small>`:''}`:'<div class="num dim">Not captured</div><small>Not captured in this save</small>'}</article></div>
+ ${m.items.length?`<details open><summary>Attached items · ${m.items.length}${m.truncated?' (sample)':''}</summary><div class="list">${m.items.map(a=>{const name=a.name||book['i'+a.item_id]?.name||'Item #'+a.item_id;return `<div class="pair"><span><b>${esc(name)}</b> × ${fmt(a.count)}</span>${book['i'+a.item_id]?lookup('i'+a.item_id,'Guide'):tag('#'+a.item_id)}</div>`}).join('')}</div></details>`:''}
+ ${m.currencies.length?`<details><summary>Attached currencies · ${m.currencies.length}${m.truncated?' (sample)':''}</summary><div class="list">${m.currencies.map(c=>`<div class="pair"><span><b>Currency #${fmt(c.currency_id)}</b> × ${fmt(c.count)}</span></div>`).join('')}</div></details>`:''}</section>`
+}
+function normalizedEquipmentAudit(){
+ const ch=data?.character||{};
+ const audit=data?.equipmentAudit||data?.gearAudit||{};
+ const dur=ch.durability||audit.durability||data?.durability||null;
+ const repair=dur?.repair_quote_copper??dur?.repair_copper??audit.repair_copper??data?.repairQuote?.copper??null;
+ const ench=ch.enchants||null;
+ const wep=ench?.weapon_enchants||audit.weapon_enchants||data?.weaponEnchants||data?.weapon_enchants||null;
+ const missing=ench?.permanent_audit?.missing||audit.missing_enchants||data?.missingEnchants||[];
+ const auctions=ch.owned_auctions||audit.owned_auctions||data?.ownedAuctions||data?.owned_auctions||null;
+ const slots=[];
+ if(Array.isArray(dur?.damaged_slots))slots.push(...dur.damaged_slots.map(s=>({...s,percent:s.pct??s.percent,name:s.name||book['i'+(inventory.equipped?.find(e=>e.slot===s.slot)?.id)]?.name||''})));
+ else if(dur?.low_slots&&Array.isArray(dur.low_slots))slots.push(...dur.low_slots);
+ else if(dur?.entries&&typeof dur.entries==='object'){
+  for(const [s,row] of Object.entries(dur.entries)){
+   if(!row?.maximum)continue;
+   const pct=Math.round(100*row.current/row.maximum);
+   slots.push({slot:Number(s),current:row.current,maximum:row.maximum,percent:pct,name:row.name||book['i'+(inventory.equipped?.find(e=>e.slot===Number(s))?.id)]?.name||''})
+  }
+ }
+ const lowest=dur?.lowest_pct??dur?.lowest_percent??(slots.length?Math.min(...slots.map(s=>s.percent)):null);
+ const broken=dur?.broken_slots||(dur?.broken_count?slots.filter(s=>s.current===0).map(s=>s.slot):slots.filter(s=>s.current===0).map(s=>s.slot));
+ const hasWep=Boolean(wep&&(wep.observed!==false)&&(wep.hands?Object.values(wep.hands).some(h=>h?.observed!==false&&((Array.isArray(h?.active)&&h.active.length)||(h?.entries&&Object.keys(h.entries).length))):Object.keys(wep).length));
+ const hasAuc=Boolean(auctions&&auctions.observed!==false&&((Array.isArray(auctions.entries)&&auctions.entries.length)||(auctions.entries&&typeof auctions.entries==='object'&&Object.keys(auctions.entries).length)));
+ if(lowest==null&&repair==null&&!hasWep&&!missing.length&&!hasAuc)return null;
+ return {lowest,average:dur?.average_pct??dur?.average_percent??null,broken,slots:slots.sort((a,b)=>a.percent-b.percent),repair,wep:hasWep?wep:null,missing,auctions:hasAuc?auctions:null}
+}
+function equipmentAuditPanel(){
+ const a=normalizedEquipmentAudit();
+ if(!a)return '';
+ const hands=a.wep?.hands||a.wep||{};
+ const handRows=[['main_hand','Main hand'],['off_hand','Off hand'],['ranged','Ranged']].map(([k,label])=>{
+  const raw=hands[k];
+  const list=Array.isArray(raw)?raw:Array.isArray(raw?.active)?raw.active.map(e=>({...e,has_enchant:true})):raw?.entries?Object.values(raw.entries):[];
+  return list.length?{label,list}:null
+ }).filter(Boolean);
+ const durColour=a.lowest!=null&&a.lowest<25?'#ffa39b':a.lowest!=null&&a.lowest<60?'var(--gold)':'var(--mint)';
+ const aucEntries=Array.isArray(a.auctions?.entries)?a.auctions.entries:a.auctions?.entries&&typeof a.auctions.entries==='object'?Object.values(a.auctions.entries):[];
+ return `<section id="equipmentAudit"><div class="pair"><h2>Gear durability & enchant audit</h2>${a.broken.length?tag(a.broken.length+' broken'):a.lowest!=null?tag('Lowest '+fmt(a.lowest)+'%'):''}</div>
+ <div class="grid">${a.lowest!=null||a.repair!=null?`<article><div class="label">Durability & repair</div>
+  ${a.lowest!=null?`<div class="num" style="color:${durColour}">${fmt(a.lowest)}% <small>lowest slot</small></div>${bar(a.lowest,durColour)}`:''}
+  <p>${a.repair!=null?'Repair quote · <b>'+coins(a.repair)+'</b>':'Repair quote not captured (open a repair merchant to record)'}</p>
+  ${a.slots.filter(s=>s.percent<75).slice(0,6).map(s=>`<div class="pair"><small>${esc(names[s.slot]||'Slot '+s.slot)}${s.name?' · '+esc(s.name):''}</small><small class="${s.current===0?'neg':'gold'}">${fmt(s.current)} / ${fmt(s.maximum)} (${fmt(s.percent)}%)</small></div>`).join('')}</article>`:''}
+ ${handRows.length||a.missing.length?`<article><div class="label">Weapon & enchant advisory</div>
+  ${handRows.map(({label,list})=>`<div><b>${esc(label)}</b> · ${list.map(e=>!e.has_enchant?'None observed':esc(e.name||(e.enchant_type||'Enchant')+(e.enchant_id?' #'+e.enchant_id:''))+(e.enchant_type==='temporary'||e.enchant_type==='imbue'?' (temporary'+(e.remaining_milliseconds?' · '+Math.ceil(e.remaining_milliseconds/60000)+'m':'')+(e.charges?' · '+e.charges+' charges':'')+')':'')).join(' / ')}</div>`).join('')}
+  ${a.missing.length?`<hr><div class="label gold">Missing-enchant advisory (${a.missing.length})</div>
+   ${a.missing.map(m=>`<div class="pair"><span>${esc(names[m.slot]||'Slot '+m.slot)} · ${esc(m.name||book['i'+m.item_id]?.name||'Item #'+m.item_id)}</span><small>${esc(m.note||'No permanent enchant observed')}</small></div>`).join('')}`:''}
+  <small>Advisory only. Confirm item eligibility, temporary imbue timers and raid needs in game.</small></article>`:''}</div>
+ ${aucEntries.length?`<details><summary>Observed owned auctions · ${aucEntries.length}</summary><small>Auction House snapshot only. No live sale, bid or buyout status is claimed.</small>
+  <div class="list">${aucEntries.slice(0,32).map(x=>`<div class="pair"><span>${esc(x.name||book['i'+x.item_id]?.name||'Item #'+x.item_id)} × ${fmt(x.quantity)}</span><small>Status ${fmt(x.reported_status)}</small></div>`).join('')}</div></details>`:''}</section>`
+}
+function accountStockPanel(){
+ const stock=data?.accountStock;
+ if(!stock||stock.available===false)return '';
+ const lastBank=stock.lastCharacterBank||stock.last_observed_character_bank;
+ const alts=Array.isArray(stock.alts)?stock.alts:(stock.characters||[]).filter(c=>!c.is_current);
+ const shared=stock.sharedBank?[stock.sharedBank]:(stock.shared_banks||[]);
+ const altStockEntries=Object.entries(stock.altStock||{});
+ if(!lastBank&&!alts.length&&!shared.length&&!altStockEntries.length)return '';
+ const stampLabel=(ts,age)=>{const d=ts?String(ts).slice(0,16).replace('T',' ')+' UTC':'unknown time';const a=Number.isFinite(age)?quoteAge(age):'';return a?d+' ('+a+')':d};
+ const bankQty=lastBank?.total_quantity??lastBank?.observed_quantity??0;
+ const bankStacks=lastBank?.stack_count??lastBank?.observed_item_locations??0;
+ return `<section id="accountStock"><div class="pair"><h2>Cross-alt & historical bank stock</h2>${tag('Separate from current save')}</div>
+ <p>Historical character-bank and cross-alt records from the local account inventory index. Never combined with current-save bags or crafting totals.</p>
+ ${lastBank?`<article><div class="pair"><h3>Last-observed character bank (historical)</h3>${tag(lastBank.observed_in_latest_capture?'Matches latest save':'Older capture · not current save')}</div>
+  <p>Observed at <b>${esc(stampLabel(lastBank.captured_at,lastBank.age_seconds))}</b> · ${fmt(bankQty)} total units across ${fmt(bankStacks)} stacks.</p>
+  ${Array.isArray(lastBank.items)&&lastBank.items.length?`<details><summary>Last-observed bank items · ${lastBank.items.length}</summary><div class="list">${lastBank.items.slice(0,64).map(it=>{const iid=it.id??it.item_id;const loc=it.locations?.[0]?`Container ${it.locations[0].container}, slot ${it.locations[0].slot}`:it.container!=null?`Container ${fmt(it.container)}, slot ${fmt(it.slot)}`:'Bank';return `<div class="pair"><span>${esc(it.name||book['i'+iid]?.name||'Item #'+iid)} × ${fmt(it.count)}</span><small>${esc(loc)}</small></div>`}).join('')}</div></details>`:''}</article>`:''}
+ ${altStockEntries.length?`<details open><summary>Relevant materials & items on alts · ${altStockEntries.length}</summary><div class="list">${altStockEntries.slice(0,48).map(([iid,rows])=>`<div><b>${esc(book['i'+iid]?.name||'Item #'+iid)}</b> · ${rows.map(r=>`${esc(r.character)} (${esc(r.realm)} · ${nice(r.location)} × ${fmt(r.count)}${r.historical?' · historical':''})`).join(' / ')}</div>`).join('')}</div></details>`:''}
+ ${alts.length?`<div class="grid">${alts.map(c=>{const cname=c.character||c.name;const bags=c.bags_items??c.bags_count;const bank=c.last_bank_items??c.bank_items??c.bank_item_count;const bankAt=c.last_bank_captured_at??c.bank_captured_at;const bankAge=c.last_bank_age_seconds??c.bank_age_seconds;return `<article><div class="pair"><h3>${esc(cname)} · ${esc(c.realm)}</h3>${c.class_token?tag(c.class_token):c.same_realm?tag('Same realm'):''}</div>
+  <small>Last capture · ${esc(stampLabel(c.captured_at,c.age_seconds))}</small>
+  <p>${bags!=null?'Bags · '+fmt(bags)+' units':'Bags not captured'}${bank!=null?' · Last-observed bank · '+fmt(bank)+' units'+(bankAt?' ('+esc(stampLabel(bankAt,bankAge))+')':''):''}${c.mail_items?' · Mail · '+fmt(c.mail_items)+' attached':''}</p>
+  ${Array.isArray(c.items)&&c.items.length?`<details><summary>Observed items · ${c.items.length}</summary><div class="list">${c.items.slice(0,48).map(it=>`<div class="pair"><span>${esc(it.name||book['i'+it.item_id]?.name||'Item #'+it.item_id)} × ${fmt(it.count)}</span><small>${nice(it.location||'stored')}</small></div>`).join('')}</div></details>`:''}</article>`}).join('')}</div>`:''}
+ ${shared.length?`<small>Shared account banks indexed · ${shared.length} (latest ${esc(stampLabel(shared[0].captured_at,shared[0].age_seconds))}).</small>`:''}</section>`
+}
+function todayStatusCard(){
+ const notes=[];
+ const locks=normalizedLockouts();
+ if(locks){
+  const active=locks.entries.filter(r=>r.locked!==false&&(r.remaining==null||r.remaining>0));
+  if(active.length){
+   const soon=active.filter(r=>r.remaining!=null).sort((a,b)=>a.remaining-b.remaining)[0];
+   notes.push(`<span><b>Lockouts</b> · ${active.length} active${soon?' · next '+esc(resetCountdown(soon.remaining)):''}</span>`)
+  }
+ }
+ const audit=normalizedEquipmentAudit();
+ if(audit&&(audit.broken.length||(audit.lowest!=null&&audit.lowest<70)||audit.repair>0||audit.missing.length)){
+  const cls=audit.broken.length||(audit.lowest!=null&&audit.lowest<30)?'neg':'gold';
+  const bits=[];
+  if(audit.broken.length)bits.push(audit.broken.length+' broken');
+  else if(audit.lowest!=null&&audit.lowest<70)bits.push('lowest '+fmt(audit.lowest)+'%');
+  if(audit.repair>0)bits.push('repair '+coins(audit.repair));
+  if(audit.missing.length)bits.push(audit.missing.length+' enchant '+ (audit.missing.length===1?'advisory':'advisories'));
+  notes.push(`<span class="${cls}"><b>Gear</b> · ${esc(bits.join(' · '))}</span>`)
+ }
+ const mail=normalizedMail();
+ if(mail&&(mail.newMail||(mail.fundsObserved&&mail.money>0)||mail.itemSlots>0||mail.items.length||mail.currencySlots>0||mail.total>0)){
+  const bits=[];
+  if(mail.total!=null)bits.push(mail.total+(mail.total===1?' msg':' msgs'));
+  else if(mail.newMail)bits.push('new mail indicator');
+  if(mail.fundsObserved&&mail.money>0)bits.push(coins(mail.money));
+  if(mail.itemSlots>0)bits.push(mail.itemSlots+(mail.itemSlots===1?' item slot':' item slots'));
+  if(mail.currencySlots>0)bits.push(mail.currencySlots+(mail.currencySlots===1?' currency':' currencies'));
+  notes.push(`<span><b>Mail</b> · ${esc(bits.join(' · '))}</span>`)
+ }
+ const stock=data?.accountStock;
+ const lastBank=stock?.lastCharacterBank||stock?.last_observed_character_bank;
+ if(lastBank&&!lastBank.observed_in_latest_capture){
+  const qty=lastBank.total_quantity??lastBank.observed_quantity??0;
+  notes.push(`<span><b>Last-observed bank</b> · ${fmt(qty)} units from ${esc(String(lastBank.captured_at||'').slice(0,10))} (historical)</span>`)
+ }
+ if(!notes.length)return '';
+ return `<section id="todayStatus"><div class="pair"><h3>Character status</h3>${btn('Open Character','tab4')}</div><div class="list">${notes.map(n=>`<div>${n}</div>`).join('')}</div></section>`
+}
 function character(){
  const t=data.talents||{};
  const talentSummary=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_available)} points available${t.next_point_level?' · next allocation at level '+fmt(t.next_point_level):''}`;
  return `${armouryPanel()}<section><h2>Skills & talents</h2><p>${talentSummary}</p>
  ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
  </section>${talents(t)}
+ ${lockoutsPanel()}
+ ${reputationPanel()}
+ ${mailPanel()}
+ ${equipmentAuditPanel()}
+ ${accountStockPanel()}
  ${bagReviewPanel()}
+ ${companionPrefsPanel()}
  <section><h2>Character records</h2><p>${prof.observed_sections??0} recorded sections. Select a category for what was available at export.</p>
  <div class="grid">${Object.entries(prof.coverage||{}).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
  ${f.map(([name,state])=>`<div class="pair"><small>${nice(name)}</small><small class="${state==='observed'?'mint':''}">${nice(state)}</small></div>`).join('')}</details><div class="strip">${f.map(([n,state])=>`<i class="${state==='observed'?'ok':''}"></i>`).join('')}</div></article>`}).join('')}</div></section>`;
@@ -8207,7 +8734,12 @@ function render(){
  if($('training'))bindTraining($('training'));
  if($('spellForm')&&!lastSpellRun)showEntryMana($('spellForm'));
  if($('spellForm')&&lastSpellRun){
-  for(const [name,value] of lastSpellRun)$('spellForm').elements.namedItem(name).value=value;
+  for(const [name,value] of lastSpellRun){
+   const el=$('spellForm').elements.namedItem(name);
+   if(!el)continue;
+   if(el.type==='checkbox')el.checked=value==='1'||value===true;
+   else el.value=value;
+  }
   showEntryMana($('spellForm'));
   runSpells($('spellForm'));
  }
@@ -8305,6 +8837,12 @@ document.addEventListener('click',e=>{
  $('zonePlanner').querySelector('[data-zone-map="'+zoneMap+'"]')?.focus({preventScroll:true})
 });
 document.addEventListener('click',e=>{
+ const prefAct=e.target.closest('[data-pref-activity]')?.dataset.prefActivity;
+ if(prefAct&&activityScopes.some(([k])=>k===prefAct)){
+  companionPrefs.activity=prefAct;saveCompanionPrefs();render();
+  const p=$('companionPrefs');if(p){p.open=true;p.scrollIntoView({block:'nearest'})}
+  return
+ }
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
  if(act==='pickInstanceAll'||act==='pickInstanceNone'){
@@ -8313,8 +8851,17 @@ document.addEventListener('click',e=>{
   boxes[0]?.dispatchEvent(new Event('change',{bubbles:true}));
   return
  }
+ if(act==='prefSuppressDetected'||act==='prefReset'){
+  if(act==='prefReset')companionPrefs=defaultPrefs();
+  else for(const r of siblingAddonRows())if(r.hint&&r.enabled!==false)companionPrefs.suppress_override[r.key]='force_hide';
+  saveCompanionPrefs();render();
+  const p=$('companionPrefs');if(p){p.open=true;p.scrollIntoView({block:'nearest'})}
+  return
+ }
  if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}
  if(act==='priceHistory'){includeHistory=!includeHistory;render();$('prices').scrollIntoView({block:'center'});return}
+ if(act==='priceAuction'){includeAuction=!includeAuction;render();$('prices').scrollIntoView({block:'center'});return}
+ if(act==='workshopAuction'){includeAuction=!includeAuction;$('spellForm')?.requestSubmit();return}
  if(act==='craftPrices'){tab=6;render();const p=$('prices');if(p){const d=p.querySelector('details');if(d)d.open=true;p.scrollIntoView({block:'center'})}return}
  if(act.startsWith('showUpgrade')){
   $('upgradeStep'+n)?.scrollIntoView({block:'center'});return
@@ -8700,14 +9247,32 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
- if(e.target.id==='instanceGoal'){
+ if(e.target.matches('input[data-world-buff]')){
+  const form=$('spellForm'),warn=$('worldBuffWarn');
+  if(form&&warn)warn.hidden=!form.querySelector('input[data-world-buff]:checked');
+  return
+ }
+ if(e.target.matches('[data-pref-hint]')){
+  companionPrefs.hints[e.target.dataset.prefHint]=Boolean(e.target.checked);
+  saveCompanionPrefs();render();
+  const p=$('companionPrefs');if(p){p.open=true;p.querySelector('[data-pref-hint="'+e.target.dataset.prefHint+'"]')?.focus({preventScroll:true})}
+  return
+ }
+ if(e.target.matches('[data-pref-sibling]')){
+  companionPrefs.suppress_override[e.target.dataset.prefSibling]=e.target.value;
+  saveCompanionPrefs();render();
+  const p=$('companionPrefs');if(p){p.open=true;p.querySelector('[data-pref-sibling="'+e.target.dataset.prefSibling+'"]')?.focus({preventScroll:true})}
+  return
+ }
+ if(e.target.id==='instanceGoal'||e.target.id==='instanceRole'){
   const dir=$('instanceDirectory');
   const openAreas=new Set([...(dir?.querySelectorAll('[data-prep][open]')||[])].map(el=>el.dataset.prep));
   const picked=new Map([...(dir?.querySelectorAll('[data-prep]')||[])].map(el=>[
    el.dataset.prep,{keys:[...el.querySelectorAll('[data-pickup]:checked')].map(b=>b.dataset.pickup),
     gate:el.querySelector('[data-pickup-gate]')?.value}
   ]));
-  instanceGoal=e.target.value;
+  if(e.target.id==='instanceGoal')instanceGoal=e.target.value;
+  else instanceRole=e.target.value;
   if(dir){
    dir.outerHTML=instanceDirectory(true);
    const next=$('instanceDirectory');
@@ -8724,7 +9289,7 @@ document.addEventListener('change',e=>{
      if(route)route.innerHTML=instanceTrip(Number(area),new Set(saved.keys),gates[Number(gateSel?.value||0)])
     }
    }
-   $('instanceGoal')?.focus({preventScroll:true})
+   $(e.target.id)?.focus({preventScroll:true})
   }
   return
  }
@@ -8738,7 +9303,7 @@ document.addEventListener('change',e=>{
  }
  if(e.target.id==='stockRecipe'){previewStock(true);return}
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#atlasDestinations,#fieldAtlas,#training,#spellForm,#talentAdvice,#pathComparison,[data-drop-limit],[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#atlasDestinations,#fieldAtlas,#training,#spellForm,#talentAdvice,#pathComparison,#companionPrefs,[data-drop-limit],[data-rank-forecast],[data-mana-range],[data-encounters],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);
@@ -8790,5 +9355,6 @@ window.addEventListener('storage',event=>{
 loadOutfitFilters();
 loadCraftPlan();
 loadPaths();
+loadCompanionPrefs();
 render();
 </script></body></html>

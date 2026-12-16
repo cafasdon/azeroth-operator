@@ -1,0 +1,995 @@
+{
+  "schema_version": 1,
+  "instances": {
+    "2437": {
+      "name": "Ragefire Chasm",
+      "kind": "dungeon",
+      "level_range": [
+        13,
+        18
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "rfc-taragaman-wall",
+          "role": "tank",
+          "boss": "Taragaman the Hungerer",
+          "action": "Back yourself against the rock wall before pulling so knockbacks cannot launch you into lava."
+        },
+        {
+          "id": "rfc-cultist-interrupts",
+          "role": "dps",
+          "boss": "Searing Blade casters",
+          "action": "Interrupt Healing Wave and Shadow Bolt casts on Searing Blade packs before damage spikes."
+        },
+        {
+          "id": "rfc-jergosh-bazzalan",
+          "role": "healer",
+          "boss": "Jergosh & Bazzalan",
+          "action": "Clear side packs around Jergosh first and hold mana for heavy poison and melee bursts on Bazzalan."
+        }
+      ]
+    },
+    "718": {
+      "name": "Wailing Caverns",
+      "kind": "dungeon",
+      "level_range": [
+        17,
+        24
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "wc-fanglord-interrupts",
+          "role": "dps",
+          "boss": "Druids of the Fang",
+          "action": "Interrupt Healing Touch and Druid's Slumber on fanglord packs so pulls do not drag on."
+        },
+        {
+          "id": "wc-verdan-melee",
+          "role": "tank",
+          "boss": "Verdan the Everliving",
+          "action": "Brace for heavy single-target melee hits on Verdan and keep defensive cooldowns ready."
+        },
+        {
+          "id": "wc-mutanus-escort",
+          "role": "healer",
+          "boss": "Mutanus escort",
+          "action": "Drink between wave spawns during the Naralex ritual and dispel sleep effects on the tank."
+        },
+        {
+          "id": "wc-poison-and-jump",
+          "role": "all",
+          "boss": "Viper halls & chasm",
+          "action": "Bring poison cures and stay together across the chasm jump to avoid stray patrols below."
+        }
+      ]
+    },
+    "1581": {
+      "name": "The Deadmines",
+      "kind": "dungeon",
+      "level_range": [
+        17,
+        26
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "dm-ship-patrols",
+          "role": "tank",
+          "boss": "Ironclad Cove & ship",
+          "action": "Pull deck patrols back to the ramp before engaging Greenskin or climbing to VanCleef."
+        },
+        {
+          "id": "dm-vancleef-adds",
+          "role": "dps",
+          "boss": "Goblin Foundry & VanCleef",
+          "action": "Prioritise goblin summoners and kill VanCleef's Defias Blackguard adds when they spawn."
+        },
+        {
+          "id": "dm-smite-stomp",
+          "role": "healer",
+          "boss": "Mr. Smite",
+          "action": "Keep the tank topped before Smite's group stun so weapon-swap bursts cannot drop them."
+        },
+        {
+          "id": "dm-tunnel-patrols",
+          "role": "all",
+          "boss": "Mine patrols",
+          "action": "Check behind the group after bosses fall because fresh Defias patrols walk down the tunnels."
+        }
+      ]
+    },
+    "209": {
+      "name": "Shadowfang Keep",
+      "kind": "dungeon",
+      "level_range": [
+        22,
+        30
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "sfk-caster-interrupts",
+          "role": "dps",
+          "boss": "Mooncallers & casters",
+          "action": "Interrupt Shadowfang Mooncaller heals and Voidwalker casts before pulls drag out."
+        },
+        {
+          "id": "sfk-arugal-los",
+          "role": "tank",
+          "boss": "Archmage Arugal",
+          "action": "Clear the side ledges and pull Arugal back into line of sight whenever he teleports upstairs."
+        },
+        {
+          "id": "sfk-arugal-curse",
+          "role": "healer",
+          "boss": "Archmage Arugal",
+          "action": "Prepare curse removal or crowd control for mind-controlled allies during the Arugal fight."
+        },
+        {
+          "id": "sfk-courtyard-corners",
+          "role": "all",
+          "boss": "Courtyard & halls",
+          "action": "Pull tight doorway packs back around corners to prevent linked rooms from chain-aggroing."
+        }
+      ]
+    },
+    "719": {
+      "name": "Blackfathom Deeps",
+      "kind": "dungeon",
+      "level_range": [
+        24,
+        32
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "bfd-kelris-interrupts",
+          "role": "dps",
+          "boss": "Twilight casters & Kelris",
+          "action": "Assign interrupts for Twilight healers and Twilight Lord Kelris's Mind Blast casts."
+        },
+        {
+          "id": "bfd-brazier-waves",
+          "role": "tank",
+          "boss": "Aku'mai's sanctum",
+          "action": "Light only one brazier at a time in the shrine room so the add waves stay manageable."
+        },
+        {
+          "id": "bfd-akumai-cleanses",
+          "role": "healer",
+          "boss": "Kelris & Aku'mai",
+          "action": "Bring poison and magic cleanses for Aku'mai's stacking cloud and Kelris's sleep debuffs."
+        },
+        {
+          "id": "bfd-flooded-caverns",
+          "role": "all",
+          "boss": "Flooded caverns",
+          "action": "Avoid swimming into deep murloc camps and stay grouped across the stepping stones."
+        }
+      ]
+    },
+    "717": {
+      "name": "The Stockade",
+      "kind": "dungeon",
+      "level_range": [
+        24,
+        32
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "stockade-corridor-pulls",
+          "role": "tank",
+          "boss": "Cellblock wings",
+          "action": "Pull prisoners back into cleared corridors so fleeing Defias inmates cannot chain nearby cells."
+        },
+        {
+          "id": "stockade-fleeing-runners",
+          "role": "dps",
+          "boss": "Fleeing humanoids",
+          "action": "Save snares, stuns or burst damage to finish low-health inmates before they run for help."
+        },
+        {
+          "id": "stockade-boss-positioning",
+          "role": "healer",
+          "boss": "Dextren Ward & Bazil Thredd",
+          "action": "Stand inside cleared cells to avoid patrols and keep the tank healthy through stuns and fears."
+        }
+      ]
+    },
+    "796": {
+      "name": "Scarlet Monastery",
+      "kind": "dungeon",
+      "level_range": [
+        26,
+        45
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "sm-healer-interrupts",
+          "role": "dps",
+          "boss": "Scarlet healers & Whitemane",
+          "action": "Interrupt Scarlet healers and casters early, especially Whitemane's sleep and resurrection casts."
+        },
+        {
+          "id": "sm-herod-cathedral-pulls",
+          "role": "tank",
+          "boss": "Herod & Cathedral",
+          "action": "Step back from Herod's whirlwind and clear Cathedral courtyard packs before pulling Mograine."
+        },
+        {
+          "id": "sm-doan-cathedral-mana",
+          "role": "healer",
+          "boss": "Arcanist Doan & Cathedral",
+          "action": "Move out of Doan's shielded Detonation blast and save mana for the dual Mograine-Whitemane fight."
+        },
+        {
+          "id": "sm-scarlet-key-patrols",
+          "role": "all",
+          "boss": "Upper wings",
+          "action": "Bring the Scarlet Key for upper wings and clear patrolling myrmidons before wing bosses."
+        }
+      ]
+    },
+    "491": {
+      "name": "Razorfen Kraul",
+      "kind": "dungeon",
+      "level_range": [
+        29,
+        38
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "rfk-totem-interrupts",
+          "role": "dps",
+          "boss": "Quilboar casters & Charlga",
+          "action": "Interrupt quilboar heals and Charlga's Renew casts, and destroy Earthcaller totems fast."
+        },
+        {
+          "id": "rfk-charlga-ramps",
+          "role": "tank",
+          "boss": "Charlga Razorflank",
+          "action": "Clear the lower quilboar camps around Charlga's platform so her pull does not link extra packs."
+        },
+        {
+          "id": "rfk-charlga-chain-bolt",
+          "role": "healer",
+          "boss": "Charlga Razorflank",
+          "action": "Spread slightly for Charlga's Chain Bolt and watch for sudden burst during her Renew phase."
+        },
+        {
+          "id": "rfk-bramble-corridors",
+          "role": "all",
+          "boss": "Bramble corridors",
+          "action": "Clear roaming bats and spirit-bound packs steadily in narrow thorn tunnels."
+        }
+      ]
+    },
+    "721": {
+      "name": "Gnomeregan",
+      "kind": "dungeon",
+      "level_range": [
+        29,
+        38
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "gnomer-pets-alarmbots",
+          "role": "all",
+          "boss": "Hall of Gears & Launch Bay",
+          "action": "Dismiss pets before ledge jumps and destroy Dark Iron Alarm-o-bots before they call packs."
+        },
+        {
+          "id": "gnomer-thermaplugg-bombs",
+          "role": "dps",
+          "boss": "Mekgineer Thermaplugg",
+          "action": "Assign one player to press active bomb pillars and kill Walking Bombs before they detonate."
+        },
+        {
+          "id": "gnomer-crowd-pummeler",
+          "role": "tank",
+          "boss": "Crowd Pummeler 9-60",
+          "action": "Keep your back to the inner wall on Crowd Pummeler so knockbacks cannot drop you off the ledge."
+        },
+        {
+          "id": "gnomer-poisons-chain",
+          "role": "healer",
+          "boss": "Electrocutioner & Fallout",
+          "action": "Bring poison cures for irradiated slimes and spread out during Electrocutioner's Chain Lightning."
+        }
+      ]
+    },
+    "722": {
+      "name": "Razorfen Downs",
+      "kind": "dungeon",
+      "level_range": [
+        37,
+        46
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "rfd-disease-mordresh",
+          "role": "all",
+          "boss": "Mordresh Fire Eye",
+          "action": "Bring disease cleanses for plague clouds and clear the skeletal crowd around Mordresh's bonfire."
+        },
+        {
+          "id": "rfd-glutton-amnennar",
+          "role": "tank",
+          "boss": "Glutton & Amnennar",
+          "action": "Keep Glutton facing away during Frenzy and pick up Amnennar's Frost Spectres immediately."
+        },
+        {
+          "id": "rfd-frost-spectres",
+          "role": "dps",
+          "boss": "Amnennar the Coldbringer",
+          "action": "Burn down Frost Spectres as soon as Amnennar summons them so they do not swarm the healer."
+        },
+        {
+          "id": "rfd-cleanse-frost-nova",
+          "role": "healer",
+          "boss": "Tuten'kash & Amnennar",
+          "action": "Cleanse disease and poison debuffs early and stand at max range from Amnennar's Frost Nova."
+        }
+      ]
+    },
+    "1337": {
+      "name": "Uldaman",
+      "kind": "dungeon",
+      "level_range": [
+        41,
+        51
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "ulda-los-patrols",
+          "role": "tank",
+          "boss": "Dwarf halls & Sentinel",
+          "action": "Use line-of-sight pulls on patrolling dwarf packs before engaging the Obsidian Sentinel."
+        },
+        {
+          "id": "ulda-archaedas-adds",
+          "role": "dps",
+          "boss": "Archaedas",
+          "action": "Clear waking Earthen Guardians and Vault Warders during Archaedas before the tank is swarmed."
+        },
+        {
+          "id": "ulda-archaedas-mana",
+          "role": "healer",
+          "boss": "Ironaya & Archaedas",
+          "action": "Stay out of sight during trogg pulls and save mana for Archaedas's final add wave."
+        },
+        {
+          "id": "ulda-level-jump-prep",
+          "role": "all",
+          "boss": "Ancient Vault",
+          "action": "Expect a steep level jump near Archaedas; stock potions and repair before entering the hall."
+        }
+      ]
+    },
+    "1176": {
+      "name": "Zul'Farrak",
+      "kind": "dungeon",
+      "level_range": [
+        44,
+        54
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "zf-pyramid-stairs",
+          "role": "all",
+          "boss": "Pyramid stairs",
+          "action": "Fight near the top of the stairs during the troll wave event so friendly NPCs absorb pressure."
+        },
+        {
+          "id": "zf-zumrah-totems",
+          "role": "dps",
+          "boss": "Witch Doctor Zum'rah",
+          "action": "Interrupt Zum'rah's shadow casts and destroy healing wards and risen zombies quickly."
+        },
+        {
+          "id": "zf-ukorz-ruuzlu",
+          "role": "tank",
+          "boss": "Chief Ukorz Sandscalp",
+          "action": "Clear surrounding troll camps and hold both Ukorz and Ruuzlu facing away from the party."
+        },
+        {
+          "id": "zf-stairs-gahzrilla",
+          "role": "healer",
+          "boss": "Pyramid & Gahz'rilla",
+          "action": "Conserve mana across the stair waves and top off melee after Gahz'rilla's knock-up."
+        }
+      ]
+    },
+    "2100": {
+      "name": "Maraudon",
+      "kind": "dungeon",
+      "level_range": [
+        46,
+        55
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "mara-poison-nature-prep",
+          "role": "all",
+          "boss": "Noxxion & Foulspore",
+          "action": "Pack poison cures and nature protection for Noxxion, Razorlash and the Foulspore Cavern."
+        },
+        {
+          "id": "mara-theradras-threat",
+          "role": "tank",
+          "boss": "Princess Theradras",
+          "action": "Reclaim threat quickly after Princess Theradras's Repulsive Gaze knockback and threat drop."
+        },
+        {
+          "id": "mara-dust-field-spawns",
+          "role": "dps",
+          "boss": "Noxxion & Theradras",
+          "action": "Move out of melee during Dust Field and burst Noxxion's splitting spawns quickly."
+        },
+        {
+          "id": "mara-poison-boulder",
+          "role": "healer",
+          "boss": "Orange wing & Theradras",
+          "action": "Cleanse heavy poisons in the orange wing and stay spaced so Theradras's Boulder hits one target."
+        }
+      ]
+    },
+    "1477": {
+      "name": "The Temple of Atal'Hakkar",
+      "kind": "dungeon",
+      "level_range": [
+        50,
+        56
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "st-poison-and-clear",
+          "role": "all",
+          "boss": "Sanctum & Eranikus",
+          "action": "Bring poison cleanses and clear all dragonkin rooms before waking Shade of Eranikus."
+        },
+        {
+          "id": "st-eranikus-slumber",
+          "role": "tank",
+          "boss": "Shade of Eranikus",
+          "action": "Keep an off-tank or taunt backup ready when Eranikus puts the main tank into Deep Slumber."
+        },
+        {
+          "id": "st-jammalan-totems",
+          "role": "dps",
+          "boss": "Jammal'an the Prophet",
+          "action": "Destroy Earthgrab and Healing Ward totems at once and crowd-control hexed allies."
+        },
+        {
+          "id": "st-cleanses-acid-breath",
+          "role": "healer",
+          "boss": "Avatar & Eranikus",
+          "action": "Cleanse poison and curse stacks quickly and sidestep Eranikus's frontal Acid Breath."
+        }
+      ]
+    },
+    "1584": {
+      "name": "Blackrock Depths",
+      "kind": "dungeon",
+      "level_range": [
+        52,
+        60
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "brd-los-patrols",
+          "role": "tank",
+          "boss": "Shadowforge & halls",
+          "action": "Line-of-sight patrolling Fireguard and dwarven packs into alcoves before engaging."
+        },
+        {
+          "id": "brd-lyceum-torches",
+          "role": "all",
+          "boss": "The Lyceum",
+          "action": "Move together without pausing in the Lyceum to grab both torches and light the braziers fast."
+        },
+        {
+          "id": "brd-moira-interrupts",
+          "role": "dps",
+          "boss": "Emperor Dagran Thaurissan",
+          "action": "Keep Princess Moira alive if on the quest and interrupt her healing spells consistently."
+        },
+        {
+          "id": "brd-fire-dispels",
+          "role": "healer",
+          "boss": "Flamelash & Emperor",
+          "action": "Pack fire mitigation for burning runes and dispel magic debuffs during the Emperor fight."
+        }
+      ]
+    },
+    "2557": {
+      "name": "Dire Maul",
+      "kind": "dungeon",
+      "level_range": [
+        55,
+        60
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "dmw-north-tribute-plan",
+          "role": "all",
+          "boss": "North Tribute",
+          "action": "Confirm whether the group is doing a North Tribute run so nobody kills guard bosses early."
+        },
+        {
+          "id": "dmw-pylons-gordok",
+          "role": "tank",
+          "boss": "Immol'thar & King Gordok",
+          "action": "Clear all five pylons before Immol'thar and expect heavy Mortal Strikes and knocks from Gordok."
+        },
+        {
+          "id": "dmw-eyes-and-imps",
+          "role": "dps",
+          "boss": "Immol'thar & Alzzin",
+          "action": "Kill Eye of Immol'thar adds on sight and burst imps during Alzzin's final phase."
+        },
+        {
+          "id": "dmw-dispels-gordok-stun",
+          "role": "healer",
+          "boss": "West wing & King Gordok",
+          "action": "Dispel magic debuffs across West wing and keep the tank topped through King Gordok's stun."
+        }
+      ]
+    },
+    "1583": {
+      "name": "Blackrock Spire",
+      "kind": "dungeon",
+      "level_range": [
+        55,
+        60
+      ],
+      "max_players": 10,
+      "cues": [
+        {
+          "id": "brs-seal-and-eggs",
+          "role": "all",
+          "boss": "Upper & Lower Spire",
+          "action": "Confirm someone holds the Seal of Ascension for Upper Spire and keep clear of rookery eggs."
+        },
+        {
+          "id": "brs-drakkisath-kiting",
+          "role": "tank",
+          "boss": "General Drakkisath",
+          "action": "Assign a kiter or off-tank for Drakkisath's two guards and hold threat after Conflagration."
+        },
+        {
+          "id": "brs-rend-focus-order",
+          "role": "dps",
+          "boss": "Emberseer & Rend",
+          "action": "Focus down orc summoners and dragonkin waves in order without waking loose whelps."
+        },
+        {
+          "id": "brs-beast-drakkisath",
+          "role": "healer",
+          "boss": "The Beast & Drakkisath",
+          "action": "Prepare fear breaks for The Beast and keep fire mitigation up for Drakkisath's breaths."
+        }
+      ]
+    },
+    "2017": {
+      "name": "Stratholme",
+      "kind": "dungeon",
+      "level_range": [
+        58,
+        60
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "strat-los-street-patrols",
+          "role": "tank",
+          "boss": "Live & Undead streets",
+          "action": "Line-of-sight patrolling packs around street corners and clear gargoyles before bosses."
+        },
+        {
+          "id": "strat-eyes-and-skeletons",
+          "role": "dps",
+          "boss": "Eye of Naxxramas & Baron",
+          "action": "Kill Eye of Naxxramas before it summons gargoyles and clear Baron's skeletons before he heals."
+        },
+        {
+          "id": "strat-disease-magic-cleanse",
+          "role": "healer",
+          "boss": "Balnazzar & Rivendare",
+          "action": "Bring disease and magic cleanses for Balnazzar's sleep and undead plague stacks."
+        },
+        {
+          "id": "strat-holy-water-yard",
+          "role": "all",
+          "boss": "Slaughterhouse yard",
+          "action": "Pack Stratholme Holy Water if available and clear the abomination yard steadily before Ramstein."
+        }
+      ]
+    },
+    "2057": {
+      "name": "Scholomance",
+      "kind": "dungeon",
+      "level_range": [
+        58,
+        60
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "scholo-los-halls",
+          "role": "tank",
+          "boss": "Viewing Room & Lab",
+          "action": "Use line-of-sight corner pulls across crowded student halls and keep skeletons off casters."
+        },
+        {
+          "id": "scholo-summoner-interrupts",
+          "role": "dps",
+          "boss": "Summoners & Necromancers",
+          "action": "Interrupt Bone Weaver summons and focus down Necromancers before adds overrun the room."
+        },
+        {
+          "id": "scholo-gandling-teleports",
+          "role": "healer",
+          "boss": "Darkmaster Gandling",
+          "action": "Bring disease and poison cures and stay self-sufficient if Gandling teleports you away."
+        },
+        {
+          "id": "scholo-key-and-studies",
+          "role": "all",
+          "boss": "Gandling unlock",
+          "action": "Confirm Skeleton Key access and clear all six study bosses cleanly to spawn Gandling."
+        }
+      ]
+    },
+    "1977": {
+      "name": "Zul'Gurub",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 20,
+      "cues": [
+        {
+          "id": "zg-poison-and-interrupts",
+          "role": "all",
+          "boss": "Venoxis, Mar'li & Hakkar",
+          "action": "Bring poison cleanses and assign dedicated interrupt teams for snake and spider priests."
+        },
+        {
+          "id": "zg-mandokir-hakkar-swaps",
+          "role": "tank",
+          "boss": "Mandokir & Hakkar",
+          "action": "Coordinate tank swaps on Mandokir's gaze and swap Hakkar during Sons of Hakkar poison clouds."
+        },
+        {
+          "id": "zg-thekal-mandokir-dps",
+          "role": "dps",
+          "boss": "Thekal & Mandokir",
+          "action": "Balance Zealot health evenly on Thekal and stop attacking at once if Mandokir watches you."
+        },
+        {
+          "id": "zg-jindo-hakkar-heals",
+          "role": "healer",
+          "boss": "Jin'do & Hakkar",
+          "action": "Remove Delusions of Jin'do curses fast, kill shades and expect mind-control spikes on Hakkar."
+        }
+      ]
+    },
+    "3429": {
+      "name": "Ruins of Ahn'Qiraj",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 20,
+      "cues": [
+        {
+          "id": "aq20-ossirian-crystals",
+          "role": "all",
+          "boss": "Ossirian & Kurinnaxx",
+          "action": "Assign crystal clickers before pulling Ossirian and stay clear of Kurinnaxx sand traps."
+        },
+        {
+          "id": "aq20-ossirian-route",
+          "role": "tank",
+          "boss": "Ossirian the Unscarred",
+          "action": "Plan a clean crystal rotation route around the arena so Ossirian never stays Supreme."
+        },
+        {
+          "id": "aq20-buru-moam",
+          "role": "dps",
+          "boss": "Buru & Moam",
+          "action": "Lead Buru into fresh eggs carefully and burn Moam's mana before he detonates."
+        },
+        {
+          "id": "aq20-rajaxx-ayamiss",
+          "role": "healer",
+          "boss": "General Rajaxx & Ayamiss",
+          "action": "Bring poison cures for Ayamiss and manage mana across the seven Rajaxx wave pulls."
+        }
+      ]
+    },
+    "2159": {
+      "name": "Onyxia's Lair",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 40,
+      "cues": [
+        {
+          "id": "ony-amulet-and-breath",
+          "role": "all",
+          "boss": "Onyxia",
+          "action": "Equip the Drakefire Amulet, stay clear of whelp caves and dodge Deep Breath lanes."
+        },
+        {
+          "id": "ony-fear-ward-stance",
+          "role": "tank",
+          "boss": "Onyxia",
+          "action": "Coordinate Fear Ward or Berserker Stance dancing for Bellowing Roar and keep Onyxia facing north."
+        },
+        {
+          "id": "ony-threat-and-whelps",
+          "role": "dps",
+          "boss": "Onyxia",
+          "action": "Hold threat in phase one, kill whelps fast in phase two and pause damage during landing."
+        },
+        {
+          "id": "ony-ledges-and-fear",
+          "role": "healer",
+          "boss": "Onyxia",
+          "action": "Stand on the side ledges clear of tail sweeps and keep fear breaks ready for phase three."
+        }
+      ]
+    },
+    "2717": {
+      "name": "Molten Core",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 40,
+      "cues": [
+        {
+          "id": "mc-fire-resist-douses",
+          "role": "all",
+          "boss": "Ragnaros & Core",
+          "action": "Bring Fire Protection Potions, Fire Resistance gear for Ragnaros and quintessence douses."
+        },
+        {
+          "id": "mc-tranq-and-decurse",
+          "role": "dps",
+          "boss": "Lucifron & Magmadar",
+          "action": "Assign hunters a Tranquilizing Shot rotation for Magmadar's Frenzy and prioritise decurses."
+        },
+        {
+          "id": "mc-dispel-assignments",
+          "role": "healer",
+          "boss": "Lucifron, Gehennas & Shazzrah",
+          "action": "Assign strict decurse and magic dispel groups for Lucifron, Gehennas and Shazzrah."
+        },
+        {
+          "id": "mc-add-and-rag-tanks",
+          "role": "tank",
+          "boss": "Garr, Majordomo & Ragnaros",
+          "action": "Assign add tanks for Garr and Majordomo and position Ragnaros tanks against knockbacks."
+        }
+      ]
+    },
+    "2677": {
+      "name": "Blackwing Lair",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 40,
+      "cues": [
+        {
+          "id": "bwl-onyxia-scale-cloak",
+          "role": "all",
+          "boss": "Nefarian & Drakes",
+          "action": "Equip Onyxia Scale Cloak before Firemaw, Ebonroc, Flamegor and Nefarian to survive Shadow Flame."
+        },
+        {
+          "id": "bwl-tank-swap-order",
+          "role": "tank",
+          "boss": "Vaelastrasz & Drakes",
+          "action": "Establish a clear tank swap order for Vaelastrasz, Broodlord and the three drakes' Wing Buffet."
+        },
+        {
+          "id": "bwl-tranq-and-threat",
+          "role": "dps",
+          "boss": "Flamegor & Chromaggus",
+          "action": "Set a Tranquilizing Shot order for Flamegor and Chromaggus and respect threat caps on Vaelastrasz."
+        },
+        {
+          "id": "bwl-chromaggus-nefarian",
+          "role": "healer",
+          "boss": "Chromaggus & Nefarian",
+          "action": "Coordinate full dispel coverage on Chromaggus and plan around Priest class calls on Nefarian."
+        }
+      ]
+    },
+    "3428": {
+      "name": "Ahn'Qiraj",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 40,
+      "cues": [
+        {
+          "id": "aq40-huhuran-nature-resist",
+          "role": "all",
+          "boss": "Princess Huhuran",
+          "action": "Bring Nature Resistance gear and Nature Protection Potions for Princess Huhuran's soak."
+        },
+        {
+          "id": "aq40-twin-emperors",
+          "role": "tank",
+          "boss": "Twin Emperors",
+          "action": "Assign two melee tanks and two warlock tanks with clean teleport positioning on Twin Emperors."
+        },
+        {
+          "id": "aq40-viscidus-cthun",
+          "role": "dps",
+          "boss": "Viscidus & C'Thun",
+          "action": "Bring frost weapons or wands for Viscidus and spread cleanly around C'Thun's room entry."
+        },
+        {
+          "id": "aq40-huhuran-cthun-heals",
+          "role": "healer",
+          "boss": "Huhuran & C'Thun",
+          "action": "Prepare heavy raid healing for Huhuran's final phase and stay spread for C'Thun's Eye Beam."
+        }
+      ]
+    },
+    "3456": {
+      "name": "Naxxramas",
+      "kind": "raid",
+      "level_range": [
+        60,
+        60
+      ],
+      "max_players": 40,
+      "cues": [
+        {
+          "id": "naxx-frost-resist-prep",
+          "role": "all",
+          "boss": "Sapphiron & Kel'Thuzad",
+          "action": "Bring Frost Resistance gear and Frost Protection Potions for Sapphiron and Kel'Thuzad."
+        },
+        {
+          "id": "naxx-loatheb-cadence",
+          "role": "healer",
+          "boss": "Loatheb",
+          "action": "Lock in a strict healer cadence before pulling Loatheb to work around his healing lockout."
+        },
+        {
+          "id": "naxx-patchwerk-horsemen",
+          "role": "tank",
+          "boss": "Patchwerk & Four Horsemen",
+          "action": "Assign Hateful Strike off-tanks on Patchwerk and rehearse corner mark swaps on Four Horsemen."
+        },
+        {
+          "id": "naxx-thaddius-kt",
+          "role": "dps",
+          "boss": "Thaddius & Kel'Thuzad",
+          "action": "Confirm polarity sides before Thaddius and assign Frostbolt interrupts on Kel'Thuzad."
+        }
+      ]
+    },
+    "16544": {
+      "name": "City of Dalaran",
+      "kind": "dungeon",
+      "level_range": [
+        26,
+        33
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "dalaran-prerun-quests",
+          "role": "all",
+          "boss": "Pre-run preparation",
+          "action": "Confirm Dalaran dungeon quests before entering and bring magic dispels plus mana drinks."
+        },
+        {
+          "id": "dalaran-caster-pulls",
+          "role": "all",
+          "boss": "Corridors & patrols",
+          "action": "Pull caster and elemental packs back around corners and assign interrupts early."
+        }
+      ]
+    },
+    "16611": {
+      "name": "Ruins of Lordaeron",
+      "kind": "dungeon",
+      "level_range": [
+        17,
+        22
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "lordaeron-prerun-quests",
+          "role": "all",
+          "boss": "Pre-run preparation",
+          "action": "Pick up Ruins of Lordaeron quests beforehand and stock disease and poison cleanses."
+        },
+        {
+          "id": "lordaeron-street-patrols",
+          "role": "all",
+          "boss": "Streets & patrols",
+          "action": "Pull roaming undead packs into cleared corners so patrols do not link mid-fight."
+        }
+      ]
+    },
+    "16732": {
+      "name": "Excavation Site: Wetlands",
+      "kind": "dungeon",
+      "level_range": [
+        25,
+        31
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "wetlands-excav-quests",
+          "role": "all",
+          "boss": "Pre-run preparation",
+          "action": "Collect Wetlands excavation quests before entering and stock bandages, food and potions."
+        },
+        {
+          "id": "wetlands-excav-patrols",
+          "role": "all",
+          "boss": "Dig site & patrols",
+          "action": "Scout roving patrols around narrow dig paths and focus caster adds first."
+        }
+      ]
+    },
+    "16919": {
+      "name": "The Hall of Thanes",
+      "kind": "dungeon",
+      "level_range": [
+        12,
+        16
+      ],
+      "max_players": 5,
+      "cues": [
+        {
+          "id": "thanes-prerun-quests",
+          "role": "all",
+          "boss": "Pre-run preparation",
+          "action": "Grab the Old Ironforge dungeon quests first and top up healing potions and mana drinks."
+        },
+        {
+          "id": "thanes-hall-pulls",
+          "role": "all",
+          "boss": "Halls & patrols",
+          "action": "Pull tight doorway groups back into cleared halls and watch for fleeing or caster mobs."
+        }
+      ]
+    }
+  }
+}
