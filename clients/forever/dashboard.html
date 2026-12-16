@@ -1203,6 +1203,33 @@ function armScores(priority,f,t,targets){
  rows.sort((a,b)=>b.dps-a.dps);
  return {current,rows,invalid}
 }
+function armPairSearch(priority,f,t,rows,focus=null){
+ // Both intermediate swaps must be valid. Score the combined stats from scratch.
+ const base=combinations([]),cache=new Map(),singles=new Map(rows.map(r=>[r.set.items[0],r.dps]));
+ const items=[...singles.keys()],required=focus?.set.items[0];
+ const state={tested:0,excluded:0,invalid:0,top:[],total:required?items.length-1:items.length*(items.length-1)/2};
+ function* scan(){
+  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+   const a=items[i],b=items[j];
+   if(required&&a!==required&&b!==required)continue;
+   if(a.slot===b.slot||a.id===b.id||a.category&&a.category===b.category||
+      !a.questIds||!b.questIds||a.questIds.some(id=>!id||b.questIds.includes(id))||b.questIds.some(id=>!id)){
+    state.excluded++;yield;continue
+   }
+   if(cache.size>=16384)cache.clear();
+   const pair=scoreSets(priority,f,t,base,cache,[a,b]).rows[0];
+   if(pair){
+    state.tested++;
+    pair.singles=[singles.get(a),singles.get(b)];
+    state.top.push(pair);
+    state.top.sort((x,y)=>y.dps-x.dps||Math.max(...y.singles)-Math.max(...x.singles)||swapOrder(x.set.items,y.set.items));
+    if(state.top.length>5)state.top.pop()
+   }else state.invalid++;
+   yield
+  }
+ }
+ return {state,trials:scan()}
+}
 function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  // A transition spends its acquisition time at the PREVIOUS set's DPS.
  // All paths to a mask take the same total time, so keep the highest sum.
@@ -2337,6 +2364,54 @@ function armTargets(lab,views,level){
  }
  return targets
 }
+function bindArmPairs(panel,priority,f,t,current,rows,focus){
+ const output=panel.querySelector('[data-pairs]'),buttons=panel.querySelectorAll('button');
+ let active=null;
+ for(const button of buttons)button.onclick=()=>{
+  if(active){
+   active=null;
+   output.textContent='Search stopped.';
+   reset();return
+  }
+  const selected=button.hasAttribute('data-selected')?focus:null;
+  const candidates=button.hasAttribute('data-sourced')?rows.filter(r=>r.set.items[0].sources.some(s=>s.kind!=='unknown')):rows;
+  const job=active=armPairSearch(priority,f,t,candidates,selected);
+  const {state,trials}=job;
+  for(const b of buttons){b.disabled=b!==button;b.dataset.title=b.textContent}
+  button.textContent='Stop search';
+  output.innerHTML=bar(0)+'<small></small>';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   do{
+    if(trials.next().done){
+     active=null;reset();show(state,selected);return
+    }
+   }while(performance.now()<until);
+   const count=state.tested+state.excluded+state.invalid;
+   output.querySelector('i').style.width=100*count/state.total+'%';
+   output.querySelector('small').textContent=fmt(count)+' / '+fmt(state.total)+' checked';
+   setTimeout(advance,0)
+  }
+  setTimeout(advance,0)
+ };
+ function reset(){
+  for(const b of buttons){b.disabled=false;b.textContent=b.dataset.title}
+ }
+ function show({tested,excluded,invalid,top},selected){
+  const best=top[0],baseline=Math.max(current.dps,rows[0].dps);
+  output.innerHTML=`<p>${selected?'With '+esc(selected.set.items[0].name)+' · ':''}${fmt(tested)} pairs tested · ${fmt(excluded)} conflicts · ${fmt(invalid)} invalid stat totals</p>
+  ${!best?'<p>No compatible pairs.</p>':best.dps<=baseline?'<p>No pair beats both equipped gear and the best single swap.</p>':
+    '<p class="mint">Best pair · '+difference(best.dps-baseline)+' DPS over the better of equipped gear and the best single swap</p>'}
+  ${top.map((r,i)=>`<article>
+   <div class="pair"><b>#${i+1} · ${fmt(r.dps)} DPS</b><strong class="${r.dps>current.dps?'mint':'gold'}">${difference(r.dps-current.dps)} vs equipped</strong></div>
+   ${bar(100*r.dps/Math.max(1,baseline,best.dps),'var(--sky)')}
+   ${r.set.items.map((x,j)=>`<div class="pair"><span>${names[x.slot]} · ${esc(x.name)}<br><small>Alone · ${fmt(r.singles[j])} DPS · ${x.sources.some(s=>s.kind!=='unknown')?esc(src(x.sources.find(s=>s.kind!=='unknown'))):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`).join('')}
+   <p>${difference(r.dps-Math.max(...r.singles))} DPS vs the stronger item alone</p>
+   <button type="button" data-route-pair="${i}">Plan both in Routes</button></article>`).join('')}`;
+  for(const button of output.querySelectorAll('[data-route-pair]'))trackGear(button,top[+button.dataset.routePair],priority,f,t)
+ }
+}
 function armResults(box,lab,priority,f,t,saved){
  const targets=armTargets(lab,data.views,L);
  const {current,rows,invalid}=armScores(priority,f,t,targets);
@@ -2361,9 +2436,14 @@ function armResults(box,lab,priority,f,t,saved){
  ${invalid.length?'<p>'+invalid.length+' excluded for invalid mana, power or regeneration.</p>':''}
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
+ ${rows.length>1?`<article id="armPairs"><h3>Two upgrades together</h3>
+ <small>Test different slots with the same fight settings. Excludes duplicate items, shared limits and shared quest rewards. Shows up to five pairs.</small>
+ <div class="tools"><button type="button" class="go">Compare all pairs</button><button type="button" data-sourced>Known catalogue sources only</button>${focus?'<button type="button" data-selected>Find a partner for the selected swap</button>':''}</div>
+ <div data-pairs aria-live="polite"></div></article>`:''}
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
  ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
+ if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
 let lastSpellRun;
 function runSpells(form){

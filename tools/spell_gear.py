@@ -63,6 +63,11 @@ def _valid_baseline(slot, worn, copies):
             location.startswith('INVTYPE_') and slot in targets.get(location[8:], ()))
 
 
+def _quest_ids(item):
+    # Visible sources stop at three. Check all catalogue quests before pairing.
+    return [source['quest'].get('id') for source in item.get('sources', []) if 'quest' in source]
+
+
 def choices(snapshot, views, *, armoury=None):
     """Use fixed base variants only. Leave rating, school bonuses and procs unmodelled."""
     sections = snapshot['sections']
@@ -125,7 +130,8 @@ def choices(snapshot, views, *, armoury=None):
                          mana=base.get('30', 0) + 15 * base.get('3', 0) - mana,
                          power=base.get('5', 0) - power, mp5=base.get('31', 0) - mp5)
             swap = dict(id=item['id'], slot=slot, name=item['name'], **delta)
-            singles.append(swap)
+            singles.append(dict(swap, questIds=_quest_ids(item), sources=candidate.get('sources', []),
+                                replaces=current.get('item_id'), level=item['reqLvl']))
             if any(delta.values()) and item['id'] in caster_ids:
                 options.append(swap)
         if armoury is not None and singles:
@@ -307,7 +313,7 @@ def jewellery(snapshot, rewards):
             key = choice['item_id']
             base = eligible[key]
             options.append(dict(id=key, name=choice['name'], level=choice['level'], slot=slot, sources=choice['sources'],
-                                category=choice['limit_category'],
+                                category=choice['limit_category'], questIds=_quest_ids(items[key]),
                                 replaces=old['item_id'] if old else None,
                                 intellect=base.get('3',0)-stats.get('ITEM_MOD_INTELLECT_SHORT',0),
                                 mana=base.get('30',0)+15*base.get('3',0)-mana,

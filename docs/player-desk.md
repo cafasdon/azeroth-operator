@@ -123,6 +123,19 @@ A zero change means the spell model found no difference for this fight. Armour, 
 For jewellery, only supported activations count. For armour, the comparison covers intellect, mana, spell power and mana regeneration.
 The result is an estimate for the selected scenario. Confirm item requirements in game.
 
+### Compare two upgrades
+
+Under **Two upgrades together**, choose **Compare all pairs** or **Known catalogue sources only**.
+If you came from **Simulate swap**, you can also hold that item fixed and find its best partner.
+Each pair uses two valid single swaps in distinct slots. Sim recalculates the fight with both changes.
+The search excludes duplicate IDs, shared limit categories and shared quest rewards, even if another source may exist.
+The source filter checks the listed catalogue sources. A listed source does not guarantee access or a drop.
+
+The top five results show each item alone, the combined DPS and the change from equipped gear.
+The overall comparison still includes the best single swap across the full selection.
+Select **Plan both in Routes** for an acquisition order. Adjust effort there to account for travel and crafting.
+The plan uses catalogue stats. Check any copies in your bags before travel. No equipment changes occur in game.
+
 ## Review your bags
 
 Select **Today → Review bags** or **Character → Adventurer’s bags**.

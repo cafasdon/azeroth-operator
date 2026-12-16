@@ -1,5 +1,7 @@
 # Changelog
 
+- Armoury Sim ranks two-item upgrades, finds partners for selected swaps and sends both items to Routes in acquisition order.
+
 - Simulate an Armoury swap against equipped gear and rank single replacements from all four goals under the same fight settings.
 
 - Character now shows 19 armoury slots with saved-level comparisons, stat changes, item sources and shortcuts to tracking and Gear.

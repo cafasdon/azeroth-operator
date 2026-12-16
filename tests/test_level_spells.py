@@ -37,6 +37,26 @@ def chain(ids=(915,), **options):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_pairs_filter_shared_rewards_categories_slots_and_ids(self):
+        item=dict(slot=11,id=10,mana=0,power=12,intellect=0,mp5=0,questIds=[52],category=3)
+        second=dict(item,id=11,slot=12,category=0,questIds=[])
+        targets=[item,second,dict(second,id=12,slot=11),dict(second,id=10),
+                 dict(second,id=14,category=3),dict(second,id=15,questIds=[52]),
+                 dict(second,id=16,questIds=[None])]
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({},{}),{rows}=armScores(d.s,d.f,t,d.targets);
+          const job=armPairSearch(d.s,d.f,t,rows,rows.find(r=>r.set.items[0]===d.targets[0]));
+          for(const _ of job.trials){}
+          return job.state
+        })()""",dict(s=[spell],targets=targets,
+                     f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual((result['total'],result['tested'],result['excluded']),(6,1,5))
+        pair,=result['top']
+        self.assertEqual(pair['set']['items'],[item,second])
+        self.assertEqual(pair['dps'],simulate([915],power=24)['dps'])
+        self.assertEqual(pair['singles'],[simulate([915],power=12)['dps']]*2)
+
     def test_swaps_match_separate_runs_and_preserve_equal_stats(self):
         item=dict(slot=1,id=10,mana=0,power=12,intellect=0,mp5=0)
         targets=[item,dict(item,id=11),dict(item,id=12,power=0),dict(item,id=13,power=-1)]

@@ -135,6 +135,7 @@ class SpellGear(unittest.TestCase):
     def test_armoury_union_keeps_neutral_swaps_out_of_combination_search(self):
         catalogue, _ = self.loader.return_value
         neutral = dict(self.item, id=3, scalingOptions={'0':dict(stats={'3':7,'5':2,'31':1,'30':10})})
+        neutral['sources']=[{'drop':{}}]*3+[{'quest':{'id':52}}]
         catalogue['items'].extend([neutral,dict(self.item,id=4),dict(self.item,id=5)])
         row = dict(self.row, equipped=dict(item_id=1,score=500), choices=[
             self.option,dict(self.option,item_id=3),dict(self.option,item_id=4,effects_unscored=True)])
@@ -146,6 +147,7 @@ class SpellGear(unittest.TestCase):
         self.assertEqual([x['id'] for x in caster[0]['options']],[2])
         self.assertEqual([x['id'] for x in armoury[0]['options']],[2,3])
         self.assertEqual(armoury[0]['options'][1]['mana'],0)
+        self.assertEqual(armoury[0]['options'][1]['questIds'],[52])
 
     def test_unknown_is_not_empty(self):
         self.equipment['1'].pop('native_stats')
