@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.91.0-dev · interface 16001
+16 December 2026 · 0.92.0-dev · interface 16001
 
 **Try next spot** appears in **Route book** while Follow has another
 location for the same identifiable quest objective. Click it outside combat
@@ -195,6 +195,9 @@ highest scored change first and preserves the original choice number.
 It uses the selected gear goal and cached base item stats. Check the
 actual tooltip for variants, usability, effects and restrictions. Points
 are a weighted estimate. A positive change does not predict a DPS gain.
+If the game marks a choice as unusable, the panel shows **Cannot use this reward**.
+The add-on skips its score and leaves it out of desktop comparisons.
+A missing usability flag still needs a tooltip check.
 The comparison skips hand slots and withholds a score for missing data.
 If the same item ID already occupies a compatible slot, the panel shows
 **Already equipped**. It does not score a second copy against an empty slot.

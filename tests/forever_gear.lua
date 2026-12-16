@@ -96,6 +96,12 @@ do
     end
     rewards:click()
     assert(labels[3].text:find("2 scored",1,true) and labels[5].text:find("Choice 2: Boots",1,true))
+    local originalChoice=GetQuestLogChoiceInfo
+    GetQuestLogChoiceInfo=function(i) return nil,nil,1,nil,i==1,602-i end
+    rewards:click()
+    assert(labels[3].text:find("1 scored",1,true) and labels[5].text:find("Choice 1: Other",1,true))
+    rewards:click()
+    assert(labels[5].text:find("Cannot use this reward",1,true))
     local oldQuests,oldStats=AO.collectors.quests,C_Item.GetItemStats
     AO.collectors.quests=function()
         return {["126"]={title="Test",level=22,item_choices={
@@ -106,6 +112,13 @@ do
                 ITEM_MOD_INTELLECT_SHORT=link=="item:600" and 5 or 1,
                 ITEM_MOD_SPELL_POWER_SHORT=link=="item:601" and 8 or 0}
     end
+    local exported
+    AO.RewardSnapshot({sections={quests=AO.collectors.quests()}},function(data)
+        exported=data.choices
+        return ""
+    end,tostring)
+    assert(exported["1"].id==601 and not exported["2"])
+    GetQuestLogChoiceInfo=originalChoice
     AzerothOperatorRewardsReady=true
     manual:click()
     assert(AzerothOperatorRewardsData,labels[3].text)

@@ -221,6 +221,7 @@ local function confirmed(op)
 end
 
 local function rewardScore(item,worn,goal)
+    if item.unusable then return "Cannot use this reward. Check the tooltip." end
     local slots=targets[(item.equip_location or ""):sub(9)]
     if not slots or not item.required_level or not item.native_stats then return end
     if item.required_level>UnitLevel("player") then return "Requires level "..item.required_level end
@@ -254,7 +255,7 @@ function AO.RewardSnapshot(snapshot,json,hex)
         local key=tostring(item.index)
         local saved=quest.item_choices[key]
         if not saved or saved.item_id~=item.item_id then return end
-        if item.required_level and item.equip_location and item.native_stats and item.name then
+        if not item.unusable and item.required_level and item.equip_location and item.native_stats and item.name then
             local s=item.native_stats
             rows[key]={id=item.item_id,name=item.name,level=item.required_level,location=item.equip_location,
                 intellect=s.ITEM_MOD_INTELLECT_SHORT or 0,mana=s.ITEM_MOD_MANA_SHORT or 0,

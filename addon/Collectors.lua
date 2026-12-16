@@ -2914,10 +2914,10 @@ local function questSpellRewards(id)
 end
 
 local function questItemReward(query,index)
-    local _,_,quantity,_,_,itemID=query(index)
+    local _,_,quantity,_,canUse,itemID=query(index)
     assert(questRewardInteger(itemID,1,4294967295)
         and questRewardInteger(quantity,1,4294967295), "Invalid quest item reward")
-    return {item_id=itemID,quantity=quantity}
+    return {item_id=itemID,quantity=quantity},canUse
 end
 
 local function questFixedItems()
@@ -2933,7 +2933,7 @@ local function questRewardAmount(query,maximum)
     if ok and questRewardInteger(value,0,maximum) then return value end
 end
 
-local function questSelectedRewards(api,id)
+local function questSelectedRewards(api,id,unusable)
     local selected=api.GetSelectedQuest()
     if not questRewardInteger(selected,1,4294967295) or selected~=id then return nil end
     local show=api.ShouldShowQuestRewards(id)
@@ -2955,7 +2955,11 @@ local function questSelectedRewards(api,id)
                 local ok,row=pcall(function() return questCurrencyRow(api.GetQuestRewardCurrencyInfo(id,index,true)) end)
                 if ok then currencies[tostring(index)]=row else currencies=nil end
             elseif kind==0 and items then
-                local ok,row=pcall(questItemReward,GetQuestLogChoiceInfo,index)
+                local ok,row,canUse=pcall(questItemReward,GetQuestLogChoiceInfo,index)
+                -- Keep eligibility out of the shared quest export.
+                if ok and unusable and questRewardAccessible(canUse) and canUse==false then
+                    unusable[tostring(index)]=true
+                end
                 if ok then items[tostring(index)]=row else items=nil end
             end
         end
@@ -2974,12 +2978,13 @@ function AO.SelectedGearChoices()
     local id=api.GetSelectedQuest()
     if not questRewardInteger(id,1,4294967295) then return end
     if questFlag(api,"IsFailed",id) then return nil,nil,"failed" end
-    local _,items=questSelectedRewards(api,id)
+    local unusable={}
+    local _,items=questSelectedRewards(api,id,unusable)
     if not items then return end
     local choices={}
     for index,row in pairs(items) do
         local name,link=C_Item.GetItemInfo(row.item_id)
-        local item={item_id=row.item_id,index=tonumber(index)}
+        local item={item_id=row.item_id,index=tonumber(index),unusable=unusable[index]}
         if questRewardAccessible(name) and type(name)=="string" and questRewardAccessible(link) then
             item.name=name
             item.link=link

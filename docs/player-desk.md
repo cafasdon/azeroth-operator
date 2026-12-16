@@ -508,6 +508,8 @@ choices. Install the separate local store with
 `python -m deploy.install_meter --client "<Forever client directory>" --rewards`.
 See [the capture steps](forever-auto-inventory.md#gear-review).
 The desk checks character, client, capture time, quest and item IDs.
+From add-on 0.92.0-dev, a new capture excludes choices the game marks as
+unusable from Sim. The quest log still lists all choices.
 The Sim menu also lists the quest by ID, even without a Guide match.
 The optional store is separate from fight measurements and the shared export.
 
