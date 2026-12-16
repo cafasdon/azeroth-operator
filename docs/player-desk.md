@@ -652,6 +652,16 @@ The in-game batch size is local to the tooltip. Select **Plan at least** on the 
 This keeps other recipes and any larger quantity on the shopping list. Open the supply route for missing items.
 A missing condition or a blocking cooldown in either matching observation prevents a ready label.
 
+### Track supplies without a map
+
+Select **Copy bag checklist** in a Craft, quest or gear supply plan.
+Paste it into **Azeroth → Route book** in Forever 0.84 or later. Choose **Load → Watch**.
+Use the checklist instead of a route when you want to gather, trade or shop without directions.
+The list includes checked stops, unmapped items and bank withdrawals. Withdrawals count only once the items reach your bags.
+Targets are the full quantities needed before crafting, less outputs you plan to make.
+The code contains item IDs and counts for up to 256 different items, each up to 9,999,999 units.
+A new list replaces the loaded route. Copy again if the plan changes. This check does not measure quest credit.
+
 ### Compare crafted gear
 
 Select **Compare crafted gear** to test the supported outputs of learned

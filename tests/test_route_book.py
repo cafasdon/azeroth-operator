@@ -40,12 +40,19 @@ class RouteBookTests(unittest.TestCase):
                   d=dict(quest,items=[dict(id=123,goal=1)]),
                   e=dict(quest,quests=[dict(id=98386,category='monster',categoryCount=2,requiredCount=n)
                                        for n in (6,12)])))
+        checklist=js('bagListCode','bagListPanel','bagListCode(new Map(d.map(m=>[m.id,m])))',[
+            dict(id=2318,total=100,made=0,have=75),
+            dict(id=12,total=10,made=4,have=6),
+            dict(id=14,total=2,made=3,have=0),
+            dict(id=15,total=20,made=0,have=None)])
+        self.assertEqual(checklist,'AC1;3;B2318:100+B12:6+B15:20;END')
+        routes.append(checklist)
         lua = ordinary(ROOT/'local-data/world-reference/pinned-source/tools/lua-binary/lua.exe')
         pin = json.loads((ROOT/'clients/forever/world.lock.json').read_bytes())
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.83.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.84.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
             (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
@@ -70,6 +77,9 @@ assert(#c==2 and c[1].kind=="supply" and c[1].count==12 and c[2].count==6)
 assert(#d==1 and d[1].kind=="hunt" and d[1].id==123 and d[1].count==1)
 local e=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
 assert(#e==2 and e[1].goal==6 and e[2].goal==12 and e[1].count==2)
+local list=assert(AO.ParseRouteBook(quests:read("*l")))[1]
+assert(list.checklist and not list.map and #list.checks==3)
+assert(list.checks[1].id==2318 and list.checks[1].count==100)
 ''',encoding='ascii')
             result = subprocess.run([str(lua),'test.lua'],cwd=stage,timeout=10,
                                     env={'SystemRoot':os.environ['SystemRoot']},capture_output=True)

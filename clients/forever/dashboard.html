@@ -4184,6 +4184,30 @@ function updateAuction(box,act){
  box.querySelector('textarea').value=auctionCode(box.dataset.scope,terms);
  box.querySelector('[role=status]').textContent=''
 }
+function bagListCode(stock){
+ const keys=[],seen=new Set();
+ for(const {id,total,made} of stock.values()){
+  if(!Number.isInteger(id)||id<1||id>4294967295||seen.has(id)||
+     !Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(made)||made<0)return '';
+  seen.add(id);
+  // Count everything needed before crafting, including stock planned from banks.
+  const goal=total-made;
+  if(goal<=0)continue;
+  if(goal>9999999||keys.length>=256)return '';
+  keys.push('B'+id+':'+goal)
+ }
+ return keys.length?'AC1;'+keys.length+';'+keys.join('+')+';END':''
+}
+function bagListPanel(stock){
+ const code=bagListCode(stock);
+ if(!code)return stock.size?'<small>No bag checklist available. Check quantities and the 256-item limit.</small>':'';
+ return `<article class="routeBook" data-format="AC1"><h3>Live bag checklist</h3>
+ <p>Includes items without map points and planned withdrawals. Counts full quantities before crafting, even for checked stops. Excludes output you plan to make.</p>
+ <div class="tools"><button type="button" class="go" data-act="routeBook">Copy bag checklist · ${code.split(';')[1]} ${code.startsWith('AC1;1;')?'item':'items'}</button>
+ <small role="status"></small></div>
+ <small>Azeroth → Route book → Load → Watch. Replaces the current route. No TomTom needed. Requires add-on 0.84 or later.</small>
+ <details><summary>Checklist code</summary><textarea readonly rows="2" aria-label="Bag checklist code">${code}</textarea></details></article>`
+}
 function supplyPanel(stock,shops,quest=null){
  const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;
  const scope=quest?.gear?'Gear':quest?'Quest':'';
@@ -4194,6 +4218,7 @@ function supplyPanel(stock,shops,quest=null){
  return `<section id="supplyPath"><div class="pair"><h2>${scope?scope+' supply':'Supply'} route · ${steps.length} stops</h2>${tag(checked.size+' checked off')}</div>
  <p>Saved shop visits first, then Guide sources near your map. Shop pins mark where you stood. Merchants can move. Avoid a stop to see alternatives. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
  <div class="tools">${btn(vendors?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
+ ${bagListPanel(stock)}
  ${auctionPanel(scope||'Craft',steps,unmapped)}
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>

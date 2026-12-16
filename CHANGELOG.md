@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.84.0-dev watches the material checklist from Craft, quest and gear supply plans, including items without map points.
+
 - Forever 0.83.0-dev adds Recipe help for batches of 1, 5, 10 and 20 crafts. Craft prioritises the open recipe in the save.
 
 - Forever 0.82.0-dev adds Quest help. Hover to check the selected quest and click to point TomTom at its current game waypoint.

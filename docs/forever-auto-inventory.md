@@ -1,6 +1,14 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.83.0-dev · interface 16001
+16 December 2026 · 0.84.0-dev · interface 16001
+
+**Watch a shopping list**. Copy the bag checklist from a desktop supply plan.
+In **Azeroth → Route book**, paste the code and select **Load**, then **Watch**.
+This replaces any loaded route. The checklist never sends a waypoint.
+Close the book to see the number of covered items and the first shortage under the Azeroth button.
+Open the book for quantities and **More items**. Recheck after combat or a bag move.
+Pause before crafting. Watch counts carried stacks, so spent materials appear as shortages again.
+Clear the list or reload to stop and forget it.
 
 Open a local recipe and hover over **Recipe help** beside **Quest rewards**.
 Click to cycle through 1, 5, 10 and 20 crafts. The tooltip shows up to eight fixed ingredients, largest shortage first.

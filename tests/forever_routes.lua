@@ -241,6 +241,43 @@ do
     assert(list.text=="0/1  #4")
     clear:click()
     assert(not more.shown and not events.BAG_UPDATE_DELAYED)
+    for _,bad in ipairs({"AC1;1;H1:1;END","AC1;2;B1:1;END","AC1;1;B1:0;END","AC1;2;B1:1+B1:5;END",
+        "AC1;1;B1:1;END;","AC1;1;B1:1+;END","AC1;1;B1:1;END|c"}) do assert(not parse(bad)) end
+    local many={}
+    for i=1,257 do many[i]="B"..i..":1" end
+    assert(not parse("AC1;257;"..table.concat(many,"+")..";END"))
+    many[257]=nil
+    assert(#parse("AC1;256;"..table.concat(many,"+")..";END")[1].checks==256)
+    stacks={[0]={{itemID=1,stackCount=3}},[-1]={{itemID=1,stackCount=20}}}
+    planInput:SetText("AC1;2;B1:5+B2:1;END")
+    for _,event in ipairs({"BAG_UPDATE_DELAYED","PLAYER_REGEN_ENABLED"}) do
+        rejectedEvent=event
+        load:click()
+        assert(not follow.enabled and not next(events) and progress.text=="")
+        assert(feedback.text:find("Live updates unavailable"))
+    end
+    rejectedEvent=nil
+    load:click()
+    assert(not point.enabled and follow.text=="Watch" and list.text:find("3/5  Silk",1,true))
+    follow:click()
+    assert(progress.text:find("2 x Silk",1,true) and #sent==4)
+    hide:click()
+    stacks[0][1].stackCount=5
+    stacks[0][2]={itemID=2,stackCount=1}
+    fire("BAG_UPDATE_DELAYED")
+    assert(progress.text=="Bags: 2/2 covered" and follow.text=="Pause")
+    stacks[0][1].isLocked=true
+    fire("BAG_UPDATE_DELAYED")
+    assert(progress.text=="Bags: Counts unavailable")
+    stacks[0][1].isLocked=false
+    stacks[0][1].stackCount=1
+    fire("BAG_UPDATE_DELAYED")
+    assert(progress.text:find("4 x Silk",1,true) and #sent==4)
+    start:click()
+    follow:click()
+    assert(progress.text=="" and follow.text=="Watch")
+    clear:click()
+    assert(not events.BAG_UPDATE_DELAYED and progress.text=="")
     hide:click()
     C_Container,C_Item.GetItemInfo,GetInventoryItemID=savedBags,savedInfo,savedWorn
 end

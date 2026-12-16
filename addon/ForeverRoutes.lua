@@ -26,12 +26,12 @@ local function questKeys(keys,named)
     return checks
 end
 
-local function stockKeys(keys,seen)
+local function stockKeys(keys,seen,limit)
     local checks={}
     for token in (keys.."+"):gmatch("([^+]*)%+") do
         local tag,id,n=token:match("^([BH])([1-9]%d*):([1-9]%d*)$")
         if not id or #id>10 or tonumber(id)>4294967295 or #n>7 or (tag=="H" and n~="1")
-            or seen[id] or (seen.mode and seen.mode~=tag) or #checks>=32 then return end
+            or seen[id] or (seen.mode and seen.mode~=tag) or #checks>=(limit or 32) then return end
         seen[id],seen.mode=true,tag
         checks[#checks+1]={id=tonumber(id),count=tonumber(n),kind=tag=="B" and "supply" or "hunt"}
     end
@@ -40,6 +40,14 @@ end
 
 function AO.ParseRouteBook(text)
     if type(text)~="string" or #text>8192 then return end
+    if text:sub(1,4)=="AC1;" then
+        local n,keys=text:match("^AC1;([1-9]%d?%d?);([B%d:+]+);END$")
+        local checks=keys and stockKeys(keys,{},256)
+        if checks and #checks==tonumber(n) then
+            return {{stock=true,checklist=true,label="Bag checklist",checks=checks}}
+        end
+        return
+    end
     local version,count,pos=text:match("^AR([1234]);([1-9]%d?);()")
     if version=="1" and #text>6000 then return end
     count=tonumber(count)
@@ -166,6 +174,7 @@ end
 
 local function point(row,index,count)
     if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end
+    if row.checklist then return "This list has no map points." end
     local title=("AO %d/%d - %s"):format(index,count,row.label)
     local uid=TomTom:AddWaypoint(row.map,row.x,row.y,
         {title=title,from="Azeroth Operator",persistent=false,crazy=false,silent=true})
@@ -202,7 +211,7 @@ local function openBook(panel,button,height,launcher)
         return label
     end
     line(-10,"GameFontNormalLarge","Route book")
-    line(-36,"GameFontHighlightSmall","Paste an ordered route from the desk. Load to preview.")
+    line(-36,"GameFontHighlightSmall","Paste a route or bag checklist. Load to preview.")
     local input=CreateFrame("EditBox",nil,book,"InputBoxTemplate")
     input:SetSize(277,24)
     input:SetPoint("TOP",3,-54)
@@ -231,6 +240,17 @@ local function openBook(panel,button,height,launcher)
         for _,check in ipairs(row.checks) do
             if not counts or (counts[check.id] or 0)<check.count then missing[#missing+1]=check end
         end
+        if row.checklist then
+            local status=counts and ((#row.checks-#missing).."/"..#row.checks.." covered") or "Counts unavailable"
+            coords:SetText(status.." - carried stacks only")
+            local hint=""
+            if counts and missing[1] then
+                local first=missing[1]
+                local ok,name=pcall(itemName,first.id)
+                hint="\n"..(first.count-(counts[first.id] or 0)).." x "..(ok and name or "#"..first.id)
+            end
+            progress:SetText(following and ("Bags: "..status..hint) or "")
+        end
         local pages=math.max(1,math.ceil(#missing/3))
         if not page or page>pages then page=1 end
         local lines={}
@@ -240,7 +260,7 @@ local function openBook(panel,button,height,launcher)
             local have=counts and (counts[check.id] or 0) or "?"
             lines[#lines+1]=have.."/"..check.count.."  "..(ok and name or "#"..check.id)
         end
-        heading:SetText(not counts and "Counts unavailable" or #missing==0 and "Stop covered" or
+        heading:SetText(not counts and "Counts unavailable" or #missing==0 and (row.checklist and "All materials in bags" or "Stop covered") or
             (row.checks[1].kind=="hunt" and "Bags and equipment" or "In bags").." - "..#missing.." missing")
         upcoming:SetText(table.concat(lines,"\n"))
         if pages>1 then
@@ -251,19 +271,20 @@ local function openBook(panel,button,height,launcher)
     local function preview(message)
         local row=rows and rows[index]
         title:SetText(row and row.label or "No route loaded")
-        coords:SetText(row and ("%d/%d   Map %d   %.2f, %.2f"):format(index,#rows,row.map,row.x*100,row.y*100) or "")
+        coords:SetText(row and not row.checklist and ("%d/%d   Map %d   %.2f, %.2f"):format(index,#rows,row.map,row.x*100,row.y*100) or "")
         back:SetEnabled(row~=nil and index>1)
         nextStop:SetEnabled(row~=nil and index<#rows)
-        send:SetEnabled(row~=nil)
+        send:SetEnabled(row~=nil and not row.checklist)
         progress:SetText(following and ("Route %d/%d"):format(index,#rows) or "")
         follow:SetEnabled(watching)
-        follow:SetText(following and "Pause" or "Follow")
+        follow:SetText(following and "Pause" or row and row.checklist and "Watch" or "Follow")
         local grouped=false
         for _,check in ipairs(row and row.checks or {}) do
             if check.count and check.count>1 and not check.goal then grouped=true end
         end
         if row and row.stock then
-            state:SetText(following and "Following inventory changes. Pause before spending materials." or
+            state:SetText(row.checklist and "Before crafting only. Withdraw bank stock first. Pause before spending." or
+                following and "Following inventory changes. Pause before spending materials." or
                 "Follow checks live quantities. Withdraw planned bank stock first.")
             feedback:SetText(message)
             showStock(row)
@@ -293,6 +314,11 @@ local function openBook(panel,button,height,launcher)
         if not following or InCombatLockdown() then return end
         local previous=index
         scan()
+        if rows[index].checklist then
+            if start then preview("Watching bags. Close the book to keep the counter under Azeroth.")
+            else showStock(rows[index]) end
+            return
+        end
         while complete(rows[index],turned,counts) do
             if index==#rows then
                 following=false
@@ -336,18 +362,19 @@ local function openBook(panel,button,height,launcher)
         if rows and rows[1].checks then
             watching=pcall(function()
                 if rows[1].stock then
-                    book:RegisterEvent("BAG_UPDATE_DELAYED")
-                    if rows[1].checks[1].kind=="hunt" then book:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") end
+                    assert(book:RegisterEvent("BAG_UPDATE_DELAYED")~=false)
+                    if rows[1].checks[1].kind=="hunt" then assert(book:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")~=false) end
                 else
-                    book:RegisterEvent("QUEST_TURNED_IN")
-                    book:RegisterEvent("QUEST_LOG_UPDATE")
+                    assert(book:RegisterEvent("QUEST_TURNED_IN")~=false)
+                    assert(book:RegisterEvent("QUEST_LOG_UPDATE")~=false)
                 end
-                book:RegisterEvent("PLAYER_REGEN_ENABLED")
+                assert(book:RegisterEvent("PLAYER_REGEN_ENABLED")~=false)
             end)
             if not watching then book:UnregisterAllEvents() end
         end
         scan()
-        preview(watching and rows[1].stock and "Follow inventory changes or use Point for one stop." or
+        preview(rows and rows[1].checklist and (watching and "Watch for bag changes, even with the book closed." or "Live updates unavailable. Load again to refresh.") or
+            watching and rows[1].stock and "Follow inventory changes or use Point for one stop." or
             watching and "Follow quest progress or use Point for one stop." or
             rows and "Use Point to select this stop in TomTom." or "Invalid route. Copy the entire route code again.")
     end)
@@ -372,9 +399,9 @@ local function openBook(panel,button,height,launcher)
     send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",dispatch)
     local close=button(book,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
-    follow=half(74,-234,"Follow","Follow stops in TomTom, even with the book closed. Click Pause to stop. No movement.",function()
+    follow=half(74,-234,"Follow","Follow a route in TomTom or watch a bag checklist with the book closed. Pause to stop.",function()
         following=not following
-        if following then advance(true) else preview("Paused. Use Follow to resume.") end
+        if following then advance(true) else preview("Paused. Click again to resume.") end
     end)
     more=button(book,-404,"More items","Cycle through outstanding items at this stop.",function()
         page=page+1
@@ -393,7 +420,7 @@ end
 
 function AO.RoutePanel(panel,button,paste,height,launcher)
     local book
-    local launch=button(panel,-184,"Route book","Paste a desktop route and point TomTom to one stop at a time.",function()
+    local launch=button(panel,-184,"Route book","Paste a desktop route or watch your material checklist.",function()
         book=book or openBook(panel,button,height,launcher)
         book:Show()
     end)
