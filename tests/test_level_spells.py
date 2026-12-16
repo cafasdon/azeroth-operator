@@ -1104,17 +1104,24 @@ class CastPaceTests(unittest.TestCase):
                 self.assertEqual(pulls[1]['events'][0]['time'],start)
 
     def test_recorded_pace_uses_adjacent_successes_and_saved_cast_time(self):
-        def fight(times,targets=1):
-            return dict(targets=targets,casts=[dict(id=915 if t>=0 else 999,ms=abs(t)) for t in times])
+        def fight(times,targets=1,ranks_match=True):
+            row=dict(targets=targets,casts=[dict(id=915 if t>=0 else 999,ms=abs(t)) for t in times])
+            if ranks_match is not None:
+                row['ranks_match']=ranks_match
+            return row
         data=dict(spells=level_spells.profile(save(915))['spells'],
                   rules=level_spells.modifiers()['shaman'],
                   fights=[fight([100,2200,4400,6700,8600,14000]),
-                          fight([0,2100,4200,6300],2),fight([0,-900,2100,4500])])
+                          fight([0,2100,4200,6300],2),fight([0,-900,2100,4500]),
+                          fight([100,2200,4400,6700],1,False),
+                          fight([100,2200,4400,6700],1,None)])
         result=js('castSequence','spellTalents',"""(()=>{
           const t=talentEffects({'Elemental Alacrity':3},d.rules);
-          return [recordedPace(d.fights,d.spells,t),recordedPace(d.fights.slice(1),d.spells,t)]
+          return [recordedPace(d.fights,d.spells,t),recordedPace(d.fights.slice(1),d.spells,t),
+                  recordedPace(d.fights.slice(3),d.spells,t)]
         })()""",data)
-        self.assertEqual(result,[dict(ms=250,count=4,pulls=2),dict(ms=None,count=1,pulls=1)])
+        self.assertEqual(result,[dict(ms=250,count=4,pulls=2),dict(ms=None,count=1,pulls=1),
+                                 dict(ms=None,count=0,pulls=0)])
 
     def test_shared_cooldown_absorbs_gap(self):
         result=simulate([8042],castGap=300,seconds=7)

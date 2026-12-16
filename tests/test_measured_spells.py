@@ -93,12 +93,12 @@ class MeasuredSpells(unittest.TestCase):
             const defaultRate=castSequence(last.priority,{...last.setup,power:last.setup.power+15,
                 rankCrit:{},rankMiss:{},castGap:0,mana:1000,startPercent:50},saved).dps;
             return [compare({}),compare({power:15}),compare({mana:850,intellect:100}),
-                compare({power:-1}),compare({mp5:-1}),compare({mp5:40}),
+                compare({power:-11}),compare({power:-1}),compare({mp5:-1}),compare({mp5:40}),
                 compare({mana:-1200}),compare({mana:-51,intellect:34}),
                 castSequence(last.priority,{...last.setup,mana:1000},saved).dps,
                 last.rankCrit,last.rankMiss,last.pace,defaultRate]
         })()"""
-        (same,power,capacity,bad,regen,boost,drop,cancel,expected,
+        (same,power,capacity,bad,minor_drop,regen,boost,drop,cancel,expected,
          rank_crit,rank_miss,pace,default_rate)=js('castSequence','spellTalents',expression,
             dict(fights=fights,spells=self.spells))
         self.assertEqual((same['gain'],same['wins'],same['losses']),(0,0,0))
@@ -119,6 +119,9 @@ class MeasuredSpells(unittest.TestCase):
         self.assertIsNone(bad['gain'])
         self.assertIsNone(bad['error'])
         self.assertEqual(bad['skipped'],{'Negative school power':3})
+        self.assertEqual(minor_drop['skipped'],{})
+        self.assertEqual(len(minor_drop['rows']),3)
+        self.assertLess(minor_drop['gain'],0)
         self.assertEqual(regen['skipped'],{'Unknown base regeneration':3})
         self.assertEqual(boost['skipped'],{'Missing entry mana':1})
         self.assertEqual(boost['wins'],1)
@@ -206,7 +209,7 @@ class MeasuredSpells(unittest.TestCase):
 
     def history(self, damage):
         return js('castSequence','spellTalents',"""(()=>{
-          const fights=d.damage.map(n=>({targets:1,start:{power:{8:0}},hits:{
+          const fights=d.damage.map(n=>({targets:1,ranks_match:true,start:{power:{8:0}},hits:{
             915:{direct:{count:1,critical:0,damage:n}},
             403:{direct:{count:1,critical:0,damage:10}},
             8052:{periodic:{count:1,critical:0,damage:8}}
@@ -239,7 +242,7 @@ class MeasuredSpells(unittest.TestCase):
 
     def test_history_keeps_periodic_and_direct_effects_separate(self):
         result=js('castSequence','spellTalents',"""(()=>{
-          const f={targets:1,start:{power:{4:0}},hits:{8052:{
+          const f={targets:1,ranks_match:true,start:{power:{4:0}},hits:{8052:{
             direct:{count:1,critical:0,damage:55},periodic:{count:2,critical:1,damage:24}}}};
           const r=spellHistory(Array(6).fill(f),d,{mods:{}});
           const s=d.find(x=>x.id===8052);
@@ -249,6 +252,13 @@ class MeasuredSpells(unittest.TestCase):
         self.assertEqual(result[0],55)
         self.assertAlmostEqual(result[1],9.6)
         self.assertEqual(result[2:],[12,6])
+
+    def test_history_rejects_mismatched_or_unknown_ranks(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const base={targets:1,start:{power:{8:0}},hits:{915:{direct:{count:1,critical:0,damage:80}}}};
+          return spellHistory([{...base,ranks_match:false},base],d,{mods:{}})
+        })()""",self.spells)
+        self.assertEqual((result['matched'],result['mismatched'],result['rows']),(0,2,[]))
 
     def test_opener_exact_ids_and_completion_clock(self):
         casts={'3':dict(id=403,ms=2600),'1':dict(id=777,ms=0),
@@ -320,9 +330,10 @@ class MeasuredSpells(unittest.TestCase):
             dict(fights=fights,spells=self.spells))
 
     def test_hit_replay_compares_same_events_across_pulls(self):
-        other=dict(self.fight,duration_ms=3500,start=dict(power={'8':50}),
+        matched=dict(self.fight,ranks_match=True)
+        other=dict(matched,duration_ms=3500,start=dict(power={'8':50}),
                    hits={'915':dict(direct=dict(count=1,critical=0,damage=100))})
-        result=self.replay([self.fight,other])
+        result=self.replay([matched,other])
         self.assertEqual((result['seconds'],result['actual'],result['outside']),(20,355,100))
         trial,gear,invalid=result['sets']
         self.assertIsNone(invalid)
@@ -341,7 +352,7 @@ class MeasuredSpells(unittest.TestCase):
             const spells=[{id:1,name:'Bolt',school:8,direct:{base:74,coef:.714}},
                           {id:2,name:'Shock',school:4,direct:{base:55,coef:.4}}];
             const hit={direct:{count:1,critical:0,damage:70}};
-            const fights=[10,1].map(n=>({duration_ms:5000,start:{power:{4:n,8:n}},hits:{1:hit,2:hit}}));
+            const fights=[10,1].map(n=>({duration_ms:5000,ranks_match:true,start:{power:{4:n,8:n}},hits:{1:hit,2:hit}}));
             return replayHits(fights,spells,{mods:{}},{mods:{}},[0])
         })()""",{})
         self.assertEqual(result['talents'],0)
@@ -349,9 +360,12 @@ class MeasuredSpells(unittest.TestCase):
         self.assertEqual(result['sets'][0]['delta'],0)
 
     def test_hit_replay_missing_coverage(self):
-        self.assertIsNone(self.replay([self.fight,dict(self.fight,hits=None)]))
-        self.assertIsNone(self.replay([dict(self.fight,start={})]))
-        result=self.replay([dict(self.fight,start=dict(power={'8':10}))])
+        matched=dict(self.fight,ranks_match=True)
+        self.assertIsNone(self.replay([matched,dict(matched,hits=None)]))
+        self.assertIsNone(self.replay([dict(matched,start={})]))
+        self.assertIsNone(self.replay([dict(self.fight,ranks_match=False)]))
+        self.assertIsNone(self.replay([self.fight]))
+        result=self.replay([dict(matched,start=dict(power={'8':10}))])
         self.assertEqual((result['actual'],result['outside']),(210,145))
 
     def test_sequence_uses_each_school_and_preserves_mana(self):

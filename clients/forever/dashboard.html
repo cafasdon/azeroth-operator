@@ -35,7 +35,7 @@ summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:3
 .chart svg{width:100%;max-height:230px;display:block}.side{min-width:90px;text-align:right}.route{grid-template-columns:1.2fr 1fr}
 details p{margin:6px 0}.strip{display:flex;gap:4px;margin-top:9px}.strip i{height:6px;border-radius:8px;flex:1;background:#3c5368}.strip i.ok{background:var(--mint)}
 footer{font-size:12px;opacity:.85;padding:2px 0 12px}#message{font-size:12px;color:var(--mint)}.cap{text-transform:capitalize}
-@media(max-width:620px){.grid{grid-template-columns:1fr}.hero>div{max-width:100%}.hero svg{opacity:.14;width:56%}.side{min-width:60px}nav button{font-size:12px;padding:8px 5px}section,article{padding:14px}.point{grid-template-columns:32px 1fr}.point button{grid-column:2;justify-self:start}h1{font-size:23px}.row{gap:7px}}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.hero>div{max-width:100%}.hero svg{opacity:.14;width:56%}.side{min-width:60px}nav button{font-size:12px;padding:8px 5px}section,article{padding:14px}.point{grid-template-columns:32px 1fr}.point>button:not(.pin){grid-column:2;justify-self:start}h1{font-size:23px}.row{gap:7px}}
 .divider{padding:9px 0;border-bottom:1px solid var(--line)}.divider button{max-width:100%;text-align:left}.tools label.grow{flex:1 1 155px}.tools input{min-width:0;width:100%}main{overflow-wrap:anywhere} h1{overflow-wrap:normal}
 /* The travel journal — hammered brass, red leather, ink and vellum. */
 body{background:radial-gradient(ellipse at top,#27343b,transparent 60%),repeating-linear-gradient(115deg,#121718 0 2px,#101415 2px 5px);color:#f4e2bc;font:15px/1.48 "Trebuchet MS",sans-serif;padding:clamp(9px,2vw,30px)}
@@ -54,13 +54,11 @@ article,.chart{background:linear-gradient(110deg,#211c18,#171516);border-radius:
 summary{font-weight:bold;padding:5px 0}summary::marker{color:#dca044}summary:hover{color:#fff2bb}details[open]>summary{color:#fff0b0}
 .tag,.pin{background:#16120e;color:#e7c997;border:1px solid #755b3b;border-radius:2px}.tag.mint{color:var(--mint);border-color:#4b7d53}.tag.gold{color:var(--gold);border-color:#9e7b3c}.tag.neg{color:#ffa39b}.bar,.strip i,.track i{background:#100e0c;border-radius:1px}.bar{height:9px;border:1px solid #5f4d35}.bar i{border-radius:0;box-shadow:inset 0 2px 2px #ffffff52,inset 0 -2px 2px #0005}
 .hero{background:linear-gradient(95deg,#f2d8a0,#dbb573 70%,#b68745);border:2px ridge #dbb05e;box-shadow:inset 0 0 0 4px #58320e,inset 0 0 0 5px #dbb16c,inset 0 0 42px #5f300ec2;padding:26px}
-.hero h2,.hero p,.hero .label,.hero #message{color:#3c230e;text-shadow:none}.hero h2{font-size:30px;font-weight:bold}.hero .label{color:#773814;font-size:12px}.hero svg{color:#3f2309;right:2%;width:29%;transform:rotate(-12deg)}
+.hero h2,.hero p,.hero .label,.hero #message{color:#3c230e;text-shadow:none}.hero h2{font-size:30px;font-weight:bold}.hero .label{color:#4a220a;font-size:12px}.hero svg{color:#3f2309;right:2%;width:29%;transform:rotate(-12deg)}
 footer{color:#d4bd8f;padding:4px;text-align:center}
-@media(max-width:620px){body{padding:4px}main{padding:5px;border-width:2px}header{display:flex;justify-content:space-between;gap:4px;padding:13px 10px}header .seal{order:-1}header time{display:none}h1{font-size:24px;letter-spacing:1px}header small{font-size:12px}header .identity{gap:7px}.emblem{height:36px;width:36px;font-size:17px}nav{padding:1px;gap:4px}nav button{font-size:clamp(11px,3.5vw,14px)}section,article,.chart{padding:13px}.hero{padding:19px}.hero h2{font-size:24px}.hero svg{width:58%}button{padding:8px}fieldset{padding:6px}.tools>*{max-width:100%}}
 .hero .hills{top:auto;bottom:5px;right:5px;width:58%;transform:none;height:calc(100% - 10px);opacity:.64}
 .hero svg:not(.hills){filter:drop-shadow(0 2px 1px #ffda8f)}
 @media(max-width:820px){.hero .hills{opacity:.24}}
-@media(max-width:620px){.hero .hills{opacity:.15;width:90%}header time{display:block;width:100%;text-align:center;font-size:11px}header time br{display:none}header time span{margin-left:4px}}
 /* An action bar set into a riveted iron frame. */
 nav{
  --stud:radial-gradient(circle,#ffe097 0 1px,#976637 2px,#120c08 3px,transparent 4px);
@@ -113,6 +111,7 @@ header .seal svg{width:clamp(55px,8vw,105px);color:#d6a252;filter:drop-shadow(0 
 header .seal svg:last-child{transform:scaleX(-1)}
 h1:before,h1:after{display:none}
 @media(max-width:820px){header{padding:13px}header time{font-size:12px}header small{letter-spacing:1px}header .seal svg{display:none}}
+@media(max-width:620px){body{padding:4px}main{padding:5px;border-width:2px}header{display:flex;justify-content:space-between;gap:4px;padding:13px 10px}header .seal{order:-1}header time{display:block;width:100%;text-align:center;font-size:11px}header time br{display:none}header time span{margin-left:4px}h1{font-size:24px;letter-spacing:1px}header small{font-size:12px}header .identity{gap:7px}.emblem{height:36px;width:36px;font-size:17px}section,article,.chart{padding:13px}.hero{padding:19px}.hero h2{font-size:24px}.hero svg{width:58%}.hero .hills{opacity:.15;width:90%}button{padding:8px}fieldset{padding:6px}.tools>*{max-width:100%}}
 #view button:not(:disabled):not(:hover){background:linear-gradient(#9a3828,#732019 49%,#52110e 51%,#751e16);border-color:#b6945e;box-shadow:inset 0 0 0 1px #260500,inset 0 0 4px #260500,0 2px 2px #0008}
 #view button.go:not(:disabled):not(:hover),#view button.on:not(:disabled):not(:hover){border-color:#ffda73;color:#fff3bd;background:linear-gradient(#d35028,#932012 49%,#6c0f08 51%,#972819)}
 /* Spellbook chapter strips. Keep native details and form keyboard behaviour. */
@@ -189,10 +188,19 @@ const data=/*REPORT*/null;
 if(location.protocol==='file:')document.body.classList.add('standalone');
 const $=id=>document.getElementById(id), esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'), signed=n=>n==null?'Unknown':(n>0?'+':'')+fmt(n);
-const nice=s=>esc(s.replaceAll('_',' ')), prof=data.profile, p=prof.progress, R=data.route, stops=R.steps, L=data.level;
+const nice=s=>esc(String(s??'').replaceAll('_',' '));
+if(data){
+ if(!data.views)data.views={};
+ if(!data.crafts)data.crafts={recipes:[],uses:[],limits:[]};
+ else{data.crafts.recipes??=[];data.crafts.uses??=[];data.crafts.limits??=[]}
+ if(!data.talents)data.talents={};
+ if(!data.quests)data.quests=[];
+}
+const prof=data?.profile||{}, p=prof.progress||{}, R=data?.route||{status:'unavailable',ready_count:0,steps:[],unresolved:[]}, stops=R.steps||[], L=data?.level??0;
+const viewGoals=Object.entries(data?.views||{}).filter(([,v])=>v?.levels).map(([k])=>k);
 const names=['','Head','Neck','Shoulders','Shirt','Chest','Waist','Legs','Feet','Wrists','Hands','Ring 1','Ring 2','Trinket 1','Trinket 2','Back','Main hand','Off hand','Ranged','Tabard'];
 const jobs={165:'Leatherworking',393:'Skinning',129:'First Aid',185:'Cooking',171:'Alchemy',164:'Blacksmithing',333:'Enchanting',202:'Engineering',182:'Herbalism',186:'Mining',197:'Tailoring',356:'Fishing'};
-let tab=0,preset='balanced',target=L,slot=0,method='',stop=0,done=new Set(),query='',phrase='';
+let tab=0,preset=viewGoals.includes('balanced')?'balanced':(viewGoals[0]||'balanced'),target=L,slot=0,method='',stop=0,done=new Set(),query='',phrase='';
 const opts=(entries,chosen)=>entries.map(([val,title])=>`<option value="${esc(val)}" ${String(val)===String(chosen)?'selected':''}>${esc(title)}</option>`).join('');
 const bar=(n,color='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(100,Math.max(0,n))}%;background:${color}"></i></div>`;
 const btn=(label,action,cls='')=>`<button class="${cls}" data-act="${esc(action)}">${esc(label)}</button>`;
@@ -442,7 +450,7 @@ function targetPanel(){
  const eligible=trackedOptions(trackedIds,data.lab||{},inventory).flatMap(g=>g.options);
  const jewellery=data.lab?.jewellery||[];
  const trackedJewels=trackedOptions(trackedIds,{gear:jewellery},inventory);
- const choices=Object.values(data.views).flatMap(v=>Object.values(v.levels).flatMap(l=>(l.slots||[]).flatMap(s=>s.choices)));
+ const choices=Object.values(data.views||{}).flatMap(v=>Object.values(v?.levels||{}).flatMap(l=>(l?.slots||[]).flatMap(s=>s.choices||[])));
  for(const group of jewellery)for(const item of group.options)
   choices.push({item_id:item.id,name:item.name,sources:item.sources,level:item.level});
  const missing=trackedIds.filter(id=>!targetStatus(id,inventory).found).map(id=>{
@@ -527,30 +535,35 @@ function quickOutfit(bagsOnly){
  panel.scrollIntoView()
 }
 function today(v){
- const index=stops.findIndex((s,i)=>!done.has(i)),s=stops[index],bags=prof.bag_capacity,t=data.talents;
+ const index=stops.findIndex((s,i)=>!done.has(i)),s=stops[index],bags=prof.bag_capacity,t=data.talents||{};
  const bySlot=new Map((v.slots||[]).map(r=>[r.slot,r.equipped]));
  const leads=(v.slots||[]).flatMap(r=>r.choices.filter(i=>i.delta>0&&i.sources[0]?.kind&&i.sources[0].kind!=='unknown'&&!comparisonUnscored(i,bySlot,r.slot)).slice(0,1).map(i=>({...i,slot:r.slot}))).sort((a,b)=>b.delta-a.delta);
  const top=leads[0],left=stops.length-done.size;
+ const talentLine=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks`;
+ const bagLine=!bags?'Bags not captured':`${fmt(bags.free_slots)} / ${fmt(bags.total_slots)} bag slots free`;
  return `<section class="hero">${hills}${compass}<div><div class="label mint">Next stop · ${left} remaining</div>
  <h2>${s?esc(s.label):stops.length?'Route checked off':'Review your quest log'}</h2>
- <p>${s?esc(s.zone)+' · '+fmt(s.x_percent)+', '+fmt(s.y_percent)+'<br>'+s.quests.map(q=>esc(q.title)).join(' · '):stops.length?'All listed stops checked off. Confirm turn-ins in game.':esc(R.status.replaceAll('_',' '))}</p>
+ <p>${s?esc(s.zone)+' · '+fmt(s.x_percent)+', '+fmt(s.y_percent)+'<br>'+s.quests.map(q=>esc(q.title)).join(' · '):stops.length?'All listed stops checked off. Confirm turn-ins in game.':nice(R.status)}</p>
  ${btn('Open route →','tab2','go')} ${s?btn('Copy pin','copy'+index):''}<div id="message" role="status"></div></div></section>
  <div class="grid"><article><div class="label">Upgrade lead · ${esc(preset)}</div>
  <h3 class="gold">${top?esc(top.name):v.status==='unavailable'?'No comparison':'No sourced gain in shortlist'}</h3><p>${top?names[top.slot]+' · '+esc(src(top.sources[0])):v.status==='unavailable'?nice(v.reason):'Try another gear goal.'}</p>
  ${top?`<div class="num mint">${signed(top.delta)} <small>weighted points</small></div>`:''}
  ${btn('Compare gear','tab1')}</article>
- <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
- ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
- <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
+ <article><div class="label">${L>=60?'Level cap':'Next level'}</div><div class="num">${L>=60?'Max level':fmt(p.xp_to_level)+' <small>XP left</small>'}</div>
+ ${L<60&&data.xp?.[1]>0?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
+ <p>${talentLine}<br>${bagLine}</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  ${quickOutfitCard()}
  ${questWatch()}
- <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(craftOrderCount()?"Resume crafts · "+craftOrderCount():"Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
+ <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(craftOrderCount()?"Resume crafts · "+craftOrderCount():"Plan crafts · "+(data.crafts?.recipes?.length||0),"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
  <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
 }
 function controls(v){
-return `<div class="tools"><label>Goal<select id="goal">${opts(Object.keys(data.views).map(k=>[k,k[0].toUpperCase()+k.slice(1)]),preset)}</select></label><label>Plan for<select id="level">${opts(Object.keys(data.views[preset].levels).map(l=>[l,'Level '+l+(+l===L?' · saved':' · preview')]),target)}</select></label></div>`;
+ const goals=Object.entries(data.views||{}).filter(([,x])=>x?.levels).map(([k])=>k);
+ const levels=Object.keys(data.views?.[preset]?.levels||{});
+ if(!goals.length)return '';
+ return `<div class="tools"><label>Goal<select id="goal">${opts(goals.map(k=>[k,k[0].toUpperCase()+k.slice(1)]),preset)}</select></label>${levels.length?`<label>Plan for<select id="level">${opts(levels.map(l=>[l,'Level '+l+(+l===L?' · saved':' · preview')]),target)}</select></label>`:''}</div>`;
 }
 function outfit(v){
  const o=v.outfit;if(o?.status!=='planned')return '<section>No compatible set available.</section>';
@@ -640,8 +653,8 @@ function comparisonUnscored(choice,equippedBySlot,fallbackSlot=null){
 }
 let ownedPick='';
 function ownedPanel(){
- const review=data.ownedReview,owned=data.views[preset].owned;
- if(!review||!owned.status)return '<p>Owned comparison unavailable.</p>';
+ const review=data.ownedReview,owned=data.views?.[preset]?.owned;
+ if(!review||!owned?.status)return '<p>Owned comparison unavailable.</p>';
  const {plans,swaps,carried={},marks}=review;
  const title=k=>k[0].toUpperCase()+k.slice(1);
  const item=x=>{
@@ -656,17 +669,18 @@ function ownedPanel(){
  const singles=swaps.map(({rows,gains,unscored},i)=>{
   const x=rows[0].after;
   return [String(i),names[rows[0].slot]+' · '+item(x)+' · '+place(x)+(owned.status==='ranked'?' · '+(unscored?'gain hidden (effect unscored)':signed(gains[preset])+' pts'):'')]
- }).sort(([a],[b])=>swaps[b].gains[preset]-swaps[a].gains[preset]);
- const selected=ownedPick|| (plans[preset]?.rows.length?preset:singles[0]?.[0]||preset);
- const bagGoal=selected.startsWith('bag-')?selected.slice(4):null;
+ }).sort(([a],[b])=>(swaps[b].gains?.[preset]||0)-(swaps[a].gains?.[preset]||0));
+ const selected=ownedPick||(plans[preset]?.rows.length?preset:plans[preset]?singles[0]?.[0]||preset:options[0]?.[0]||singles[0]?.[0]||bagPlans[0]?.[0]||preset);
+ const bagGoal=typeof selected==='string'&&selected.startsWith('bag-')?selected.slice(4):null;
  const plan=bagGoal?carried[bagGoal]:plans[selected]||swaps[selected];
  const goal=bagGoal||(plans[selected]?selected:preset);
  function handoff(){
   if(!plan.rows.length)return '';
+  if(plan.unscored)return '<p class="gold">Unscored effects in this plan · stat preview (effect unscored). Review and equip manually in game.</p>';
   const {items,manual}=ownedMatch(plan,marks);
   if(manual.length)return `<p>${manual.map(esc).join(' ')} ${!bagGoal&&carried[goal]?btn('Show '+title(goal)+' bag plan','ownedBag-'+goal,'go'):''}</p>`;
   if(!(plan.gains[goal]>0))return '<p>No point gain for this goal. Preview only.</p>';
-  return bagHandoff({set:{items}},marks,title(goal)+' · '+(plan.unscored?'stat preview (effect unscored)':signed(plan.gains[goal])+' pts')+' · review in game')
+  return bagHandoff({set:{items}},marks,title(goal)+' · '+signed(plan.gains[goal])+' pts · review in game')
  }
  const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
  const status=owned.status!=='ranked'?'No matching stats for this goal.':
@@ -675,12 +689,12 @@ function ownedPanel(){
  <p>${status}</p>${storageCaptureLine(inventory,data.captured_at)}
  ${plan?`<label>Inspect a plan or a single swap<select id="ownedPick" style="width:100%;min-width:0;max-width:100%">
  ${bagPlans.length?`<optgroup label="Bag plans for Match plan">${opts(bagPlans,selected)}</optgroup>`:''}
- <optgroup label="Best owned plans">${opts(options,selected)}</optgroup>
+ ${options.length?`<optgroup label="Best owned plans">${opts(options,selected)}</optgroup>`:''}
  ${singles.length?`<optgroup label="Single swaps · ${title(preset)} points">${opts(singles,selected)}</optgroup>`:''}</select></label>
  ${!plan.rows.length?'<p>No changes from equipped gear.</p>':`<div class="list">${plan.rows.map(({slot,before,after})=>`<div class="pair"><span><small>${names[slot]}</small><br>${esc(item(before))} → <b class="gold">${after?esc(item(after)):'Clear slot'}</b>
  ${after?`<br>${after.storage==='bags'?'<span class="tag mint">Equip now</span> ':after.storage==='character_bank'?'<span class="tag gold">Needs bank trip</span> ':after.storage==='equipment'?'<span class="tag">Move equipped</span> ':''}<small>${esc(place(after))}</small>`:''}</span>${after?lookup('i'+after.id,'Guide'):''}</div>`).join('')}</div>
  ${plan.unscored?'<p class="gold">Weighted gains hidden · one or more catalogued items in this change have unscored effects or set bonuses.</p>':`<div class="grid">${Object.entries(plan.gains).map(([k,n])=>{
-  if(data.views[k].owned.status!=='ranked')return `<div><b>${title(k)}</b><p>No matching stats</p></div>`;
+  if(data.views?.[k]?.owned?.status!=='ranked')return `<div><b>${title(k)}</b><p>No matching stats</p></div>`;
   const base=data.views[k].owned.baseline_score,peak=Math.max(1,base,base+n);
   return `<div><div class="pair"><b>${title(k)}</b><strong class="${n>0?'mint':n<0?'neg':''}">${signed(n)} pts</strong></div>
   <small>${fmt(base)} → ${fmt(base+n)}</small>${bar(100*base/peak,'var(--gold)')}${bar(100*(base+n)/peak,'var(--sky)')}</div>`
@@ -688,10 +702,10 @@ function ownedPanel(){
  <small>Gold · equipped. Blue · preview. Each goal uses its own weights and scale.</small>`}
  <p>${Object.entries(plan.stats).map(([k,n])=>tag(stat(k)+' '+signed(n))).join(' ')||'No change in reported stats.'}</p>${handoff()}`}`:''}
  <small>Observed points only. Missing values contribute zero. Confirm proficiency, binding, unique restrictions and effects in game. Shared bank excluded. Nothing is equipped automatically.</small>
- ${owned.locked_slots.length?`<p>Incomplete gear data · skipped groups with ${owned.locked_slots.map(s=>names[s]).join(', ')}</p>`:''}</article>`
+ ${(owned.locked_slots||[]).length?`<p>Incomplete gear data · skipped groups with ${(owned.locked_slots||[]).map(s=>names[s]).join(', ')}</p>`:''}</article>`
 }
 function gear(v){
- const owned=data.views[preset].owned, rows=v.slots||[];
+ const owned=data.views?.[preset]?.owned||{}, rows=v.slots||[];
  const bySlot=new Map(rows.map(r=>[r.slot,r.equipped]));
  const list=rows.filter(r=>!slot||slot===r.slot).map(r=>{
  const choices=r.choices.map(x=>({...x,lead:mappedLead({id:x.item_id,name:x.name,level:x.level,sources:x.sources})})).filter(x=>
@@ -724,12 +738,13 @@ let tripIndex=0;
 const tripDone=new Set();
 function route(){return gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)}
 const localAtlas=new Map();
-const atlasReads=new Map(),atlasWrites=new Set(),atlasNotes=new Map();
+const atlasReads=new Map(),atlasWrites=new Set(),atlasNotes=new Map(),atlasCorrupt=new Set();
 function atlasStore(map,value){
  return new Promise((resolve,reject)=>{
   const request=indexedDB.open('Azeroth.Forever.Atlas',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('layers');
   request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('blocked'));
   request.onsuccess=()=>{
    const db=request.result;
    try{
@@ -737,6 +752,7 @@ function atlasStore(map,value){
     const store=tx.objectStore('layers');
     const job=value===undefined?store.get(map):value===null?store.delete(map):store.put(value,map);
     tx.oncomplete=()=>resolve(job.result);
+    tx.onerror=()=>reject(tx.error);
     tx.onabort=()=>reject(tx.error)
    }catch(e){reject(e)}finally{db.close()}
   }
@@ -767,13 +783,20 @@ async function restoreAtlas(map){
    files.some(f=>!(f instanceof File)))throw Error();
   await validateAtlas(files);
   if(atlasReads.get(map)!==read)return;
+  atlasCorrupt.delete(map);
   setAtlas(map,files,index,true)
- }catch{if(atlasReads.get(map)===read)atlasNotice(map,'Cannot read saved layers. You can still load files for this session.')}
+ }catch{
+  if(atlasReads.get(map)===read){
+   atlasCorrupt.add(map);
+   atlasNotice(map,'Cannot read saved layers. You can still load files for this session.');
+   for(const box of document.querySelectorAll('[data-atlas="'+map+'"]'))box.querySelector('[data-atlas-tabs]').innerHTML=atlasTabs(localAtlas.get(map),map)
+  }
+ }
 }
 async function writeAtlas(map,remove){
  if(atlasWrites.has(map))return;
  const layer=localAtlas.get(map);
- if(!layer)return;
+ if(!layer&&!remove)return;
  atlasWrites.add(map);
  try{
   const files=[];
@@ -781,10 +804,11 @@ async function writeAtlas(map,remove){
    files.push(new File([await file.arrayBuffer()],file.name,{type:file.type}))
   }
   await atlasStore(map,remove?null:{files,index:layer.index});
-  setAtlas(map,remove?null:files,layer.index,!remove);
+  atlasCorrupt.delete(map);
+  setAtlas(map,remove?null:files,layer?.index||0,!remove);
   atlasNotice(map,remove?'Layers removed.':'Saved for this map in this browser.')
  }catch{
-  if(remove)setAtlas(map,null);
+  if(remove){atlasCorrupt.add(map);setAtlas(map,null,0,false,true)}
   atlasNotice(map,remove?'Images cleared from this tab. Could not confirm removal from browser storage.':'Could not save layers. This tab still has your images.')
  }finally{atlasWrites.delete(map)}
 }
@@ -800,14 +824,16 @@ function mapLayers(map,pins,sketch,connect=true){
  <details><summary>Local map layers</summary>
  <small>Select full, uncropped map artwork for this map ID. Each file is a separate view with the same coordinates. Select Save layers to keep this set and the current view in this browser. This replaces any saved set for this map ID.</small>
  <input type="file" aria-label="Load local map layers for ${key}" multiple accept="image/png,image/jpeg,image/webp">
- <div class="tools" data-atlas-tabs>${atlasTabs(layer)}</div><small role="status">${esc(atlasNotes.get(key)||"")}</small></details>
+ <div class="tools" data-atlas-tabs>${atlasTabs(layer,key)}</div><small role="status">${esc(atlasNotes.get(key)||"")}</small></details>
  <details><summary>Coordinate sketch</summary>${sketch}</details></div>`
 }
-function atlasTabs(layer){
- return layer?layer.files.map((f,i)=>`<button type="button" data-atlas-layer="${i}" aria-pressed="${i===layer.index}">${esc(f.name)}</button>`).join('')+'<button type="button" data-atlas-save>Save layers</button><button type="button" data-atlas-clear>Remove layers and saved copy</button>':''
+function atlasTabs(layer,map){
+ if(layer)return layer.files.map((f,i)=>`<button type="button" data-atlas-layer="${i}" aria-pressed="${i===layer.index}">${esc(f.name)}</button>`).join('')+'<button type="button" data-atlas-save>Save layers</button><button type="button" data-atlas-clear>Remove layers and saved copy</button>';
+ return atlasCorrupt.has(map)?'<button type="button" data-atlas-clear>Clear saved layers</button>':''
 }
-function setAtlas(map,files,index,saved=false){
+function setAtlas(map,files,index,saved=false,keepCorrupt=false){
  atlasReads.set(map,null);
+ if(!keepCorrupt)atlasCorrupt.delete(map);
  atlasNotes.set(map,saved?"Saved in this browser.":files?"Unsaved view.":"");
  const old=localAtlas.get(map);
  if(old)URL.revokeObjectURL(old.url);
@@ -817,10 +843,15 @@ function setAtlas(map,files,index,saved=false){
   const view=box.querySelector('.atlasView'),image=view.querySelector('img');
   view.hidden=!layer;
   if(layer)image.src=layer.url;else image.removeAttribute('src');
-  box.querySelector('[data-atlas-tabs]').innerHTML=atlasTabs(layer);
+  box.querySelector('[data-atlas-tabs]').innerHTML=atlasTabs(layer,map);
   box.querySelector('[role=status]').textContent=atlasNotes.get(map)
  }
 }
+window.addEventListener('pagehide',e=>{
+ if(e?.persisted)return;
+ for(const layer of localAtlas.values())if(layer?.url)URL.revokeObjectURL(layer.url);
+ localAtlas.clear()
+});
 document.addEventListener('change',async e=>{
  const input=e.target.closest('[data-atlas] input[type=file]');
  if(!input)return;
@@ -843,13 +874,15 @@ document.addEventListener('click',e=>{
  if(button.hasAttribute('data-atlas-save')||button.hasAttribute('data-atlas-clear')){
   writeAtlas(map,button.hasAttribute('data-atlas-clear'));return
  }
- setAtlas(map,localAtlas.get(map).files,+button.dataset.atlasLayer)
+ const layer=localAtlas.get(map);
+ if(!layer)return;
+ setAtlas(map,layer.files,+button.dataset.atlasLayer)
 });
 function searchPlot(stop,spots){
  const points=[stop,...spots],xs=points.map(p=>p.x_percent),ys=points.map(p=>p.y_percent);
  const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1);
  const scale=(v,axis)=>50+100*(v-(Math.max(...axis)+Math.min(...axis))/2)/span;
- return `<div class="chart"><svg viewBox="-8 -8 116 116" aria-label="Search area · gold marks the main stop, north is up">
+ return `<div class="chart"><svg role="img" viewBox="-8 -8 116 116" aria-label="Search area · gold marks the main stop, north is up">
  <rect width="100" height="100" fill="#142439" stroke="#84633e" stroke-dasharray="2 2"/>
  ${points.map((p,i)=>`<g transform="translate(${scale(p.x_percent,xs)} ${scale(p.y_percent,ys)})">
  <path d="M0 -6 L6 0 0 6 -6 0Z" fill="${i?'#95cacf':'#f7ce86'}" stroke="#142439" stroke-width=".6"/>
@@ -886,12 +919,12 @@ function trailPanel(stops,done,stop,objectives){
  <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} For the original order, use Route book above. Nothing moves automatically.</p>
  <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
  <div class="grid route"><article><div class="label">Itinerary</div><div class="list">
- ${stops.map((q,i)=>`<div class="point"><button class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-label="View stop ${i+1}">${done.has(i)?'✓':i+1}</button>
+ ${stops.map((q,i)=>`<div class="point"><button type="button" class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-pressed="${i===stop}" aria-label="View stop ${i+1}${done.has(i)?' (completed)':''}">${done.has(i)?'✓':i+1}</button>
  <div><h3>${esc(q.label)}</h3><small>${esc(q.zone)} · ${fmt(q.x_percent)}, ${fmt(q.y_percent)}</small><div>${q.quests.map(t=>tag(t.title+(objectives?' · '+t.target+(t.remaining?' × '+t.remaining:''):''))).join('')}</div></div>
  ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`).join('')}</div></article>
  <article><div class="label">Stop ${stop+1} · ${esc(s.continent||'Zone map')}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
  ${objectives?s.quests.filter((q,i,a)=>a.findIndex(t=>t.id===q.id)===i).map(q=>btn(q.title+' · Help','helpQuest'+q.id)).join(' '):''}
- ${mapLayers(s.ui_map_id,remaining,`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
+ ${mapLayers(s.ui_map_id,remaining,`<div class="chart"><svg role="img" viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}
 </svg></div>`)}
@@ -944,11 +977,12 @@ function castSequence(priority,f,t,state=null){
   const schoolValue=x=>x&&(x.mask&s.school)?x.value:0;
   const power=f.power+(f.schoolOffset?.[s.school]||0)+f.buff+schoolValue(effects.elixir)+schoolValue(effects.food)+schoolValue(effects.school);
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
-  const miss=Math.min(100,Math.max(0,(f.rankMiss?.[s.id]??f.miss)-(m.hit||0)))/100;
+  const rankMissVal=f.rankMiss?.[s.id]??f.familyMiss?.[s.name]??f.rankMiss?.[s.name];
+  const miss=Math.min(100,Math.max(0,(rankMissVal??f.miss)-(m.hit||0)))/100;
   const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
-  const recorded=f.rankCrit?.[s.id],added=(effects.moonkin?.value||0)+(m.crit||0);
-  const chance=Math.max(0,Math.min(100,(recorded?.direct??f.crit)+added))/100;
-  const tickChance=Math.max(0,Math.min(100,(recorded?.periodic??f.crit)+added))/100;
+  const recorded=f.rankCrit?.[s.id],family=f.familyCrit?.[s.name]??f.rankCrit?.[s.name],added=(effects.moonkin?.value||0)+(m.crit||0);
+  const chance=Math.max(0,Math.min(100,(recorded?.direct??family?.direct??f.crit)+added))/100;
+  const tickChance=Math.max(0,Math.min(100,(recorded?.periodic??family?.periodic??f.crit)+added))/100;
   const bonus=.5*(1+(m.criticalBonus||0)/100),crit=1+chance*bonus,tickCrit=1+tickChance*bonus;
   const roll=f.rolls?{chance,tickChance,bonus,scale:(1-miss)*crit,tickScale:(1-miss)*tickCrit}:null;
   return {...s,miss,roll,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
@@ -1115,7 +1149,7 @@ function recordedPace(fights,spells,t){
  const known=new Map(spells.map(s=>[s.id,modifiedSpell(s,t)])),gaps=[];
  let pulls=0;
  for(const fight of fights){
-  if(fight?.targets!==1||!fight.casts)continue;
+  if(fight?.targets!==1||fight.ranks_match!==true||!fight.casts)continue;
   const casts=Object.values(fight.casts),before=gaps.length;
   for(let i=1;i<casts.length;i++){
    const a=casts[i-1],b=casts[i],s=known.get(a.id);
@@ -1168,7 +1202,7 @@ function measuredSpells(fight,spells,t){
  return {actual,expected,ignored,priority:observedPriority(rows),rows}
 }
 function spellCriticals(fights,spells,saved){
- const rows=[],rates={};
+ const rows=[],rates={},byName={},totals={};
  for(const s of spells){
   for(const type of ['direct','periodic']){
    if(!(type==='direct'?s.direct:s.dot))continue;
@@ -1184,14 +1218,23 @@ function spellCriticals(fights,spells,saved){
    if(!count)continue;
    const percent=100*critical/count;
    // Keep the signed residual. Clamp only after the new talent bonus is added.
-   if(saved&&count>=20)(rates[s.id]??={})[type]=percent-(saved.mods[s.name]?.crit||0);
+   if(saved&&count>=20){
+    (rates[s.id]??={})[type]=percent-(saved.mods[s.name]?.crit||0);
+    const group=(totals[s.name]??={})[type]??={count:0,critical:0};
+    group.count+=count;group.critical+=critical
+   }
    rows.push({s,type,count,critical,pulls,percent})
   }
  }
- return {rows,rates}
+ if(saved)for(const [name,parts] of Object.entries(totals)){
+  for(const [type,g] of Object.entries(parts)){
+   (byName[name]??={})[type]=100*g.critical/g.count-(saved.mods[name]?.crit||0)
+  }
+ }
+ return {rows,rates,byName}
 }
 function spellOutcomes(fights,spells,saved){
- const rows=[],rates={};
+ const rows=[],rates={},byName={},totals={};
  for(const s of spells){
   if(!s.direct)continue;
   let hits=0,critical=0,pulls=0;
@@ -1209,10 +1252,17 @@ function spellOutcomes(fights,spells,saved){
   const misses=(reasons.MISS||0)+(reasons.RESIST||0),sample=hits+misses;
   const percent=sample?100*misses/sample:null;
   // Observed misses already include the saved build's hit bonus.
-  if(saved&&sample>=20)rates[s.id]=percent+(saved.mods[s.name]?.hit||0);
+  if(saved&&sample>=20){
+   rates[s.id]=percent+(saved.mods[s.name]?.hit||0);
+   const group=totals[s.name]??={sample:0,misses:0};
+   group.sample+=sample;group.misses+=misses
+  }
   rows.push({s,hits,critical,reasons,pulls,sample,percent})
  }
- return {rows,rates}
+ if(saved)for(const [name,g] of Object.entries(totals)){
+  byName[name]=100*g.misses/g.sample+(saved.mods[name]?.hit||0)
+ }
+ return {rows,rates,byName}
 }
 function spellBacktest(fights,spells,t,mana){
  const previous=[],observations=[],tests=[],skipped={};
@@ -1220,20 +1270,22 @@ function spellBacktest(fights,spells,t,mana){
  // The meter is newest first. Do not learn from the test fight until after scoring it.
  for(let i=fights.length-1;i>=0;i--){
   const fight=fights[i];
+  const usedSpells=fight.hits?spells.filter(s=>Object.hasOwn(fight.hits,String(s.id))||fight.failures?.[s.id]||
+   Object.values(fight.casts||{}).some(c=>c.id===s.id)):[];
   const reason=fight.targets!==1?'Multiple targets':fight.ranks_match!==true?'Talents differ or unknown':
    !fight.hits?'No hit records':fight.duration_ms<1000||fight.duration_ms>300000?'Outside 1–300 seconds':
-   !fromEncounter(fight,spells)?'Missing school power':'';
+   usedSpells.length&&!fromEncounter(fight,spells,usedSpells)?'Missing school power':'';
   if(reason){skipped[reason]=(skipped[reason]||0)+1;continue}
   const report=measuredSpells(fight,spells,t);
   // Keep zero-damage attempts, but do not train on melee-only fights.
-  if(!report.rows.length&&!spells.some(s=>fight.failures?.[s.id]||
-    Object.values(fight.casts||{}).some(c=>c.id===s.id))){
+  if(!report.rows.length&&!usedSpells.length){
    skipped['No supported spell attempts']=(skipped['No supported spell attempts']||0)+1;continue
   }
   const seconds=fight.duration_ms/1000;
   const priority=observedPriority(observations);
   if(previous.length>=3&&priority.length){
-   const source=fromEncounter(fight,spells);
+   const source=fromEncounter(fight,spells,priority);
+   if(!source){skipped['Missing school power']=(skipped['Missing school power']||0)+1;continue}
    const pace=recordedPace(previous,spells,t);
    const rankCrit=spellCriticals(previous,priority,t).rates;
    const rankMiss=spellOutcomes(previous,priority,t).rates;
@@ -1264,7 +1316,8 @@ function historicalGear(tests,set,saved){
   const {setup,entry,priority}=test;
   const power=setup.power+set.power;
   const maximum=zero((entry?.maximum??setup.mana)+extra);
-  const reason=power<0?'Negative school power':set.mp5<0?'Unknown base regeneration':
+  const lowPower=priority.length?priority.some(s=>power+(setup.schoolOffset?.[s.school]||0)<0):power<0;
+  const reason=lowPower?'Negative school power':set.mp5<0?'Unknown base regeneration':
    !entry&&(extra!==0||set.mp5!==0)?'Missing entry mana':maximum<=0?'Invalid mana capacity':'';
   if(reason){skipped[reason]=(skipped[reason]||0)+1;continue}
   const mana=entry?entry.current+extra*(entry.current/entry.maximum):maximum;
@@ -1283,12 +1336,13 @@ function historicalGear(tests,set,saved){
 }
 function spellHistory(fights,spells,saved){
  const groups=new Map();
- let matched=0,excluded=0,multiple=0,older=0;
+ let matched=0,excluded=0,multiple=0,older=0,mismatched=0;
  // The meter supplies newest first. Never fit the current fight to itself.
  for(let i=fights.length-1;i>=0;i--){
   const fight=fights[i];
   if(fight.targets!==1){multiple++;continue}
   if(!fight.hits){older++;continue}
+  if(fight.ranks_match!==true){mismatched++;continue}
   const report=measuredSpells(fight,spells,saved);
   excluded+=Object.values(report.ignored).reduce((a,b)=>a+b,0);
   if(report.rows.length)matched++;
@@ -1316,7 +1370,7 @@ function spellHistory(fights,spells,saved){
   if(g.tests>=3&&g.priorError<g.rawError&&g.expected>0)g.ratio=g.actual/g.expected
  }
  rows.sort((a,b)=>b.rawError-a.rawError||b.count-a.count);
- return {rows,matched,excluded,multiple,older}
+ return {rows,matched,excluded,multiple,older,mismatched}
 }
 function historyPriority(priority,rows){
  return priority.map(s=>{
@@ -1330,7 +1384,7 @@ function historyPriority(priority,rows){
  })
 }
 function replayHits(fights,spells,saved,trial,powers){
- if(!saved||!fights.length||fights.some(f=>!f.hits))return null;
+ if(!saved||!fights.length||fights.some(f=>!f.hits||f.ranks_match!==true))return null;
  const totals=new Map();
  let seconds=0,outside=0,actual=0,minimum=Infinity;
  for(const fight of fights){
@@ -1379,18 +1433,21 @@ function observedPriority(rows){
 }
 function fromEncounter(fight,spells,priority=spells){
  if(fight.targets!==1||fight.duration_ms<1000||fight.duration_ms>300000||!priority.length)return null;
- const power=fight.start.power||{},schools=[...new Set(spells.map(s=>s.school))];
- if(!schools.every(k=>power[k]!=null))return null;
+ const power=fight.start?.power||{};
+ const hitSpells=fight.hits?spells.filter(s=>Object.hasOwn(fight.hits,String(s.id))):[];
+ const schools=[...new Set([...priority,...hitSpells].map(s=>s.school))];
+ if(!schools.length||!schools.every(k=>power[k]!=null))return null;
  const base=Math.min(...schools.map(k=>power[k]));
  return {base,offset:Object.fromEntries(schools.map(k=>[k,power[k]-base]))}
 }
-function recordedSetup(plan,fights,spells){
+function recordedSetup(plan,fights,spells,selected=[]){
  if(!plan?.length||!spells.length)return null;
- const powers=[],rows=[];
+ const powers=[],rows=[],steps=[];
  let outside=0;
  for(const step of plan){
   const fight=fights[fights.length-step.number];
-  if(!fight?.hits||!fromEncounter(fight,spells))return null;
+  if(!fight?.hits||fight.targets!==1||fight.duration_ms<1000||fight.duration_ms>300000||!fight.start?.power)return null;
+  steps.push(fight);
   powers.push(fight.start.power);
   for(const [id,parts] of Object.entries(fight.hits)){
    const s=spells.find(x=>x.id===Number(id));
@@ -1402,7 +1459,9 @@ function recordedSetup(plan,fights,spells){
  }
  const priority=observedPriority(rows);
  if(!priority.length)return null;
- const schools=[...new Set(spells.map(s=>s.school))];
+ const used=[...new Set([...priority,...(selected||[]),...rows.map(r=>r.s)])];
+ if(steps.some(fight=>!fromEncounter(fight,spells,used)))return null;
+ const schools=[...new Set(used.map(s=>s.school))];
  const base=Math.min(...powers.flatMap(p=>schools.map(k=>p[k])));
  const offsets=powers.map(p=>Object.fromEntries(schools.map(k=>[k,p[k]-base])));
  return {base,offsets,priority,outside,matched:rows.reduce((sum,r)=>sum+r.actual,0)}
@@ -1523,12 +1582,32 @@ function rankChoices(reference,priority,level){
  return priority.map(s=>reference.filter(x=>x.name===s.name&&x.level<=level)
   .map(x=>rankAtLevel(x,level)).sort((a,b)=>b.rank-a.rank))
 }
+function withFamilyRates(f,spells){
+ if(!f?.rankCrit&&!f?.rankMiss)return f;
+ let familyCrit=f.familyCrit?{...f.familyCrit}:null,familyMiss=f.familyMiss?{...f.familyMiss}:null;
+ for(const s of spells||[]){
+  if(!s?.name)continue;
+  if(f.rankCrit?.[s.id]){
+   familyCrit??={};
+   const cur=familyCrit[s.name]?{...familyCrit[s.name]}:{};
+   if(cur.direct==null&&f.rankCrit[s.id].direct!=null)cur.direct=f.rankCrit[s.id].direct;
+   if(cur.periodic==null&&f.rankCrit[s.id].periodic!=null)cur.periodic=f.rankCrit[s.id].periodic;
+   familyCrit[s.name]=cur
+  }
+  if(f.rankMiss?.[s.id]!=null){
+   familyMiss??={};
+   if(familyMiss[s.name]==null)familyMiss[s.name]=f.rankMiss[s.id]
+  }
+ }
+ return {...f,...(familyCrit?{familyCrit}:{}),...(familyMiss?{familyMiss}:{})}
+}
 function* rankManaBands(selected,highest,f,t,limit=600){
  // Higher mana may change which spell consumes a shared cooldown. Test every
  // whole point rather than assuming the advantage grows monotonically.
+ const baseF=withFamilyRates(f,[...selected,...highest]);
  const bands=[];
  for(let extra=0;extra<=limit;extra++){
-  const plan={...f,mana:f.mana+extra};
+  const plan={...baseF,mana:baseF.mana+extra};
   const a=fightScore(selected,plan,t).dps,b=fightScore(highest,plan,t).dps;
   const winner=Math.sign(b-a),prev=bands.at(-1);
   if(prev&&prev.winner===winner)prev.end=extra;
@@ -1544,7 +1623,8 @@ function* rankForecast(reference,priority,level,f,t){
  const groups=rankChoices(reference,priority,level);
  const selected=groups.map((g,i)=>g.find(x=>x.id===priority[i].id&&x.learned));
  if(selected.some(x=>!x))return null;
- const score=order=>({order,dps:fightScore(order,f,t).dps});
+ const baseF=withFamilyRates(f,[...priority,...reference]);
+ const score=order=>({order,dps:fightScore(order,baseF,t).dps});
  const current=score(selected),highest=score(groups.map(g=>g[0]));
  let best=current,count=0;
  function* visit(order){
@@ -1661,21 +1741,28 @@ function jewelleryConflict(items,x){
  return x.slot>=11&&x.slot<=14&&items.some(y=>y.slot>=11&&y.slot<=14&&
   (y.id===x.id||x.category&&x.category===y.category))
 }
+function questConflict(items,x){
+ if(x.bag!=null||!Array.isArray(x.questIds)||!x.questIds.length)return false;
+ const bad=x.questIds.some(q=>!q);
+ return items.some(y=>y.bag==null&&Array.isArray(y.questIds)&&y.questIds.length&&
+  (bad||y.questIds.some(q=>!q)||x.questIds.some(q=>y.questIds.includes(q))))
+}
 function combinations(groups){
  // Identical resource and power totals produce identical results under a fixed priority.
  let sets=[{mana:0,power:0,mp5:0,intellect:0,items:[],count:1}];
  for(const group of groups){
   const unique=new Map();
   for(const set of sets)for(const item of [null,...group]){
-   if(item&&jewelleryConflict(set.items,item))continue;
+   if(item&&(jewelleryConflict(set.items,item)||questConflict(set.items,item)))continue;
    const row={...set};
    if(item){
     for(const key of ['mana','power','mp5','intellect'])row[key]+=item[key];
     row.items=[...set.items,item];
    }
-   // Equal stats can still differ in compatible partners and activation order.
+   // Equal stats can still differ in compatible partners, quest exclusivity and activation order.
    const jewellery=row.items.filter(x=>x.slot>=11&&x.slot<=14).map(x=>x.slot+':'+x.id);
-   const key=[row.mana,row.power,row.mp5,row.intellect,...jewellery].join('/');
+   const quests=[...new Set(row.items.filter(x=>x.bag==null).flatMap(x=>x.questIds||[]))].sort((a,b)=>(a||0)-(b||0));
+   const key=[row.mana,row.power,row.mp5,row.intellect,...jewellery,...(quests.length?['q',...quests]:[])].join('/');
    const prior=unique.get(key);
    if(prior){
     prior.count+=row.count;
@@ -1698,11 +1785,12 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  for(const base of sets){
   const set={...base};
   if(required){
-   if(required.some(x=>jewelleryConflict(base.items,x)))continue;
+   if(required.some(x=>jewelleryConflict(base.items,x)||questConflict(base.items,x)))continue;
    for(const item of required)for(const key of ['mana','power','mp5','intellect'])set[key]+=item[key];
    set.items=[...required,...base.items];
   }
-  const mana=f.mana+set.mana+set.intellect*15*.02*t.knowledge;
+  const knowledge=set.intellect<0?(f.savedKnowledge??0):t.knowledge;
+  const mana=f.mana+set.mana+set.intellect*15*.02*knowledge;
   const power=f.power+set.power,mp5=f.mp5+set.mp5;
   if(mana<=0||power<0||mp5<0){skipped+=set.count;continue}
   // Positive sources are equipped slots. Negative sources identify a quest choice.
@@ -1768,7 +1856,7 @@ function manaSamples(low,high,current){
  if(![low,high,current].every(x=>Number.isFinite(x)&&x>=1&&x<=100000)||low>current||high<current)return [];
  return [...new Set([low,(low+current)/2,current,(current+high)/2,high])].sort((a,b)=>a-b)
 }
-function encounterSamples(f,fights,spells,durations){
+function encounterSamples(f,fights,spells,durations,priority=null){
  const scenarios=[{setup:f,label:'Current Sim setup'}];
  if(durations){
   for(const seconds of new Set(durations)){
@@ -1781,7 +1869,9 @@ function encounterSamples(f,fights,spells,durations){
  }else{
   for(const [i,row] of fights.entries()){
    if(row.ranks_match!==true||!row.start?.power||!Number.isInteger(row.duration_ms))continue;
-   const source=fromEncounter(row,spells);
+   const hitSpells=row.hits?spells.filter(s=>Object.hasOwn(row.hits,String(s.id))):[];
+   const scope=priority?.length?priority:(hitSpells.length?hitSpells:spells);
+   const source=fromEncounter(row,spells,scope);
    if(!source||!Number.isFinite(source.base)||source.base<0||!Object.values(source.offset).every(Number.isFinite))continue;
    const seconds=row.duration_ms/1000;
    const m=row.start.mana;
@@ -1890,6 +1980,8 @@ function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f,compare
  // each exact price, then take the running maximum for each spending cap.
  const caps=[...limits].sort((a,b)=>a-b),scores=new Map();
  const names=[...Object.keys(rules),'Ancestral Knowledge'];
+ const savedKnowledge=(tree?.trees||[]).flatMap(tr=>tr.nodes||[]).find(n=>n.name==='Ancestral Knowledge')?.rank||0;
+ const setup={...f,savedKnowledge};
  const better=(a,b)=>a&&(!b||a.dps>b.dps||a.dps===b.dps&&swapOrder(a.set.items,b.set.items)<0);
  function* score(ranks,cap){
   const key=names.map(n=>ranks[n]||0).join('/');
@@ -1897,7 +1989,7 @@ function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f,compare
    const effects=talentEffects(ranks,rules),cache=new Map(),exact=[],rows=new Map();
    for(const {set,n} of pool){
     if(cache.size>=16384)cache.clear();
-    const row=scoreSets(priority,f,effects,[set],cache).rows[0];
+    const row=scoreSets(priority,setup,effects,[set],cache).rows[0];
     if(better(row,exact[n]))exact[n]=row;
     if(++state.checked%32===0)yield
    }
@@ -2111,15 +2203,16 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
  };
  function* scan(groups,required=null){
   let winner;
-  const sizes=[1];
-  for(let i=groups.length-1;i>=0;i--)sizes.unshift(sizes[0]*(1+groups[i].length));
-  let position=0;
+  const sizes=[1n];
+  for(let i=groups.length-1;i>=0;i--)sizes.unshift(sizes[0]*BigInt(1+groups[i].length));
+  let position=0n;
   state.progress=0;
   function* visit(i,set){
    if(i<groups.length){
     yield* visit(i+1,set);
     for(const item of groups[i]){
-     if(jewelleryConflict(set.items,item)||required&&jewelleryConflict(required,item)){
+     if(jewelleryConflict(set.items,item)||questConflict(set.items,item)||
+        required&&(jewelleryConflict(required,item)||questConflict(required,item))){
       position+=sizes[i+1];yield;continue
      }
      const next={items:[...set.items,item],count:1};
@@ -2128,7 +2221,8 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
     }
     return
    }
-   state.progress=++position/sizes[0];
+   position+=1n;
+   state.progress=sizes[0]?Number(position*10000n/sizes[0])/10000:1;
    if(bagsDone&&set.items.every(x=>x.bag!=null)){yield;return}
    state.checked++;
    if(cache.size>=4096)cache.clear();
@@ -2428,11 +2522,13 @@ function pathGearSearch(tree,plans,depth,rules,spells,f,report,widePool){
  if(!Number.isInteger(depth)||depth<1||builds.length<2||builds.slice(1).some(b=>b.steps.length!==depth))
   throw Error('Invalid shared point budget');
  const state={builds:builds.length,results:[],done:0};
+ const savedKnowledge=(tree?.trees||[]).flatMap(tr=>tr.nodes||[]).find(n=>n.name==='Ancestral Knowledge')?.rank||0;
+ const setup={...f,savedKnowledge};
  function* trials(){
   for(const build of builds){
    const t=talentEffects(planRanks(tree,build.steps),rules);
    // Stream every legal set again. The path can change mana and profile equivalence.
-   const run=jointSearch(spells,f,t,report,null,widePool);
+   const run=jointSearch(spells,setup,t,report,null,widePool);
    state.current=run.state;
    const before=state.done;
    for(const _ of run.trials){
@@ -2448,6 +2544,7 @@ function pathGearSearch(tree,plans,depth,rules,spells,f,report,widePool){
 }
 function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild,widePool=null){
  // Reuse gear profiles only while the mana conversion is unchanged.
+ const setup={...f,savedKnowledge:f.savedKnowledge??t.knowledge};
  const pools=new Map([[t.knowledge,{report,owned}]]);
  const builds=[{t,index:-1},...changes.map((change,index)=>({t:talentEffects(change.ranks,rules),index}))];
  const state={builds:builds.length,finished:0,done:0};
@@ -2460,7 +2557,7 @@ function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild,widePool
     state.error='The gear search limit differs between builds. Narrow the gear pool and try again.';
     return
    }
-   const run=jointSearch(spells,f,build.t,pool.report,pool.owned,widePool);
+   const run=jointSearch(spells,setup,build.t,pool.report,pool.owned,widePool);
    state.current=run.state;
    const before=state.done;
    for(const _ of run.trials){state.done=before+run.state.done;yield}
@@ -2649,20 +2746,79 @@ function singleSwaps(bags,priority,f,t){
 }
 function rankAdvice(spells,entries,f,t){
  const seen=new Set();
- let cards='';
+ let unique=0;
+ for(const [,row] of entries){
+  const key=[row.mana,row.power,row.mp5,row.trinketActive].join('/');
+  if(seen.has(key))continue;
+  seen.add(key);unique++
+ }
+ if(!spells?.length||!unique)return '';
+ return `<article id="rankAdvice"><h3>Optimise your spell priority</h3>
+ <p>Best order of up to three distinct learned spells, including lower ranks. Tests equipped and leading sets from this run once per stat profile. Changing priorities can change which gear wins.</p>
+ <div class="tools"><button type="button" class="go" data-rank-advice>Compare spell priorities</button></div>
+ <div data-rank-results aria-live="polite"></div></article>`
+}
+function bindRankAdvice(box,spells,entries,f,t){
+ const panel=box.querySelector('#rankAdvice');
+ if(!panel)return;
+ const button=panel.querySelector('[data-rank-advice]'),out=panel.querySelector('[data-rank-results]');
+ const unique=[],seen=new Set();
  for(const [label,row] of entries){
   const key=[row.mana,row.power,row.mp5,row.trinketActive].join('/');
   if(seen.has(key))continue;
-  seen.add(key);
-  const result=bestPriority(spells,row,f,t);
-  if(!result.dps)continue;
-  cards+=`<article><div class="label">${label} · ${result.count.toLocaleString()} priorities</div>
-  <small>${row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':' #'+x.id)).join(' + ')}</small>
-  <h3>${result.order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</h3>
-  <p>${fmt(result.dps)} DPS · ${signed(result.dps-row.dps)} with this gear</p>
-  <button type="button" data-rotation="${result.order.map(x=>x.id).join(',')}">Use this priority and compare again</button></article>`;
+  seen.add(key);unique.push([label,row])
  }
- return cards?`<hr><h3>Optimise your spell priority</h3><p>Best order of up to three distinct learned spells, including lower ranks. Tests equipped and leading sets from this run once per stat profile. Changing priorities can change which gear wins.</p><div class="grid">${cards}</div>`:''
+ let active=null;
+ button.onclick=()=>{
+  if(active){
+   active=null;
+   button.textContent='Compare spell priorities';
+   out.textContent='Search stopped.';
+   return
+  }
+  let checked=0;
+  function* scan(){
+   const results=[];
+   for(const [label,row] of unique){
+    const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
+    let count=0,dps=-1,order=[];
+    for(const next of spellOrders(spells)){
+     const result=fightScore(next,fight,t);
+     count++;checked++;
+     if(result.dps>dps||result.dps===dps&&next.length<order.length){
+      dps=result.dps;order=next
+     }
+     yield
+    }
+    results.push({label,row,count,dps,order})
+   }
+   return results
+  }
+  const job=active=scan();
+  button.textContent='Stop search';
+  out.innerHTML='<small role="status">Comparing spell priorities…</small>';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   do{
+    const step=job.next();
+    if(step.done){
+     active=null;
+     button.textContent='Compare spell priorities';
+     const cards=step.value.filter(r=>r.dps>0).map(({label,row,count,dps,order})=>`<article><div class="label">${esc(label)} · ${count.toLocaleString()} priorities</div>
+      <small>${row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':' #'+x.id)).join(' + ')}</small>
+      <h3>${order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</h3>
+      <p>${fmt(dps)} DPS · ${signed(dps-row.dps)} with this gear</p>
+      <button type="button" data-rotation="${order.map(x=>x.id).join(',')}">Use this priority and compare again</button></article>`).join('');
+     out.innerHTML=cards?`<div class="grid">${cards}</div>`:'<p>No spell priority dealt damage for these sets.</p>';
+     return
+    }
+   }while(performance.now()<until);
+   out.innerHTML='<small role="status">'+checked.toLocaleString()+' priorities tested…</small>';
+   setTimeout(advance,0)
+  }
+  setTimeout(advance,0)
+ }
 }
 const auraNames={wisdom:'Blessing',spring:'Totem',moonkin:'Party crit',elixir:'Spell power',school:'School power',food:'Food',infusion:'Timed buff',curse:'Target debuff'};
 function auraLabel(group,x){
@@ -3554,11 +3710,18 @@ function outfitActivities(targets,quick=false){
 
 function armTargets(lab,views,level){
  const targets=[];
- for(const g of [...(lab.armoury||[]),...(lab.jewellery||[])]){
+ const findGoal=(slot,id)=>Object.keys(views||{}).find(key=>views[key]?.levels?.[level]?.slots?.find(row=>row.slot===slot)
+  ?.choices.some(x=>x.item_id===id&&!x.future&&x.level<=level));
+ for(const g of lab?.armoury||[]){
   for(const item of g.options){
-   const goal=Object.keys(views).find(key=>views[key].levels[level]?.slots?.find(row=>row.slot===g.slot)
-    ?.choices.some(x=>x.item_id===item.id&&!x.future&&x.level<=level));
+   const goal=findGoal(g.slot,item.id);
    if(goal)targets.push({...item,goal})
+  }
+ }
+ for(const g of lab?.jewellery||[]){
+  for(const item of g.options){
+   const goal=findGoal(g.slot,item.id);
+   targets.push({...item,goal:goal||'caster'})
   }
  }
  return targets
@@ -3786,7 +3949,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters,prefs){
  if(encounters)panel.dataset.encounters='';
  else panel.dataset.manaRange='';
  const limits=manaLimits(sets),compare=encounters?'Compare encounters':'Compare mana range';
- const history=encounters?encounterSamples(f,data.meter?.fights||[],data.lab.spells,null):[];
+ const history=encounters?encounterSamples(f,data.meter?.fights||[],data.lab.spells,priority):[];
  const title=encounters?'Which outfit holds up across fights?':'Does the best outfit change with mana?';
  const fields=encounters?`
  <label>Fight samples<select data-mode><option value="manual">Custom durations</option>
@@ -3949,7 +4112,7 @@ function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned,bagsOnly){
      if(level===L||!step.items||!data.lab.forecast)return '';
      const ranks=rankChoices(data.lab.forecast,priority,level).map(g=>g[0]);
      const effects=talentEffects(planRanks(tree,best.steps.slice(0,prefix.length+i+1)),rules);
-     const row=scoreSets(ranks,f,effects,combinations([]),new Map(),step.items).rows[0];
+     const row=scoreSets(ranks,withFamilyRates(f,priority),effects,combinations([]),new Map(),step.items).rows[0];
      if(!row)return '';
      return `<div class="pair"><span>Level ${level} · ${ranks.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</span>
       <span>${fmt(row.dps)} DPS (${difference(row.dps-step.dps)})</span></div>`
@@ -4466,8 +4629,9 @@ function runSpells(form){
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
- if(f.useCriticals)f.rankCrit=spellCriticals(data.meter?.fights||[],lab.spells,saved).rates;
- if(f.useOutcomes)f.rankMiss=spellOutcomes(data.meter?.fights||[],lab.spells,saved).rates;
+ f.savedKnowledge=saved.knowledge;
+ if(f.useCriticals){const c=spellCriticals(data.meter?.fights||[],lab.spells,saved);f.rankCrit=c.rates;f.familyCrit=c.byName}
+ if(f.useOutcomes){const o=spellOutcomes(data.meter?.fights||[],lab.spells,saved);f.rankMiss=o.rates;f.familyMiss=o.byName}
  if(f.useSource===100&&lab.trinkets)f.autoUses=lab.trinkets;
  else if(f.useSource&&(!f.usePower||!f.useFor||f.useEvery&&f.useEvery<f.useFor)){
   $('trinketUse').open=true;
@@ -4488,7 +4652,7 @@ function runSpells(form){
  const schools={2:'Holy',4:'Fire',8:'Nature',16:'Frost',32:'Shadow',64:'Arcane'};
  $('pullInfo').innerHTML='';
  if(f.pull===-2&&f.mix[0]?.number){
-  const setup=recordedSetup(f.mix,data.meter.fights,lab.spells);
+  const setup=recordedSetup(f.mix,data.meter.fights,lab.spells,priority);
   if(!setup){box.textContent='Recorded power unavailable. Select a new sequence.';return}
   const colours={2:'#ffe485',4:'#fc7843',8:'#86cf58',16:'#79caff',32:'#be85f8',64:'#fa94db'};
   const peak=Math.max(1,...setup.offsets.flatMap(offset=>Object.values(offset).map(n=>f.power+n)));
@@ -4620,6 +4784,7 @@ function runSpells(form){
   bindGearPace(box,priority,f,t,chain,report,owned,wide?widePool:null)
  }
  bindDamageTrials(box,priority,f,t,leaders);
+ bindRankAdvice(box,lab.spells,leaders,f,t);
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  for(const button of box.querySelectorAll('[data-single-route]'))trackGear(button,report.targets[button.dataset.singleRoute].winner,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
@@ -4887,7 +5052,7 @@ function gearEvidence(leaders,saved){
  ${leaders.slice(1).map(([label,r])=>{
   const result=historicalGear(tests,r.set,saved);
   const {rows,gain,error,wins,losses}=result;
-  const exclusions=Object.entries(result.skipped).map(([reason,n])=>tag(reason+' · '+n)).join(' ');
+  const exclusions=[r.trinketActive?tag('On-use effect not modelled'):'',...Object.entries(result.skipped).map(([reason,n])=>tag(reason+' · '+n))].filter(Boolean).join(' ');
   const heading=`<h4>${label} · ${r.set.items.map(comparedItem).join(' + ')}</h4>`;
   if(!rows.length)return heading+'<p>No comparable fights.</p>'+exclusions;
   const assumed=rows.filter(x=>x.assumedMana!=null);
@@ -4896,7 +5061,7 @@ function gearEvidence(leaders,saved){
   <p>Equipped prediction error · ${fmt(error)} DPS. ${losses?'Some fights favour your current gear. ':''}${error>Math.abs(gain)?'The average error exceeds the estimated change.':''}</p>
   ${assumed.length?`<p class="gold">Entry mana unknown in ${assumed.length} of ${rows.length} ${rows.length===1?'fight':'fights'}. Assumed ${fmt(assumed[0].assumedMana)} mana (${data.lab.mana==null?'default':'saved maximum'}).</p>`:''}
   ${exclusions}<details><summary>Compare ${rows.length} recorded ${rows.length===1?'fight':'fights'}</summary>
-  ${rows.slice().reverse().map(x=>`<div class="pair"><button type="button" data-history-fight="${x.i}">Fight #${fights.length-x.i} · ${x.seconds} s</button>
+  ${rows.slice().reverse().map(x=>`<div class="pair"><button type="button" data-history-fight="${x.i}">Fight #${fights.length-x.i} · ${fmt(x.seconds)} s</button>
   <b>${difference(x.delta)} DPS · ${signed(x.casts)} ${Math.abs(x.casts)===1?'cast':'casts'}</b></div>
   ${bar(100*Math.abs(x.delta)/max,x.delta<0?'var(--gold)':'var(--mint)')}
   <small>Observed ${fmt(x.observed)} · equipped model ${fmt(x.predicted)} · swap model ${fmt(x.trial)} DPS · ${fmt(x.outside)} excluded damage${x.assumedMana!=null?' · assumed '+fmt(x.assumedMana)+' mana':''}</small>`).join('')}</details>`
@@ -4924,7 +5089,7 @@ function spellBacktestPanel(fights){
  <p>Use mana at combat entry when available. The opening spell may already have cost mana. Otherwise use ${mana} mana (${data.lab.mana==null?'assumed':'saved maximum'}). Assume 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
  <p>Use the top three spell families by earlier damage, each at its strongest observed rank by total damage. Earlier direct outcomes and critical hits replace the 5% miss and crit defaults after 20 observations per rank and effect. Saved talent bonuses apply. Cast delay uses the earlier median when available.</p>
  <small>Different targets, downtime and mana at pull can change the result. This checks saved gear only.</small></details>
- ${[...r.tests].reverse().map((x,j)=>`<details ${j?'':'open'}><summary>Fight #${fights.length-x.i} · ${x.seconds} s · Sim minus observed ${difference(x.prediction-x.actual)} DPS</summary>
+ ${[...r.tests].reverse().map((x,j)=>`<details ${j?'':'open'}><summary>Fight #${fights.length-x.i} · ${fmt(x.seconds)} s · Sim minus observed ${difference(x.prediction-x.actual)} DPS</summary>
  <p>${x.entry?'Entry mana · '+x.entry.current+' / '+x.entry.maximum+(x.entry.current<x.entry.maximum?' · Full mana estimate '+fmt(x.full)+' DPS':''):'Entry mana unknown · used '+mana}</p>
  ${line('Observed spells',x.actual,'var(--mint)')}${line('Sim',x.prediction,'var(--gold)')}${line('Earlier fights',x.reference,'var(--sky)')}
  <p>${x.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · ${x.casts} simulated casts</p>
@@ -5058,9 +5223,9 @@ function combatHistory(v){
  <p>At pull · ${fmt(f.start.ap)} attack power · ${fmt(f.start.speed_ms==null?null:f.start.speed_ms/1000)}s main hand · ${fmt(f.start.crit_bp==null?null:f.start.crit_bp/100)}% crit</p>
  ${f.start.mana?`<div class="pair"><b>Mana at combat entry</b><span>${f.start.mana.current} / ${f.start.mana.maximum}</span></div>${bar(100*f.start.mana.current/f.start.mana.maximum,'var(--sky)')}`:''}
  ${f.swings?`<p>First main-hand attempt · ${fmt(f.first_ms/1000)}s after combat began</p>`:''}
- ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
+ ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names?.[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
 ${f.failures?`<details><summary>Spell failures · ${f.ranks_match?'talents match':'talents differ or unavailable'}</summary>
- ${Object.entries(f.failures).map(([id,reasons])=>`<div class="pair"><b>${esc(m.names[id]||'Spell')} #${id}</b><span>${Object.entries(reasons).map(([key,n])=>esc(key)+' '+n).join(' · ')}</span></div>`).join('')||'No spell failures recorded.'}</details>`:''}
+ ${Object.entries(f.failures).map(([id,reasons])=>`<div class="pair"><b>${esc(m.names?.[id]||'Spell')} #${id}</b><span>${Object.entries(reasons).map(([key,n])=>esc(key)+' '+n).join(' · ')}</span></div>`).join('')||'No spell failures recorded.'}</details>`:''}
  ${recordedCasts(f)}
  ${measuredPanel(f)}
  ${spellBacktestPanel(rows)}
@@ -5119,7 +5284,7 @@ document.addEventListener('submit',e=>{
  }
  customFight=f;render()
 });
-const craftSave={key:inventory.scope&&Number.isInteger(data.crafts.profession_id)&&data.crafts.profession_id>0?
+const craftSave={key:inventory.scope&&Number.isInteger(data.crafts?.profession_id)&&data.crafts.profession_id>0?
  'azeroth.crafts.v1.'+inventory.scope+'.'+data.crafts.profession_id:null,targets:new Map(),paused:[],raw:null,last:null,error:'',conflict:''};
 let basket=new Map(),makeParts=false,trainingCount=5,trainingLevel=0;
 const sourceParts=new Set();
@@ -5263,17 +5428,42 @@ function questDemands(q,inv){
 }
 function questLinks(book,quests,ready){
  const links=new Map();
- const keys=[...ready,...quests.filter(q=>q.matched).map(q=>'q'+q.id)];
+ const add=(id,key,quest)=>{
+  if(!links.has(id))links.set(id,new Map());
+  links.get(id).set(key,quest)
+ };
+ const keys=[...(ready||[]),...(quests||[]).filter(q=>q.matched).map(q=>'q'+q.id)];
  for(const key of new Set(keys)){
   const quest=book[key];
   if(!quest?.state)continue;
   for(const rel of ['Objectives','Required items','Quest item']){
    for(const k of quest.links?.[rel]||[]){
     if(!/^i[1-9]\d*$/.test(k))continue;
-    const id=Number(k.slice(1));
-    if(!links.has(id))links.set(id,new Map());
-    links.get(id).set(key,quest)
+    add(Number(k.slice(1)),key,quest)
    }
+  }
+ }
+ const _cache=questLinks._cache??=(new WeakMap());
+ let itemRefs=book&&typeof book==='object'?_cache.get(book):null;
+ if(!itemRefs){
+  itemRefs=[];
+  for(const [key,record] of Object.entries(book||{})){
+   if(!/^i[1-9]\d*$/.test(key)||!record?.links)continue;
+   const rel=record.links['Related quests']||[],starts=record.links['Starts quest']||[];
+   if(rel.length||starts.length)itemRefs.push([Number(key.slice(1)),rel,starts])
+  }
+  if(book&&typeof book==='object')_cache.set(book,itemRefs)
+ }
+ for(const [id,rel,starts] of itemRefs){
+  for(const q of rel){
+   if(!/^q[1-9]\d*$/.test(q))continue;
+   const quest=book[q];
+   if(quest?.state)add(id,q,quest)
+  }
+  for(const q of starts){
+   if(!/^q[1-9]\d*$/.test(q))continue;
+   const quest=book[q];
+   if(!quest?.completed)add(id,q,quest?.state?quest:{name:quest?.name||'Quest #'+q.slice(1),...quest,state:'Starts quest'})
   }
  }
  return links
@@ -5533,7 +5723,7 @@ function questUseWarning(stock,gear=false){
  ${conflicts.map(m=>`<div class="pair"><span>${esc(m.name)} · ${m.total} needed for crafts<br>
  <small>${'reserved' in m?m.reserved==null?'Bag count unknown · bank excluded':m.reserved+' in bags reserved · bank excluded':'Released for this list'}</small>
  ${btn('reserved' in m?'Use for crafts':'Reserve again',(gear?'releaseGear':'releaseCraft')+m.id)}</span>
- <div>${[...links.get(m.id)].map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}</div></div>`).join('')}</article>`
+ <div>${[...links.get(m.id)].map(([key,q])=>lookup(key,q.name+' · '+q.state)||tag(q.name+' · '+q.state)).join(' ')}</div></div>`).join('')}</article>`
 }
 function questSatchel(){
  if(!inventory.bags)return '';
@@ -5551,7 +5741,7 @@ function questSatchel(){
  <div class="pair"><b class="gold">${esc(book['i'+id]?.name||'Item #'+id)}</b>${tag(stacks.reduce((sum,x)=>sum+x.count,0)+' carried')}</div>
  ${stacks.map(x=>`<small>Bag ${x.bag} · slot ${x.slot} · × ${x.count}</small>`).join('<br>')}
  ${materials.has(id)?'<p class="gold">Also on your Craft list. Check the quest first.</p>':''}
- ${[...links.get(id)].map(([key,q])=>`<div class="pair">${q.state==='Ready'?lookup(key,q.name):btn(q.name,'helpQuest'+key.slice(1))}${tag(q.state)}</div>`).join('')}
+ ${[...links.get(id)].map(([key,q])=>`<div class="pair">${q.state==='In log'||q.state==='Failed'?btn(q.name,'helpQuest'+key.slice(1)):(lookup(key,q.name)||esc(q.name))}${tag(q.state||'Starts quest')}</div>`).join('')}
  ${lookup('i'+id,'Item guide')}</article>`).join('')}</div></details>`
 }
 function currentQuestBatch(){
@@ -5566,8 +5756,9 @@ function questRouteStock(batch,craft,banks){
  // The batch excludes recipes whose ingredients intersect quest objectives.
  // Use only this batch, not any other work already planned in Craft.
  const orders=craft?batch.orders:[];
- const {stock}=materialPlan(orders.map(o=>o.recipe),
+ const {stock,overflow}=materialPlan(orders.map(o=>o.recipe),
   new Map(orders.map(o=>[o.recipe.id,o.count])),false,banks);
+ if(overflow)throw new RangeError('Batch too large');
  for(const m of batch.items){
   const withdrawals=m.banks.filter(r=>r.take).map(r=>({...r,name:m.name}));
   stock.set(m.id,{id:m.id,name:m.name,total:m.required,have:m.required-m.left,
@@ -5627,16 +5818,18 @@ function instancePrep(guide,area,chosen){
  for(const key of guide.instanceQuests?.[area]||[]){
   const q=records[key];
   if(!q||q.titleMismatch||q.completed)continue;
-  const links=q.links||{},contacts=links['Start at']||[];
+  const links=q.links||{},rawContacts=links['Start at']||[];
+  const contacts=rawContacts.filter(k=>records[k]&&!records[k].skipContact);
+  const skippedAll=rawContacts.length>0&&!contacts.length&&rawContacts.every(k=>records[k]?.skipContact);
   const pending=q.pendingEarlier;
   const earlier=q.incompleteEarlier||(pending?pending.group.length||pending.options.length:
    links['Earlier quests - group']?.length||links['Earlier quests - alternatives']?.length);
   const contact=contacts.length===1?records[contacts[0]]:null;
   const reason=q.state|| (q.completedConflict?'Check completed quest #'+q.completedConflict:q.introduction?'Optional introduction · check first':earlier?'Check earlier quests':q.checkRequirements?'Check requirements':
-   contact?.skipContact?'Check faction':!contact?.spot?.[4]?'Check start in Guide':'Possible pickup');
+   skippedAll?'Check faction':!contact?.spot?.[4]?'Check start in Guide':'Possible pickup');
   const pickup=reason==='Possible pickup';
   const inside=!q.state&&!earlier&&!q.introduction&&!q.checkRequirements&&!q.completedConflict&&
-   !contact?.skipContact&&contact?.instance===areaId;
+   !skippedAll&&contact?.instance===areaId;
   const prereqs=[];
   if(!q.state){
    const addPrereqs=(list,mode)=>{
@@ -5698,25 +5891,60 @@ function withInstanceRewards(groups,previews,guide,level,skipped){
 }
 function instanceTrip(area,chosen,gate){
  const {rows,steps,returnStops}=instancePrep(library,area,chosen);
+ const orderedSteps=orderInstanceStops(steps,gate,true);
+ const orderedReturns=orderInstanceStops(returnStops,gate,false);
  const hasPickups=rows.some(r=>r.pickup);
  let out='';
- if(steps.length&&gate?.spot?.[4]){
-  const stops=[...steps,{name:'Entrance '+gate.name,spot:gate.spot}];
-  out+=`<p class="gold">Before the entrance · ${steps.length} pickup ${steps.length===1?'stop':'stops'}</p>
-  ${steps.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+ if(orderedSteps.length&&gate?.spot?.[4]){
+  const stops=[...orderedSteps,{name:'Entrance '+gate.name,spot:gate.spot}];
+  out+=`<p class="gold">Before the entrance · ${orderedSteps.length} pickup ${orderedSteps.length===1?'stop':'stops'}</p>
+  ${orderedSteps.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
   <p>${stops.length}. ${esc(gate.name)} · ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
   ${routeBook(stops)}`
- }else if(steps.length){
+ }else if(orderedSteps.length){
   out+='<small>No mapped outdoor entrance for this pickup route.</small>'
  }else if(hasPickups){
   out+='<small>Tick a possible pickup to add a stop before the entrance.</small>'
  }
- if(returnStops.length){
-  out+=`<p class="gold">After the run · ${returnStops.length} return ${returnStops.length===1?'contact':'contacts'}</p>
-  ${returnStops.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} ${fmt(s.spot[2])}, ${fmt(s.spot[3])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
-  ${routeBook(returnStops)}`
+ if(orderedReturns.length){
+  out+=`<p class="gold">After the run · ${orderedReturns.length} return ${orderedReturns.length===1?'contact':'contacts'}</p>
+  ${orderedReturns.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} ${fmt(s.spot[2])}, ${fmt(s.spot[3])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+  ${routeBook(orderedReturns,'turnin')}`
  }
  return out
+}
+function orderInstanceStops(list,gate,towardGate=false){
+ if(list.length<=1)return list.slice();
+ const regions=library?.continents||{};
+ const less=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
+ const start=gate?.spot||(library?.here&&library?.origin?['',library.here,library.origin[0],library.origin[1]]:null);
+ const left=list.slice(),out=[];
+ let cur=start;
+ while(left.length){
+  let best=0,bestRank=null;
+  for(let i=0;i<left.length;i++){
+   const s=left[i],[,m,x,y]=s.spot;
+   const cMap=cur?.[1],local=cMap!=null&&m===cMap;
+   const sameCont=!local&&cMap!=null&&regions[cMap]&&regions[cMap]===regions[m];
+   const dist=local?(x-cur[2])**2+(y-cur[3])**2:0;
+   const rank=[local?0:sameCont?1:2,dist,m,s.name||''];
+   if(!bestRank||less(rank,bestRank)){best=i;bestRank=rank}
+  }
+  const picked=left.splice(best,1)[0];
+  out.push(picked);
+  cur=picked.spot
+ }
+ return towardGate?out.reverse():out
+}
+function sameZoneName(zoneId,sourceZone,gateName){
+ if(!gateName)return true;
+ if(!sourceZone)return false;
+ if(sourceZone===gateName)return true;
+ if(Number(zoneId)===3428){
+  const aq=["Ahn'Qiraj","Temple of Ahn'Qiraj"];
+  return aq.includes(sourceZone)&&aq.includes(gateName)
+ }
+ return false
 }
 function instanceLoot(area,name,views,level,goal,inventory){
  const view=views?.[goal]?.levels?.[level];
@@ -5728,7 +5956,7 @@ function instanceLoot(area,name,views,level,goal,inventory){
  for(const r of view.slots){
   for(const c of r.choices||[]){
    if(c.future||c.level>level)continue;
-   const drops=(c.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===areaId&&(!name||s.zone===name));
+   const drops=(c.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===areaId&&sameZoneName(areaId,s.zone,name));
    if(!drops.length)continue;
    const wornInSlot=Boolean(r.equipped&&!r.equipped.empty&&r.equipped.item_id===c.item_id);
    const unscored=!wornInSlot&&comparisonUnscored(c,bySlot,r.slot);
@@ -5896,7 +6124,7 @@ function zonePlanner(){
  <p>Choose quests from unchecked stops. Each zone keeps its own choices. Each route covers one zone and excludes turn-ins.</p>
  <div class="tools">${[...zone.quests].map(([id,title])=>`<label><input type="checkbox" data-zone-quest="${id}" data-quest-map="${zone.id}" ${zoneSkip.has(id)?'':'checked'}> ${esc(title)}</label>`).join('')}</div>
  ${steps.length?`<div class="grid"><div><h3>${esc(zone.name)} · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>
- ${mapLayers(zone.id,steps.map((p,i)=>({...p,number:i+1,on:i===0})),`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Selected quest route, north at the top">
+ ${mapLayers(zone.id,steps.map((p,i)=>({...p,number:i+1,on:i===0})),`<div class="chart"><svg role="img" viewBox="-7 -7 114 114" aria-label="Selected quest route, north at the top">
  <defs><pattern id="zoneGrid" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#142439"/><path d="M0 10V0H10" fill="none" stroke="#325473" stroke-width=".5"/></pattern></defs>
  <rect width="100" height="100" fill="url(#zoneGrid)" stroke="#84633e"/>
  <polyline fill="none" stroke="#f7ce86" stroke-dasharray="2 1" points="${points.map(xy).join(' ')}"/>
@@ -5970,12 +6198,17 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),com
    stock.set(m.id,{...m,total,made:0,carried,have,withdrawals,...(protectedStock?{reserved}:{})})
   }
  }
- for(const r of recipes){
-  if(orders.has(r.id))add(r,orders.get(r.id));
-  if(!components&&r.learned===true&&r.output_item_id){
-   const id=r.output_item_id;
-   makers.set(id,r.ambiguous_output||makers.has(id)?null:r)
+ try{
+  for(const r of recipes){
+   if(orders.has(r.id))add(r,orders.get(r.id));
+   if(!components&&r.learned===true&&r.output_item_id){
+    const id=r.output_item_id;
+    makers.set(id,r.ambiguous_output||makers.has(id)?null:r)
+   }
   }
+ }catch(e){
+  if(!(e instanceof RangeError))throw e;
+  return {stock:new Map(),steps:[],overflow:true}
  }
  if(!expand)return {stock,steps};
  if(components)for(const [id,r] of components)makers.set(id,r);
@@ -6142,9 +6375,11 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
 }
 function itemEntrances(item,guide){
  const entrances=[];
+ const matchZone=(id,sz,gn)=>typeof sameZoneName==='function'?(!!gn&&sameZoneName(id,sz,gn)):
+  (!!gn&&!!sz&&(sz===gn||(Number(id)===3428&&["Ahn'Qiraj","Temple of Ahn'Qiraj"].includes(sz)&&["Ahn'Qiraj","Temple of Ahn'Qiraj"].includes(gn))));
  if(item.name&&(!item.sourceKinds||item.sourceKinds.includes('drop'))){
   for(const [key,gate] of Object.entries(guide.entrances||{})){
-   const drops=(item.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===gate.area&&s.zone===gate.name);
+   const drops=(item.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===gate.area&&matchZone(gate.area,s.zone,gate.name));
    if(!drops.length)continue;
    const lead=[...new Set(drops.map(s=>s.npc||s.detail.otherName).filter(Boolean))].join(' / ');
    entrances.push({key,...gate,lead})
@@ -6154,6 +6389,8 @@ function itemEntrances(item,guide){
 }
 function instanceGroups(stock,guide,level,bank){
  const groups=new Map(),owned=new Set((bank||[]).map(x=>x.id));
+ const matchZone=(id,sz,gn)=>typeof sameZoneName==='function'?(!!gn&&sameZoneName(id,sz,gn)):
+  (!!gn&&!!sz&&(sz===gn||(Number(id)===3428&&["Ahn'Qiraj","Temple of Ahn'Qiraj"].includes(sz)&&["Ahn'Qiraj","Temple of Ahn'Qiraj"].includes(gn))));
  for(const item of stock){
   if(item.bag!=null||owned.has(item.id)||!item.name||item.level>level)continue;
   const record=guide.records['i'+item.id];
@@ -6162,7 +6399,7 @@ function instanceGroups(stock,guide,level,bank){
   for(const area of new Set(gates.map(g=>g.area))){
    const entrances=gates.filter(g=>g.area===area),name=entrances[0].name;
    if(!groups.has(area))groups.set(area,{area,name,entrances,items:[]});
-   const sources=item.sources.filter(s=>s.kind==='drop'&&s.detail?.zoneId===area&&s.zone===name);
+   const sources=item.sources.filter(s=>s.kind==='drop'&&s.detail?.zoneId===area&&matchZone(area,s.zone,name));
    groups.get(area).items.push({...item,sources,sourceKinds:['drop']})
   }
  }
@@ -6233,7 +6470,7 @@ function routeBookCode(steps,mode){
      if(s.kind==='objective'||q.category!=null||q.categoryCount!=null||q.target!=null)return '';
      keys.add('T'+q.id)
     }else{
-     const prefix=q.category==='item'?'I':q.category==='monster'?'M':'';
+     const prefix=q.category==='item'?'I':q.category==='monster'?'M':q.category==='object'?'O':'';
      const count=q.categoryCount,key=prefix+q.id;
      if((s.kind&&s.kind!=='objective')||!prefix||!Number.isInteger(count)||count<1||count>64||
         counts.has(key)&&counts.get(key)!==count)return '';
@@ -6280,8 +6517,9 @@ function auctionRows(steps,unmapped){
   names.set(key,(names.get(key)||0)+1)
  }
  return items.map((m,i)=>{
-  const name=m.name?.trim()||'';
-  const valid=name&&!/[\x00-\x1f\x7f^;"|]/.test(m.name)&&!/^item\s*#?\d+$/i.test(name)&&
+  const raw=m.name?.trim()||'';
+  const name=typeof safePinText==='function'?safePinText(raw,80):raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029|]+/g,' ').trim();
+  const valid=name&&name===raw&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029^;"|]/.test(m.name)&&!/^item\s*#?\d+$/i.test(name)&&
    names.get(name.toLowerCase())===1&&Number.isSafeInteger(m.need)&&m.need>0;
   return {...m,name,gap:i<unmapped.length,term:valid?'"'+name+'"'+';'.repeat(11)+'#;;'+m.need:''}
  })
@@ -6932,18 +7170,32 @@ function loadCraftPlan(){
 }
 function syncCraftPlan(replace=false){
  const s=craftSave;
+ if(!replace&&s.conflict)return;
+ if(s.key&&!replace){
+  let stored;
+  try{stored=localStorage.getItem(s.key)}
+  catch{s.error='Browser storage unavailable.';return}
+  if(stored!==s.raw){s.conflict='Another tab changed the saved list.';return}
+ }
+ const blocked=[];
+ for(const [id] of s.paused){
+  if(basket.has(id)||s.targets.has(id)){
+   blocked.push(id);
+   basket.delete(id);
+   s.targets.delete(id)
+  }
+ }
+ const pausedErr=blocked.length?'Remove the paused order for recipe #'+blocked.join(', #')+' before replacing it.':'';
  // A manual quantity edit or a new training/quest batch takes precedence.
  for(const [id,t] of s.targets)if((basket.get(id)||0)!==t.count)s.targets.delete(id);
- s.paused=s.paused.filter(([id])=>!basket.has(id)&&!s.targets.has(id));
  const next=craftSnapshot();
- if(!s.key||!replace&&s.conflict)return;
+ if(!s.key){if(pausedErr)s.error=pausedErr;return}
  if(!readCraftPlan(next,data.crafts.recipes,inventory.bags)){s.error='List exceeds browser plan limits.';return}
  try{
-  if(!replace&&localStorage.getItem(s.key)!==s.raw){s.conflict='Another tab changed the saved list.';return}
-  if(!replace&&next===s.last){s.error='';return}
+  if(!replace&&next===s.last){s.error=pausedErr;return}
   if(next===null)localStorage.removeItem(s.key);
   else localStorage.setItem(s.key,next);
-  Object.assign(s,{raw:next,last:next,error:'',conflict:''})
+  Object.assign(s,{raw:next,last:next,error:pausedErr,conflict:''})
  }catch{s.error='Browser storage unavailable.'}
 }
 function craftStatus(){
@@ -7011,15 +7263,16 @@ function workshop(){
  <div class="grid">${r.materials.map(m=>material(m,m.need)).join('')}</div>${btn('Add to list','more'+r.id)}</details>`).join('')}</section>
  <section><h2>What can I use this for?</h2>${c.uses.map(m=>`<details><summary>${esc(m.name)} · ${fmt(m.have)} in bags</summary><p>${esc(m.recipes.join(' · '))}</p></details>`).join('')}</section>`;
 }
-const savedTotals=(data.talents.trees||[]).map(t=>t.nodes.reduce((sum,n)=>sum+n.rank,0));
+const savedTotals=(data.talents?.trees||[]).map(t=>t.nodes.reduce((sum,n)=>sum+n.rank,0));
 const pathModes=['Solo','Dungeon','Raid','PvP'];
 const pathKey=inventory.scope?'azeroth.paths.v1.'+inventory.scope:null;
 let pathMode=0,pathStore=!!pathKey;
 const paths=pathModes.map(()=>({code:null,steps:[],done:0}));
 function loadPaths(){
- if(!pathStore||!data.talents.trees)return;
+ if(!pathStore||!data.talents?.trees)return;
  try{
-  const mode=Number(localStorage.getItem(pathKey));
+  const rawMode=localStorage.getItem(pathKey);
+  const mode=rawMode===null?NaN:Number(rawMode);
   if(Number.isInteger(mode)&&pathModes[mode])pathMode=mode;
   paths.forEach((slot,i)=>{
    const code=localStorage.getItem(pathKey+'.'+i);
@@ -7034,29 +7287,29 @@ function loadPaths(){
    slot.done=saved.done
   })
  }catch{pathStore=false}
- selectPath(pathMode)
+ selectPath(pathMode,false)
 }
-function selectPath(i){
+function selectPath(i,persist=true){
  pathMode=i;
  talentSteps=paths[i].steps.slice();
  const focus=talentSteps[0];
- if(focus)treeIndex=data.talents.trees.findIndex(tree=>tree.nodes.some(n=>n.definition_id===focus));
- if(pathStore)try{localStorage.setItem(pathKey,String(i))}catch{pathStore=false}
+ if(focus&&data.talents?.trees)treeIndex=data.talents.trees.findIndex(tree=>tree.nodes.some(n=>n.definition_id===focus));
+ if(persist&&pathStore)try{localStorage.setItem(pathKey,String(i))}catch{pathStore=false}
 }
 function savePath(replace=false){
  const slot=paths[pathMode];
  slot.steps=talentSteps.slice();
- if(!talentSteps.length)slot.done=0;
+ if(!talentSteps.length||replace)slot.done=0;
  if(!pathStore||slot.issue&&!replace)return;
  const key=pathKey+'.'+pathMode;
  try{
-  if(localStorage.getItem(key)!==slot.code){
+  if(!replace&&localStorage.getItem(key)!==slot.code){
    slot.issue='Another tab changed this plan. Reload to see that version.';
    slot.conflict=true;
    return
   }
   let code=talentSteps.length?talentPathCode(data.talents,talentSteps,p.class_token):null;
-  if(code&&slot.done){
+  if(code&&slot.done&&slot.code){
    const prior=slot.code.split(';');
    prior[3]=prior[3].slice(0,slot.done*2)+code.split(';')[3];
    code=prior.join(';')
@@ -7065,7 +7318,8 @@ function savePath(replace=false){
   else if(code)localStorage.setItem(key,code);
   else throw Error('Invalid path');
   slot.code=code;
-  slot.issue=''
+  slot.issue='';
+  slot.conflict=false
  }catch{pathStore=false}
 }
 function pathComparison(priority,f,best){
@@ -7098,10 +7352,10 @@ function pathShelf(){
  const state=!pathStore?'Browser storage unavailable. Changes stay in this tab.':
   slot.issue?slot.issue+' Edits stay in this tab.':
   total?slot.done+' of '+total+' planned points confirmed in your save.':'Choose points to save this path in this browser.';
- return `<article id="pathShelf"><div class="tools">${pathModes.map((name,i)=>btn(name+(paths[i].issue?' · !':paths[i].steps.length?' · '+paths[i].steps.length:''),'pathMode'+i,i===pathMode?'on':'')).join('')}</div>
+ return `<article id="pathShelf"><div class="tools">${pathModes.map((name,i)=>`<button type="button" class="${i===pathMode?'on':''}" data-act="pathMode${i}" aria-pressed="${i===pathMode}">${esc(name+(paths[i].issue?' · !':paths[i].steps.length?' · '+paths[i].steps.length:''))}</button>`).join('')}</div>
  <p role="status">${esc(state)}</p>
  ${slot.done?bar(100*slot.done/total):''}
- ${pathStore&&slot.issue&&!slot.conflict?btn(talentSteps.length?'Replace stored path with these points':'Discard stored path','replacePath'):''}
+ ${pathStore&&slot.issue?btn(talentSteps.length?'Replace stored path with these points':'Discard stored path','replacePath'):''}
  <small>Each path starts at your saved ranks. ${pathStore&&!slot.issue?'This browser saves edits for this character automatically.':'Edits affect only the selected path.'}</small></article>`
 }
 let talentSteps=[],treeIndex=Math.max(0,savedTotals.indexOf(Math.max(...savedTotals)));
@@ -7207,13 +7461,13 @@ function resumeTalentPath(t,code,token){
 }
 function talents(t){
  if(!t.trees)return '<section><h2>Talent planner</h2><p>No complete, validated talent allocation in this save.</p></section>';
- const code=talentPathCode(t,talentSteps,data.profile.progress.class_token);
+ const code=talentPathCode(t,talentSteps,p.class_token);
  const trees=talentState(t,talentSteps),tree=trees[treeIndex],spent=t.points_spent+talentSteps.length;
  const next=spent<51?Math.max(L,spent+10):null;
  return `<section id="talentPlan"><div class="pair"><h2>Talent path</h2>${tag(next?'Next point · level '+next:'All points planned')}</div>
  ${pathShelf()}
  <p>Start with your saved ranks. Choose a talent to plan one point. The reference checks each row and prerequisite. No in-game changes.</p>
- <div class="tools">${trees.map((tr,i)=>btn(tr.name+' · '+tr.total,'tree'+i,i===treeIndex?'on':'')).join('')}</div>
+ <div class="tools">${trees.map((tr,i)=>`<button type="button" class="${i===treeIndex?'on':''}" data-act="tree${i}" aria-pressed="${i===treeIndex}">${esc(tr.name+' · '+tr.total)}</button>`).join('')}</div>
  ${bar(100*spent/51)}
  <div class="pair"><h3>${esc(tree.name)}</h3><span>${spent} / 51 total</span></div>
  ${talentSteps.length?`<div class="tools">${data.lab?.spells?.length?btn('Compare plan in Sim','testTalentPlan','go'):''}${btn('Undo last point','undoTalent')}${btn('Reset plan','resetTalents')}</div>
@@ -7225,7 +7479,11 @@ function talents(t){
  <b>${esc(n.name)}</b> · ${n.rank}/${n.max_rank}${bar(100*n.rank/n.max_rank)}
  <small>${esc(n.lock||'Add point at level '+next)}</small></button>`).join('')}</div>`).join('')}</section>`;
 }
-const library=data.library||{records:{},achievements:{entries:[]}},book=library.records;
+const library={records:{},achievements:{available:false,entries:[],points:null},...(data?.library||{})};
+library.records=library.records||{};
+library.achievements={available:false,entries:[],points:null,...(library.achievements||{})};
+if(!Array.isArray(library.achievements.entries))library.achievements.entries=[];
+const book=library.records;
 const types={i:'Item',q:'Quest',n:'NPC',o:'Object'};
 const lookup=(id,label)=>book[id]?btn(label||'Find sources','openRef'+id):'';
 let searchText='',scope='',offset=0,reading='',readingPin=null,trail=[],entries=null;
@@ -7372,6 +7630,18 @@ function atlasMatch(p,kind,query){
  });
  if(target)return {...p,target}
 }
+function safePinText(text,maxBytes=80){
+ const clean=String(text??'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029|]+/g,' ').trim();
+ if(!clean||!(maxBytes>0))return '';
+ let out='',bytes=0;
+ for(const ch of clean){
+  const cp=ch.codePointAt(0);
+  const n=cp<=0x7f?1:cp<=0x7ff?2:cp<=0xffff?3:4;
+  if(bytes+n>maxBytes)break;
+  out+=ch;bytes+=n
+ }
+ return out.trimEnd()
+}
 function nearbyRares(stop,guide,level=0,tracked=new Set(),radius=10,limit=5){
  if(!stop||!Number.isInteger(stop.ui_map_id)||stop.ui_map_id<=0||
     !Number.isFinite(stop.x_percent)||!Number.isFinite(stop.y_percent)||
@@ -7399,7 +7669,7 @@ function nearbyRares(stop,guide,level=0,tracked=new Set(),radius=10,limit=5){
   const high=minLevel!=null&&level>0&&minLevel>level+2;
   const label=r.rare===2?'Rare Elite':'Rare';
   const name=String(r.name||'Rare #'+key.slice(1));
-  const safe=name.replace(/[\u0000-\u001f\u007f\u2028\u2029|]+/g,' ').trim()||'Rare';
+  const safe=safePinText(name,80)||'Rare';
   rows.push({key,name,rare:r.rare,minLevel,maxLevel,high,zone:best.zone,ui_map_id:stop.ui_map_id,
    x_percent:best.x,y_percent:best.y,distance:best.distance,drops:drops.length,trackedDrops,
    command:`/tway #${stop.ui_map_id} ${best.x.toFixed(5)} ${best.y.toFixed(5)} ${label} - ${safe}`})
@@ -7420,7 +7690,8 @@ function atlasOptions(zones,key,here){
  return rows.sort((a,b)=>Number(b.id===here)-Number(a.id===here)||b.count-a.count||a.name.localeCompare(b.name))
 }
 function atlasCommand(p){
- return `/tway #${p.ui_map_id} ${p.x_percent.toFixed(5)} ${p.y_percent.toFixed(5)} Atlas ${p.number} - ${p.label}`
+ const label=safePinText(p.label,80)||'Place';
+ return `/tway #${p.ui_map_id} ${p.x_percent.toFixed(5)} ${p.y_percent.toFixed(5)} Atlas ${p.number} - ${label}`
 }
 const atlasPaths=new WeakMap();
 function atlasWalk(places,origin){
@@ -7595,7 +7866,7 @@ function atlasPage(zone){
  const size=atlasFocus?atlasBatch:12;
  const {total,points}=atlasResults(zone,atlasKind,atlasQuery,origin,atlasOffset,atlasFocus,size);
  atlasPins=points;
- const sketch=`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Locations in ${esc(zone.name)}">
+ const sketch=`<div class="chart"><svg role="img" viewBox="-7 -7 114 114" aria-label="Locations in ${esc(zone.name)}">
  <rect width="100" height="100" fill="#142439" stroke="#84633e"/>
  ${points.map(p=>`<g transform="translate(${p.x_percent} ${p.y_percent})"><circle r="4" fill="#f7ce86"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${p.number}</text></g>`).join('')}</svg></div>`;
  return `${atlasFocus?.route?'<h3>Gathering route · '+esc(zone.name)+' · '+atlasFocus.count+' sources</h3>':''}<div class="pair"><span>${total?atlasOffset+1+'–'+(atlasOffset+points.length)+' of '+total:'No matching places'} · ${atlasFocus?(total<=10?'Shortest route':'Continuous route')+' · map distance only':origin?'nearest saved position first':'alphabetical'}</span>
@@ -7698,6 +7969,7 @@ function showReference(){
 }
 function bagReview(bags,records,quests,uses,materials,tracked,possible=new Set()){
  const groups=new Map();
+ const protectedCls={0:'Consumable',5:'Reagent',7:'Trade goods',9:'Recipe',12:'Quest item',13:'Key'};
  const rows=bags.map(x=>{
   const key=x.bag+'_'+x.slot;
   const record=records['i'+x.id],name=record?.name||'Item #'+x.id;
@@ -7709,6 +7981,7 @@ function bagReview(bags,records,quests,uses,materials,tracked,possible=new Set()
   if(materials.has(x.id))reasons.push('Craft list');
   if(possible.has(x.id))reasons.push('Possible gear material');
   if(uses.has(x.id))reasons.push('Recipe ingredient');
+  if(Number.isInteger(record?.cls)&&Object.hasOwn(protectedCls,record.cls))reasons.push(protectedCls[record.cls]);
   if(!record?.name)reasons.push('Unknown item');
   const row={...x,key,name,value,reasons,review:!reasons.length&&value>0};
   if(x.variant&&x.limit>1){
@@ -7784,13 +8057,13 @@ function bagReviewPanel(){
  const entry=r=>`${location(r.key)} · ${r.count} × ${r.name} (#${r.id}) · ${coins(r.value)}`;
  return `<section id="pack"><div class="pair"><h2>Adventurer’s bags</h2>${tag(fmt(prof.bag_capacity?.free_slots)+' free slots')}</div>
  ${storageCaptureLine(inventory,data.captured_at)}
- <div class="tools">${Object.keys(filters).map(key=>btn(key+' · '+rows.filter(filters[key]).length,'bagFilter'+key,key===bagFilter?'on':'')).join(' ')}</div>
+ <div class="tools">${Object.keys(filters).map(key=>`<button type="button" class="${key===bagFilter?'on':''}" data-act="bagFilter${esc(key)}" aria-pressed="${key===bagFilter}">${esc(key+' · '+rows.filter(filters[key]).length)}</button>`).join(' ')}</div>
  <div class="tools"><input id="bagFind" aria-label="Find in bags" placeholder="Item name or ID" value="${esc(bagSearch)}">
  <label class="grow">Matching stacks <select id="bagPick" style="width:100%">${opts(visible.map(r=>[r.key,r.name+' × '+r.count+' · '+location(r.key)]),pick?.key)}</select></label></div>
  <div class="grid"><article>${slots||'No stacks in this save.'}<p><small>Hover for the name or select a slot. Scrolls mark quest items, shields mark gear and stars mark items for review.</small></p></article>
  <article>${pick?`<div class="label">${location(pick.key)} · #${pick.id}</div><h3 class="gold">${esc(pick.name)} × ${pick.count}</h3>
  <div class="row">${pick.reasons.map(tag).join('')||tag('Check uses in game')}</div>
- ${[...(quests.get(pick.id)||[])].map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}
+ ${[...(quests.get(pick.id)||[])].map(([key,q])=>lookup(key,q.name+' · '+q.state)||tag(q.name+' · '+q.state)).join(' ')}
  <p>${pick.value==null?'No reliable sale value':pick.value?'Vendor · '+coins(pick.price)+' each · '+coins(pick.value)+' per stack':'No saved sale value'}</p>
  ${data.crafts.uses.filter(m=>m.id===pick.id).map(m=>'<p>Used in '+esc(m.recipes.join(' · '))+'</p>').join('')}
  ${bankDetail(allBanks.get(pick.id))}
@@ -7827,7 +8100,7 @@ const armSeal=`<svg viewBox="0 0 240 310" aria-hidden="true">
  <path d="M120 22L131 67 120 110 109 67Z M120 137L135 160 120 190 105 160Z M120 199L132 211 120 225 108 211Z" stroke="#efcb7b" stroke-width="3" fill="#157e9c"/>
  <path d="M120 142L126 159 120 172 114 159Z" fill="#bcffff"/>
 </svg>`;
-let armSlot=1,armPick=0,armGoal='balanced';
+let armSlot=1,armPick=0,armGoal=preset;
 function armouryModel(view,inv,level,slot,pick){
  const rows=Array.from({length:19},(_,i)=>{
   const id=i+1, worn=inv.equipped?.find(x=>x.slot===id);
@@ -7847,7 +8120,9 @@ function armouryModel(view,inv,level,slot,pick){
  return {rows,active,choice,removed,changes:Object.entries(stats).filter(([,n])=>n)}
 }
 function armouryPanel(){
- const view=data.views[armGoal]?.levels[L];
+ const armGoals=Object.keys(data.views||{}).filter(k=>data.views[k]?.levels);
+ const activeGoal=armGoals.includes(armGoal)?armGoal:(armGoals[0]||armGoal);
+ const view=data.views?.[activeGoal]?.levels?.[L];
  const {rows,active,choice:c,removed,changes}=armouryModel(view,inventory,L,armSlot,armPick);
  const bySlot=new Map((view?.slots||[]).map(s=>[s.slot,s.equipped]));
  const label=r=>r.worn?esc(r.old?.name||book['i'+r.worn.id]?.name||'Item '+r.worn.id):inventory.equipped?'Empty':'Unknown';
@@ -7858,7 +8133,7 @@ function armouryPanel(){
  }).join('');
  const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
  const cUnscored=comparisonUnscored(c,bySlot,armSlot);
- return `<section id="armoury"><div class="pair"><h2>Armoury</h2><label>Goal <select id="armGoal">${opts([['balanced','Balanced'],['melee','Melee'],['caster','Caster'],['survival','Survival']],armGoal)}</select></label></div>
+ return `<section id="armoury"><div class="pair"><h2>Armoury</h2>${armGoals.length?`<label>Goal <select id="armGoal">${opts(armGoals.map(k=>[k,k[0].toUpperCase()+k.slice(1)]),activeGoal)}</select></label>`:''}</div>
  <small>Saved level ${L} · Green numbers show the best gain in weighted points for each slot. Gains are hidden when an item or equipped piece has unscored effects or set bonuses. Compare one change at a time.</small>
  <div class="armFrame"><div>${slots([1,2,3,15,5,4,19,9])}</div>
  <div class="armSeal">${armSeal}<b>${esc(p.class_token)}</b><small>${inventory.equipped?inventory.equipped.length+' equipped':'Equipment unavailable'}</small></div>
@@ -7883,13 +8158,14 @@ function refreshArmoury(selector){
  document.querySelector(selector).focus({preventScroll:true})
 }
 function character(){
- const t=data.talents;
- return `${armouryPanel()}<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
+ const t=data.talents||{};
+ const talentSummary=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_available)} points available${t.next_point_level?' · next allocation at level '+fmt(t.next_point_level):''}`;
+ return `${armouryPanel()}<section><h2>Skills & talents</h2><p>${talentSummary}</p>
  ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
  </section>${talents(t)}
  ${bagReviewPanel()}
- <section><h2>Character records</h2><p>${prof.observed_sections} recorded sections. Select a category for what was available at export.</p>
- <div class="grid">${Object.entries(prof.coverage).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
+ <section><h2>Character records</h2><p>${prof.observed_sections??0} recorded sections. Select a category for what was available at export.</p>
+ <div class="grid">${Object.entries(prof.coverage||{}).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
  ${f.map(([name,state])=>`<div class="pair"><small>${nice(name)}</small><small class="${state==='observed'?'mint':''}">${nice(state)}</small></div>`).join('')}</details><div class="strip">${f.map(([n,state])=>`<i class="${state==='observed'?'ok':''}"></i>`).join('')}</div></article>`}).join('')}</div></section>`;
 }
 // Original miniature emblems for the eight sections. No remote icon or font requests.
@@ -7913,8 +8189,9 @@ function menuTab(title,i){
  <rect width="40" height="40" fill="url(#stone${i})"/><g fill="url(#metal${i})" stroke="#462714" stroke-width="1.2" stroke-linejoin="round">${mark}</g><path d="M0 0H40L0 19Z" fill="#fff" opacity=".13"/><rect width="40" height="40" fill="none" stroke="#090405" stroke-width="4" opacity=".4"/></svg>${title}</button>`
 }
 function render(){
- const v=data.views[preset].levels[target];
- $('head').innerHTML=`<div class="identity"><span class="emblem" aria-label="Level ${L}">${L}</span><small>${esc(p.class_token)}</small></div><div class="seal">${wing}<div><h1>Azeroth</h1><small>Forever</small></div>${wing}</div><time>Last save<br><span>${esc(data.captured_at.slice(0,10))}</span></time>`;
+ const v=data.views?.[preset]?.levels?.[target]??{status:'unavailable',reason:'missing_views'};
+ const capturedDay=String(data.captured_at||'').slice(0,10);
+ $('head').innerHTML=`<div class="identity"><span class="emblem" role="img" aria-label="Level ${L}">${L}</span><small>${esc(p.class_token)}</small></div><div class="seal">${wing}<div><h1>Azeroth</h1><small>Forever</small></div>${wing}</div><time>Last save<br><span>${esc(capturedDay||'—')}</span></time>`;
  const nav=$('nav');
  if(!nav.childElementCount)nav.innerHTML=['Today','Gear','Routes','Sim','Character','Quests','Craft','Guide'].map(menuTab).join('');
  nav.querySelectorAll('button').forEach((button,i)=>{
@@ -7922,9 +8199,9 @@ function render(){
   if(i===tab)button.setAttribute('aria-current','page');
   else button.removeAttribute('aria-current');
  });
- const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
+ const missing=v.status==='unavailable'&&[1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
- $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
+ $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
  if($('quickFilters'))bindQuickFilters($('quickFilters'));
  if($('stockRecipe'))previewStock(true);
  if($('training'))bindTraining($('training'));
@@ -7934,12 +8211,12 @@ function render(){
   showEntryMana($('spellForm'));
   runSpells($('spellForm'));
  }
- $('foot').textContent='Offline snapshot · '+data.captured_at+' · Reload this page after a new save. No live actions.';
+ $('foot').textContent='Offline snapshot · '+(data.captured_at||'unknown time')+' · Reload this page after a new save. No live actions.';
 }
 async function copy(text){
  if($('paste'))$('paste').value=text;
- try{await navigator.clipboard.writeText(text);$('message').textContent='Copied for TomTom Paste'}
- catch{if(!$('paste')){tab=2;render()}$('paste').value=text;$('paste').select();$('message').textContent='Press Ctrl+C to copy'}
+ try{await navigator.clipboard.writeText(text);if($('message'))$('message').textContent='Copied for TomTom Paste'}
+ catch{if(!$('paste')){tab=2;render()}if($('paste')){$('paste').value=text;$('paste').select()}if($('message'))$('message').textContent='Press Ctrl+C to copy'}
 }
 document.addEventListener('submit',e=>{
  if(e.target.id!=='priceForm')return;
@@ -7975,16 +8252,18 @@ document.addEventListener('click',e=>{
    for(const box of panel.querySelectorAll('[data-mix-key]'))box.checked=action==='craft'&&box.hasAttribute('data-shortage')
   }
   const keys=new Set([...panel.querySelectorAll('[data-mix-key]:checked')].map(box=>box.dataset.mixKey));
-  atlasChoices.set(zone.id,keys);
+  const inCraft=Boolean(atlasFocus?.craft);
+  if(!inCraft)atlasChoices.set(zone.id,keys);
   panel.querySelector('summary').textContent='Gather together · '+keys.size+' selected';
   panel.querySelector('[data-mix="route"]').disabled=!keys.size;
   if(action==='route'&&keys.size){
    if(!atlasFocus)atlasReturnOffset=atlasOffset;
-   atlasFocus={route:atlasCombined(zone,keys,zone.id===library.here?library.origin:null),map:zone.id,count:keys.size};
+   const route=atlasCombined(zone,keys,zone.id===library.here?library.origin:null);
+   atlasFocus=inCraft?{...atlasFocus,route,map:zone.id,count:keys.size,keys:new Set(keys),craft:true}:{route,map:zone.id,count:keys.size,craft:false};
    atlasOffset=0;panel.open=false;
    $('atlasPage').innerHTML=atlasPage(zone);
    $('atlasPage').scrollIntoView({block:'start'})
-  }else if(atlasFocus?.route){
+  }else if(atlasFocus?.route&&!inCraft){
    atlasFocus='';atlasOffset=atlasReturnOffset;
    $('atlasPage').innerHTML=atlasPage(zone)
   }
@@ -8004,9 +8283,9 @@ document.addEventListener('click',e=>{
   atlasOffset=0
  }else if(step.hasAttribute('data-atlas-focus')){
   if(!atlasFocus)atlasReturnOffset=atlasOffset;
-  const wasCraft=atlasFocus?.craft;
+  const wasRoute=Boolean(atlasFocus?.craft||atlasFocus?.route);
   atlasFocus=step.dataset.atlasFocus;atlasOffset=atlasFocus?0:atlasReturnOffset;
-  if(wasCraft)$('atlasGather').outerHTML=atlasGather(atlasZones.find(z=>z.id===atlasMap))
+  if(wasRoute&&!atlasFocus)$('atlasGather').outerHTML=atlasGather(atlasZones.find(z=>z.id===atlasMap))
  }else atlasOffset+=Number(step.dataset.atlasStep);
  $('atlasPage').innerHTML=atlasPage(atlasZones.find(z=>z.id===atlasMap))
 });
@@ -8104,7 +8383,7 @@ document.addEventListener('click',e=>{
    $('armoury').outerHTML=armouryPanel();
    redrawBags();
    const note=document.createElement('p');note.setAttribute('role','status');note.textContent=targetNotice;
-   $('pack').querySelector('h2').after(note);
+   ($('pack').querySelector('.pair')||$('pack').querySelector('h2')).after(note);
    ($('pack').querySelector('[data-act="watchItem'+n+'"]')||$('bagFind')).focus({preventScroll:true});return
   }
   if(tab===2){render();($('tracked')||$('gearTrail')||$('view')).scrollIntoView()}
@@ -8323,9 +8602,7 @@ document.addEventListener('click',e=>{
    if(!order)return;
    const proposed=new Map(basket);
    proposed.set(id,order.count);
-   try{materialPlan(data.crafts.recipes,proposed,false)}
-   catch(error){
-    if(!(error instanceof RangeError))throw error;
+   if(materialPlan(data.crafts.recipes,proposed,false).overflow){
     $('stockPreview').textContent='Batch too large. Reduce the target.';return
    }
    craftSave.targets.set(id,order);
@@ -8477,7 +8754,7 @@ document.addEventListener('change',e=>{
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
  if(el.id==='encounter'){
   encounter=Number(el.value);
-  $('fightRecords').innerHTML=combatHistory(data.views[preset].levels[target]);
+  $('fightRecords').innerHTML=combatHistory(data.views?.[preset]?.levels?.[target]??{status:'unavailable',reason:'missing_views'});
   $('encounter').focus();return
  }
  if(el.id==='ownedPick'){
@@ -8497,8 +8774,18 @@ document.addEventListener('input',e=>{
  }
  if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
 window.addEventListener('storage',event=>{
- if(!outfitSave.key||event.key!==null&&event.key!==outfitSave.key)return;
- try{if(localStorage.getItem(outfitSave.key)!==outfitSave.raw)outfitFilterConflict()}catch{}
+ if(outfitSave.key&&(event.key===null||event.key===outfitSave.key)){
+  try{if(localStorage.getItem(outfitSave.key)!==outfitSave.raw)outfitFilterConflict()}catch{}
+ }
+ if(craftSave.key&&(event.key===null||event.key===craftSave.key)){
+  try{
+   if(localStorage.getItem(craftSave.key)!==craftSave.raw){
+    craftSave.conflict='Another tab changed the saved list.';
+    const box=$('craftSave');
+    if(box)box.outerHTML=craftStatus()
+   }
+  }catch{}
+ }
 });
 loadOutfitFilters();
 loadCraftPlan();
