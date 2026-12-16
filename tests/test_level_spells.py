@@ -90,6 +90,49 @@ class RankForecastTests(unittest.TestCase):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_encounter_outfit_matches_independent_fights(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        base=dict(mana=0,power=0,mp5=0,intellect=0,items=[],count=1)
+        sets=[base,dict(base,mana=100,items=[dict(id=1,slot=1)]),
+              dict(base,power=35,items=[dict(id=2,slot=1)]),
+              dict(base,power=500,items=[dict(id=3,slot=1),dict(id=4,slot=2)])]
+        result=js('castSequence','spellTalents',"""(()=>{
+          const cases=encounterSamples(d.f,[],[],[4,10,30]);
+          const job=scenarioOutfits(d.s,talentEffects({},{}),d.sets,1,cases);
+          let step;do{step=job.next()}while(!step.done);
+          return step.value
+        })()""",dict(s=[spell],sets=sets,f=dict(mana=120,seconds=10,distance=0,
+                     power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        matrix=[[simulate([915],seconds=seconds,mana=120+s['mana'],power=s['power'])['dps']
+                 for seconds in [10,4,30]] for s in sets[:3]]
+        peaks=list(map(max,zip(*matrix)))
+        losses=[max(best-dps for best,dps in zip(peaks,row)) for row in matrix]
+        self.assertEqual(result['checked'],9)
+        self.assertEqual([s['equipped']['dps'] for s in result['samples']],matrix[0])
+        self.assertEqual([s['best']['dps'] for s in result['samples']],peaks)
+        self.assertEqual(result['stable']['loss'],min(losses))
+        self.assertGreater(min(losses),0)
+        self.assertEqual(result['stable']['dps'],matrix[losses.index(min(losses))])
+
+    def test_recent_encounters_require_matching_ranks_and_preserve_original_chain(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={multi:2,mix:[{seconds:5,offset:{8:7}}],power:42,seconds:5,mana:220};
+          const row={targets:1,duration_ms:7123,ranks_match:true,start:{power:{8:25,4:10}}};
+          const history=[{...row,targets:2},{...row,ranks_match:false},{...row,start:{}},
+            {...row,duration_ms:301000},...Array(6).fill(row)];
+          return [encounterSamples(f,history,[{school:4},{school:8}],null),
+                  encounterSamples(f,[],[],[5,5,7]),encounterSamples(f,[],[],[0])]
+        })()""",{})
+        history,custom,invalid=result
+        self.assertEqual(len(history),6)
+        self.assertEqual(history[0]['setup']['multi'],2)
+        self.assertIn('Fight #6 ',history[1]['label'])
+        self.assertEqual(history[1]['setup'],dict(multi=0,mix=[],seconds=7.123,mana=220,
+                         power=10,schoolOffset={'4':0,'8':15}))
+        self.assertEqual(len(custom),3)
+        self.assertEqual(custom[1]['setup']['schoolOffset'],{'8':7})
+        self.assertEqual(invalid,[])
+
     def test_mana_limit_available_without_current_gain(self):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
         result=js('castSequence','spellTalents',"""(()=>{

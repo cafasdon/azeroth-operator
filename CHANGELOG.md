@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim compares outfits across custom durations or recent compatible encounters. It shows the winner for each fight and one outfit that minimises the largest DPS gap.
+
 - The Forever add-on installer retries brief Windows rename locks on first install. It checks staged files again and stops if the destination appears.
 
 - Craft can keep a target number of items in bags. Each reload recalculates whole crafts from the latest carried stock and minimum recipe yield.

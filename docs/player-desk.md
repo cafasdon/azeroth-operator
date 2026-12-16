@@ -184,6 +184,21 @@ The search groups partial outfits with equal mana, intellect, power, MP5, trinke
 It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
+### Choose one outfit for several fights
+
+Under **Find best outfit**, open **Which outfit holds up across fights?**
+Compare your submitted Sim setup with up to three custom durations or the
+five most recent compatible single-target records. Custom pulls use the final
+pull's school power. Records must have matching saved talents, school power
+and a duration from 1 to 300 seconds. Only time and starting school power
+come from each record. Extra bonuses can overlap recorded effects.
+
+Each additional fight starts fresh. The submitted setup retains its original
+pull sequence, cooldowns between pulls and rest settings. The same gear filters,
+new item limit, spell priority, buffs and talent choice apply across all samples.
+Gold shows the outfit with the smallest worst DPS gap from each fight's winner.
+Blue shows each winner. Routes evaluates swaps with the submitted setup.
+
 ### Check the mana estimate
 
 Select an item limit under **Find best outfit**. Open **Does the best outfit change with mana?**
