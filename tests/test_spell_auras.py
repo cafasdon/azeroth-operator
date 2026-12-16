@@ -79,3 +79,21 @@ class AuraTests(unittest.TestCase):
         shock=simulate([8052],seconds=21,mana=95,effects=buff,talent={'Call of Flame':3})
         self.assertAlmostEqual(shock['total'],1.15*(55*1.2+12*(4*1.2+3)))
         self.assertEqual(shock['events'][0]['boostedTicks'],4)
+
+    def test_world_buffs_never_auto_selected_and_model_when_enabled(self):
+        data=level_spells.aura_table()
+        wb=data['world_buffs']
+        self.assertEqual(set(wb),{'slipkik','sayge','dragonslayer','warchief','zandalar','songflower','fengus','moldar'})
+        saved=snapshot(22820,23768,355363,15366)
+        setup=level_spells.aura_setup(saved,data)
+        self.assertEqual(setup['selected'],{})
+        self.assertEqual(setup['observed_world_buffs'],['dragonslayer','sayge','slipkik','songflower'])
+        self.assertTrue(all(x['name'] and not x['selected'] for x in setup['seen']))
+        base=simulate([915],seconds=2.5,crit=0,miss=0)
+        sayge=dict(wb['sayge'],worldBuff=True)
+        boosted=simulate([915],seconds=2.5,crit=0,miss=0,effects=dict(wb_sayge=sayge))
+        self.assertAlmostEqual(boosted['total'],base['total']*1.10,places=5)
+        warchief=dict(wb['warchief'],worldBuff=True)
+        no_regen=simulate([915],mana=104,seconds=13.5)
+        regen=simulate([915],mana=104,seconds=13.5,effects=dict(wb_warchief=warchief))
+        self.assertEqual((len(no_regen['events']),len(regen['events'])),(1,2))

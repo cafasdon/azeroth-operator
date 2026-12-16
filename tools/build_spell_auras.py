@@ -19,6 +19,32 @@ GROUPS = {
     'infusion': ('MOD_DAMAGE_PERCENT_DONE', (10060,)),
     'curse': ('MOD_DAMAGE_PERCENT_TAKEN', (440892,1311676,1311677,1311680)),
 }
+# Independent multi-effect world buffs. Never auto-selected by aura_setup().
+WORLD_BUFFS = {
+    'slipkik': (22820, ((0, 'DUMMY', 'spellCritPct'),)),
+    'sayge': (23768, ((0, 'MOD_DAMAGE_PERCENT_DONE', 'damagePct'),)),
+    'dragonslayer': (355363, (
+        (0, 'MOD_SPELL_CRIT_CHANCE', 'spellCritPct'),
+        (1, 'MOD_ATTACK_POWER', 'attackPower'),
+        (2, 'MOD_WEAPON_CRIT_PERCENT', 'meleeCritPct'),
+        (3, 'MOD_RANGED_ATTACK_POWER', 'rangedAttackPower'),
+    )),
+    'warchief': (355366, (
+        (0, 'MOD_INCREASE_HEALTH', 'health'),
+        (1, 'MOD_MELEE_HASTE_3', 'meleeHastePct'),
+        (2, 'MOD_POWER_REGEN', 'mp5'),
+    )),
+    'zandalar': (355365, (
+        (0, 'MOD_INCREASE_SPEED', 'speedPct'),
+        (2, 'MOD_TOTAL_STAT_PERCENTAGE', 'allStatsPct'),
+    )),
+    'songflower': (15366, (
+        (0, 'DUMMY', 'critPct'),
+        (1, 'DUMMY', 'allStats'),
+    )),
+    'fengus': (22817, ((0, 'DUMMY', 'attackPower'),)),
+    'moldar': (22818, ((0, 'DUMMY', 'staminaPct'),)),
+}
 LABELS = {
     'Ghost Wolf','Lightning Shield','Water Shield','Arcane Intellect','Arcane Brilliance',
     'Mark of the Wild','Gift of the Wild','Frost Armor','Mage Armor','Ice Armor',
@@ -26,6 +52,9 @@ LABELS = {
     'Divine Spirit','Shadowform','Arcane Power','Blessing of Kings','Clearcasting',
     'Rejuvenation','Regrowth','Renew','Power Word: Shield','Thorns','Inner Fire',
     'Drink','Food','Well Fed','Moonkin Form','Cat Form','Bear Form','Travel Form',
+    "Slip'kik's Savvy","Sayge's Dark Fortune of Damage",'Rallying Cry of the Dragonslayer',
+    "Warchief's Blessing",'Spirit of Zandalar','Songflower Serenade',
+    "Fengus' Ferocity","Mol'dar's Moxie",
 }
 
 
@@ -59,7 +88,24 @@ def build(path):
                 raise ValueError(f'Unsupported effect scaling for {key}')
             group_rows.append(dict(id=key,name=name,value=value,mask=number(row,'Misc'),
                                    period=period,duration=number(header,'DurationMs')))
-    return (json.dumps(dict(groups=groups,labels=labels),sort_keys=True,separators=(',',':'))+'\n').encode('ascii')
+    world_buffs={}
+    for slug,(key,specs) in WORLD_BUFFS.items():
+        header,*body=records[key]
+        name=re.search(r'Name: "([^"]+)"',header)[1]
+        duration=number(header,'DurationMs')
+        if duration<=0:
+            raise ValueError(f'Unsupported world buff duration for {key}')
+        effects=[]
+        for idx,aura,kind in specs:
+            row,=[x for x in body if f'Aura: dbcenums.A_{aura},' in x and number(x,'Index')==idx]
+            value=number(row,'BasePoints')
+            if value<=0 or 'PointsPerLevel:' in row:
+                raise ValueError(f'Unsupported world buff effect scaling for {key}#{idx}')
+            mask=number(row,'Misc2') if 'Misc2:' in row else max(0,number(row,'Misc'))
+            effects.append(dict(kind=kind,value=value,mask=mask))
+        world_buffs[slug]=dict(id=key,name=name,duration=duration,effects=effects)
+    return (json.dumps(dict(groups=groups,labels=labels,world_buffs=world_buffs),
+                       sort_keys=True,separators=(',',':'))+'\n').encode('ascii')
 
 
 if __name__=='__main__':

@@ -10,17 +10,19 @@ DIGEST = '823dacc77a69ee46b9e0634fefa0eb131b46aa8a3379f088e81132c5a31941fa'
 
 def aura_table():
     raw = TABLE.with_name('spell-auras.json').read_bytes()
-    if hashlib.sha256(raw).hexdigest() != '86ee12350cd3720d1520c0b5e2b3943a427691ff5ddb139a153d73e58c20745d':
+    if hashlib.sha256(raw).hexdigest() != '92f9c6e89c04cc811d508ab0d51bc20b75a7ca917518be4ab2337ce1130445b1':
         raise ValueError('Changed aura reference')
     return json.loads(raw)
 
 
 def aura_setup(snapshot, table):
     groups = table.get('groups', {})
+    world_buffs = table.get('world_buffs', {})
     helpful = snapshot['sections'].get('player_auras', {}).get('groups', {}).get('helpful', {})
     observed = {row['spell_id'] for row in helpful.get('entries', {}).values()
                 if type(row.get('spell_id')) is int}
     names = {int(k):v for k,v in table.get('labels', {}).items()}
+    names.update({x['id']:x['name'] for x in world_buffs.values()})
     selected = {}
     for group, choices in groups.items():
         names.update({x['id']:x['name'] for x in choices})
@@ -28,13 +30,16 @@ def aura_setup(snapshot, table):
         # A snapshot cannot establish remaining cooldown uptime or enemy auras.
         if len(matches)==1 and group not in ('curse','infusion'):
             selected[group] = matches[0]
+    # World buffs are never auto-selected so active sheet stats are never double-counted.
+    observed_world = sorted(k for k, v in world_buffs.items() if v['id'] in observed)
     seen = [dict(id=k,name=names.get(k),selected=k in selected.values()) for k in sorted(observed)]
-    return dict(groups=groups, selected=selected, seen=seen, captured='entries' in helpful)
+    return dict(groups=groups, world_buffs=world_buffs, observed_world_buffs=observed_world,
+                selected=selected, seen=seen, captured='entries' in helpful)
 
 
 def modifiers():
     raw = TABLE.with_name('spell-talents.json').read_bytes()
-    if hashlib.sha256(raw).hexdigest() != '1280f0b6b21687de578ce4f53add37a331356e306338a15983aab537d312b446':
+    if hashlib.sha256(raw).hexdigest() != 'df8225661813501f3350c90401c40675a50a170366fa72b4ef0553787bca4496':
         raise ValueError('Changed talent modifier reference')
     return json.loads(raw)
 

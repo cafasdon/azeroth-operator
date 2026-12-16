@@ -153,3 +153,39 @@ class SpellTalents(unittest.TestCase):
         self.assertEqual([x.get('from') for x in options(0)],['Dependent'])
         nodes[2]['row']=2
         self.assertEqual(options(0),[])
+
+    def test_all_six_class_intellect_and_mana_talents_scale_generically(self):
+        mods = level_spells.modifiers()
+        for cls, name, kind, expected in [
+            ('mage', 'Arcane Mind', 'intellectPct', [2, 4, 6, 8, 10]),
+            ('druid', 'Heart of the Wild', 'intellectPct', [2, 4, 6, 8, 10]),
+            ('priest', 'Mental Strength', 'intellectPct', [2, 4, 6, 8, 10]),
+            ('paladin', 'Divine Intellect', 'intellectPct', [2, 4, 6, 8, 10]),
+            ('shaman', 'Ancestral Knowledge', 'intellectPct', [2, 4, 6, 8, 10]),
+            ('warlock', 'Fel Vitality', 'manaPct', [5, 10, 15]),
+        ]:
+            with self.subTest(cls=cls, name=name):
+                entry = mods[cls][name]
+                self.assertEqual(entry, [dict(kind=kind, ranks=expected, spells=[])])
+        spells = level_spells.profile(save(915))['spells']
+        result = js('castSequence', 'spellTalents', """(()=>{
+          const mageEff = talentEffects({'Arcane Mind': 5}, d.mods.mage);
+          const lockEff = talentEffects({'Fel Vitality': 3}, d.mods.warlock);
+          const f = {mana: 1000, seconds: 10, distance: 0, power: 0, buff: 0, vulnerability: 0, crit: 0, miss: 0, mp5: 0};
+          const pos = [{mana: 150, intellect: 10, power: 0, mp5: 0, items: [{id: 1, slot: 1}], count: 1}];
+          const neg = [{mana: -150, intellect: -10, power: 0, mp5: 0, items: [{id: 2, slot: 1}], count: 1}];
+          return {
+            mageIntPct: mageEff.intellectPct,
+            lockManaPct: lockEff.manaPct,
+            magePos: scoreSets(d.spells, {...f, savedIntellectPct: 0}, mageEff, pos, new Map()).rows[0].mana,
+            mageNeg: scoreSets(d.spells, {...f, savedIntellectPct: 10}, mageEff, neg, new Map()).rows[0].mana,
+            lockPos: scoreSets(d.spells, {...f, savedManaPct: 15}, lockEff, pos, new Map()).rows[0].mana,
+            lockTrial: scoreSets(d.spells, {...f, savedManaPct: 0}, lockEff, pos, new Map()).rows[0].mana,
+          };
+        })()""", dict(spells=spells, mods=mods))
+        self.assertEqual(result['mageIntPct'], 10)
+        self.assertEqual(result['lockManaPct'], 15)
+        self.assertAlmostEqual(result['magePos'], 1165.0)
+        self.assertAlmostEqual(result['mageNeg'], 835.0)
+        self.assertAlmostEqual(result['lockPos'], 1172.5)
+        self.assertAlmostEqual(result['lockTrial'], 1322.5)
