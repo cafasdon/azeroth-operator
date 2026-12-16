@@ -92,6 +92,56 @@ class TrinketTests(unittest.TestCase):
         self.assertEqual(choice,[0,0,-worn[0]])
 
 
+class JewelleryPairTests(unittest.TestCase):
+    def compare(self, options, **setup):
+        f=dict(mana=1000,seconds=25,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+        f.update(setup)
+        gear=[dict(slot=slot,options=[dict(dict(slot=slot,power=0,mana=0,mp5=0,intellect=0,sources=[]),**x)
+                                      for x in options]) for slot in (13,14)]
+        bag=dict(id=10,slot=1,bag=0,index=1,power=2,mana=0,mp5=0,intellect=0)
+        return js('castSequence','spellTalents','''(()=>{
+            const t=talentEffects({},{}),owned=compareSpells(d.s,d.f,t,poolGroups(d.bags,[]));
+            const report=oneUpgrade(d.s,d.f,t,d.bags,d.gear,owned,true);
+            const search=jointSearch(d.s,d.f,t,report,owned);
+            for(const step of search.trials){}
+            return {count:report.pairCount,top:report.rows[0],pairs:report.pairs,
+                    joint:search.state.best.row.set.items}
+        })()''',dict(s=level_spells.profile(save(915))['spells'],f=f,bags=[bag],gear=gear))
+
+    def test_conflicts_and_bag_swaps(self):
+        quest=[dict(kind='quest',detail=dict(id=100))]
+        result=self.compare([dict(id=1,power=15,category=3),dict(id=2,power=14,category=3),
+                             dict(id=3,power=13,sources=quest),dict(id=4,power=12,sources=quest)])
+        self.assertEqual(result['count'],4)
+        self.assertEqual([x['id'] for x in result['top']['set']['items']],[1,3,10])
+        for row in result['pairs']:
+            a,b,bag=row['set']['items']
+            self.assertNotEqual(a['id'],b['id'])
+            self.assertNotEqual(a['slot'],b['slot'])
+            self.assertEqual(bag['bag'],0)
+
+    def test_slot_order_affects_timed_damage(self):
+        auto=dict(TrinketTests.auto,worn={})
+        result=self.compare([dict(id=2),dict(id=1)],autoUses=auto)
+        self.assertEqual(result['count'],1)
+        self.assertEqual(result['top']['trinketActive'],'1,2')
+        self.assertEqual([x['id'] for x in result['joint']],[1,2,10])
+
+    def test_pair_overflow_keeps_complete_single_search(self):
+        result=js('castSequence','spellTalents','''(()=>{
+            const f={seconds:3,mana:1000,power:0,mp5:0,distance:0,crit:0,miss:0,buff:0,vulnerability:0};
+            const t=talentEffects({},{});
+            const bags=[1,2,3,5,6,7,8,9].map((slot,i)=>({slot,id:slot,bag:0,index:i,
+                power:2**i,mana:0,mp5:0,intellect:0}));
+            const gear=[11,12].map(slot=>({slot,options:Array.from({length:14},(_,i)=>({
+                slot,id:100+i,mana:i+1,mp5:i*i,power:0,intellect:0,sources:[]}))}));
+            const owned=compareSpells(d,f,t,poolGroups(bags,[]));
+            const report=oneUpgrade(d,f,t,bags,gear,owned,true);
+            return [report.pairLimit,report.pairCount,report.count,report.profiles.size,report.targets.length]
+        })()''',level_spells.profile(save(915))['spells'])
+        self.assertEqual(result,[True,0,29*256,14*256,28])
+
+
 class AcquisitionTests(unittest.TestCase):
     def plan(self, items, checked=(), effort=(), **options):
         f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
@@ -172,6 +222,10 @@ class AcquisitionTests(unittest.TestCase):
         steps=self.plan(items)['steps']
         self.assertEqual(sorted(step['index'] for step in steps),list(range(11)))
         self.assertIsNone(self.plan(items+[self.item(12,power=1)]))
+        items[-1]=self.item(11,power=1)
+        items.append(self.item(12,power=1))
+        self.assertEqual(len(self.plan(items)['steps']),12)
+        self.assertIsNone(self.plan(items+[self.item(13,power=1)]))
 
     def test_invalid_prefix_does_not_hide_valid_path(self):
         first=self.item(1,power=-4,mana=60)

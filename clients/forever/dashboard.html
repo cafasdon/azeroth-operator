@@ -695,8 +695,8 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  for(const base of sets){
   const set={...base};
   if(required){
-   for(const key of ['mana','power','mp5','intellect'])set[key]+=required[key];
-   set.items=[required,...base.items];
+   for(const item of required)for(const key of ['mana','power','mp5','intellect'])set[key]+=item[key];
+   set.items=[...required,...base.items];
   }
   const mana=f.mana+set.mana+set.intellect*15*.02*t.knowledge;
   const power=f.power+set.power,mp5=f.mp5+set.mp5;
@@ -718,8 +718,9 @@ function scoreSets(priority,f,t,sets,cache,required=null){
 function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  // A transition spends its acquisition time at the PREVIOUS set's DPS.
  // All paths to a mask take the same total time, so keep the highest sum.
- // Ten bag slots plus one quest reward in a ring or trinket slot.
- if(!items.length||items.length>11||new Set(items.map(x=>x.slot)).size!==items.length)return null;
+ // Ten bag slots plus a catalogue pair. Quest rewards remain single choices.
+ if(!items.length||items.length>12||new Set(items.map(x=>x.slot)).size!==items.length)return null;
+ if(items.some(x=>x.choice)&&items.filter(x=>x.bag==null).length>1)return null;
  const paths=[],cache=new Map(),full=(1<<items.length)-1;
  let start=0;
  for(const i of checked)start|=1<<i;
@@ -749,22 +750,27 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  }
  return paths[full]?{baseline:paths[start].dps,steps:paths[full].steps}:null
 }
-function oneUpgrade(priority,f,t,bags,gear,owned){
+function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
  // Preserve each target's identity even if a free swap gives identical stats.
  const rows=[...owned.rows],targets=[],cache=new Map(),profiles=new Map();
  const byTime=[...owned.byTime];
  let count=owned.count,skipped=owned.skipped;
+ const evaluate=(sets,items)=>{
+  const trial=scoreSets(priority,f,t,sets,cache,items);
+  if(!trial)return null;
+  keepProfiles(profiles,trial.rows);
+  durationLeaders(byTime,trial.byTime);
+  count+=trial.count;
+  skipped+=trial.skipped;
+  return trial
+ };
  for(const g of gear){
   const sets=combinations(poolGroups(bags.filter(x=>x.slot!==g.slot),[]));
   if(!sets)return null;
   for(const item of g.options){
    if(!item.choice&&bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
-   const trial=scoreSets(priority,f,t,sets,cache,item);
+   const trial=evaluate(sets,[item]);
    if(!trial)return null;
-   keepProfiles(profiles,trial.rows);
-   durationLeaders(byTime,trial.byTime);
-   count+=trial.count;
-   skipped+=trial.skipped;
    const winner=trial.rows[0];
    targets.push({item,slot:g.slot,winner,delta:winner?winner.dps-owned.rows[0].dps:null});
   }
@@ -773,9 +779,37 @@ function oneUpgrade(priority,f,t,bags,gear,owned){
   b.winner.dps-a.winner.dps||swapOrder(a.winner.set.items,b.winner.set.items):
   Number(!!b.winner)-Number(!!a.winner));
  for(const target of targets)if(target.winner)rows.push(target.winner);
+ // Keep a complete single-item result if paired profiles exhaust the search budget.
+ rows.sort((a,b)=>b.dps-a.dps);
+ const singles=pairSearch?{current:owned.current,rows,count,skipped,targets,byTime:[...byTime],
+  profiles:new Map(profiles),pairLimit:true,pairCount:0,pairs:[]}:null;
+ const pairs=new Map();
+ let pairTrials=0;
+ if(pairSearch)for(const slot of [11,13]){
+  const left=gear.find(g=>g.slot===slot),right=gear.find(g=>g.slot===slot+1);
+  if(!left||!right)continue;
+  const sets=combinations(poolGroups(bags.filter(x=>x.slot!==slot&&x.slot!==slot+1),[]));
+  if(!sets)return null;
+  for(const a of left.options)for(const b of right.options){
+   if(a.id===b.id||a.category&&a.category===b.category||a.choice||b.choice)continue;
+   const quests=x=>x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
+   if(quests(a).some(id=>quests(b).includes(id)))continue;
+   pairTrials+=sets.length;
+   if(pairTrials>1000000)return singles;
+   const trial=evaluate(sets,[a,b]);
+   if(!trial)return singles;
+   const winner=trial.rows[0];
+   if(!winner)continue;
+   // Score both activation orders before collapsing mirrored display rows.
+   const key=[a.id,b.id].sort().join('/'),old=pairs.get(key);
+   if(!old||winner.dps>old.dps)pairs.set(key,winner);
+  }
+ }
+ const leaders=[...pairs.values()].sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items)).slice(0,5);
+ rows.push(...leaders);
  // Stable sort keeps owned gear ahead of hypothetical upgrades on a tie.
  rows.sort((a,b)=>b.dps-a.dps);
- return {current:owned.current,rows,count,skipped,targets,byTime,profiles}
+ return {current:owned.current,rows,count,skipped,targets,byTime,profiles,pairCount:pairs.size,pairs:leaders}
 }
 function poolGroups(bags,gear){
  const slots=new Map();
@@ -1126,7 +1160,7 @@ function difference(n){
 }
 function upgradeBoard(report,owned,inventory){
  const {targets,current}=report,free=owned.rows[0];
- const first=targets[0]?.winner;
+ const first=report.rows.find(r=>r.set.items.some(x=>x.bag==null));
  const known=inventory.observed;
  const baseline=known?'best tested gear you own':'equipped gear';
  const heading=!first?'No valid new item to compare':!report.rows[0].dps?'No damage to compare':!known?'Bag snapshot missing':
@@ -1148,11 +1182,19 @@ function upgradeBoard(report,owned,inventory){
   return (info+guide+recipes||'<p>No mapped source or recipe here. Check the Guide before you travel.</p>')+' '+targetButton(item.id)
  };
  return `<section id="upgradeBoard"><h2>${heading}</h2>
- <p>One target at a time. Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
- <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('With one target',first,'#f7ce86'):''}</div>
+ <p>Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
+ <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('Best target set',first,'#f7ce86'):''}</div>
  ${known?'':'<p>Save your bags to compare against owned alternatives.</p>'}
  ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag entries excluded. Check In your bags before you farm.</p>':''}
- <h3>${targets.length} alternatives · DPS change from ${baseline}</h3>
+ ${report.pairCount?`<h3>Best pairs · ${report.pairCount} combinations</h3>
+ <p>Best slot order for each pair. DPS change from ${baseline}.</p>
+ <div class="list" id="pairBoard">${report.pairs.map((row,i)=>`<details ${i?'':'open'}>
+ <summary>${row.set.items.slice(0,2).map(x=>esc(x.name)).join(' + ')} · ${difference(row.dps-free.dps)} DPS</summary>
+ ${bar(peak?100*row.dps/peak:0,'#f7ce86')}<p>${fmt(row.dps)} DPS · ${difference(row.dps-current.dps)} vs equipped</p>
+ ${row.set.items.slice(0,2).map(x=>`<h4>${esc(x.name)} #${x.id}</h4>${rewardDestination(x)}${origin(x,x.slot)}`).join('')}
+ <p>${row.set.items.slice(2).map(x=>esc(x.name)+' · bag '+x.bag+', slot '+x.index).join('<br>')||'Keep all other slots equipped.'}</p>
+ <button type="button" data-pair="${i}">Track this pair in Routes</button></details>`).join('')}</div>`:''}
+ <h3>${targets.length} single alternatives · DPS change from ${baseline}</h3>
  <div class="list">${targets.map(({item,slot,winner,delta},i)=>`<details ${i===0?'open':''}><summary>${esc(item.name)} · ${names[slot]} · ${winner?difference(delta)+' DPS':'Check stats'}</summary>
  <p>${item.choice?'Quest choice '+item.choice+' · ':''}#${item.id} ${excluded.has(item.id)?'· Matching bag item excluded. Check your copy.':''}</p>
  ${winner?`<p>${fmt(winner.dps)} DPS · ${difference(winner.dps-current.dps)} vs equipped${known?' · '+difference(delta)+' vs best owned':''}</p>
@@ -1406,7 +1448,7 @@ function runSpells(form){
  const jewellery=pool==='watchJewels'?trackedOptions(trackedIds,{gear:lab.jewellery},inventory):
   ['rings','trinkets'].includes(pool)?lab.jewellery.filter(g=>(g.slot<13)===(pool==='rings')):null;
  if(jewellery&&!jewellery.length){box.textContent='No eligible tracked jewellery missing from your inventory.';return}
- const report=jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
+ const report=jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned,!!jewellery):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
  if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices or switch to bags only.';return}
  const {current,rows,count,skipped}=report,best=rows[0];
@@ -1423,7 +1465,8 @@ function runSpells(form){
  const chain=f.multi===2?pullSequence(priority,setup,t,true):null;
  box.innerHTML=`<hr><div class="label">Expected spell damage · ${f.multi?'DPS across all fights':f.seconds+' seconds'}</div>
  <h3>${!best.dps?'No damage · check movement, range, miss chance, mana and duration':best===current?'No simulated gain over equipped':'Highest tested gain · '+difference(best.dps-current.dps)+' DPS'}</h3>
- <p>${count.toLocaleString()} sets · ${report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
+ <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
+ ${report.pairLimit?'<p class="gold">Pair search limit reached. Only single upgrades are shown. Track a smaller group of items and select Tracked jewellery + bags to compare pairs.</p>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${movementPanel(priority,f,t,leaders)}
@@ -1449,6 +1492,7 @@ function runSpells(form){
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
+ for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
  bindJointSearch(box,lab,f,t,report,owned)
 }

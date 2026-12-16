@@ -155,8 +155,15 @@ that placement. The desk skips already equipped reward IDs and known
 limit-category conflicts with retained equipment. Unknown restrictions
 can still apply.
 
-Choose **Rings + bags** or **Trinkets + bags** in Sim to compare one
-catalogue target at a time with compatible bag changes. The lists use
+Choose **Rings + bags** or **Trinkets + bags** in Sim to compare single
+targets and pairs with compatible bag changes. Sim checks both eligible
+slot orders, then shows up to five pairs with their best order. Use
+**Track this pair in Routes** to plan both upgrades. Each item must be
+eligible on its own. Pairs exclude repeated IDs, shared limit categories
+and items with a common listed quest. Tracked jewellery compares rings
+with rings and trinkets with trinkets. If the pair search exceeds 16,384
+stat profiles or one million pair trials, only complete single results
+remain. Track fewer targets to narrow the search. The lists use
 the saved level, class, faction and profession checks. They cover fixed
 base items with catalogue sources and relevant caster stats or supported
 activations. Random variants, sets and unsupported activated effects are

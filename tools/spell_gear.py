@@ -236,7 +236,7 @@ def trinket_uses(snapshot, rewards, candidates=None):
 
 
 def jewellery(snapshot, rewards):
-    """Each trial replaces just one ring or trinket, never both copies."""
+    """Independent placements with conflicts for the desk's pair search."""
     sections = snapshot['sections']
     if 'equipment' not in sections:
         return [], None
@@ -271,6 +271,7 @@ def jewellery(snapshot, rewards):
             key = choice['item_id']
             base = eligible[key]
             options.append(dict(id=key, name=choice['name'], level=choice['level'], slot=slot, sources=choice['sources'],
+                                category=choice['limit_category'],
                                 replaces=old['item_id'] if old else None,
                                 intellect=base.get('3',0)-stats.get('ITEM_MOD_INTELLECT_SHORT',0),
                                 mana=base.get('30',0)+15*base.get('3',0)-mana,

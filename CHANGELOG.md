@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim tests ring and trinket pairs in both eligible slot orders. Routes can plan either the top set or a selected pair.
+
 - Sim compares level-eligible catalogue rings and trinkets in either slot. Routes keeps the source, replaced item and saved bag or bank location. Tracked jewellery has a separate comparison.
 
 - Sim automatically schedules supported WoWSims Forever spell damage trinkets, including shared cooldowns across linked pulls.
