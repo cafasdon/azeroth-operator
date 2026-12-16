@@ -307,6 +307,66 @@ class MaterialPlanTests(unittest.TestCase):
                   dict(c=dict(recipes=recipes,components=components,rank=rank),
                        orders=orders,expand=expand,banks=banks,source=source))
 
+    def training(self, recipes, attempts, orders=(), banks=(), offers=None, protected=(), components=(),
+                 prices=(), rank=None, level=2, expand=False):
+        return js('materialPlan','workshop',"""(()=>{
+          const {state,trials}=trainingSearch(d.c,new Map(d.orders),d.expand,new Map(d.banks),
+            new Set(),new Map(d.prices),new Set(d.protected),d.attempts,d.level);
+          for(const _ of trials){}
+          for(const row of new Set(Object.values(state.best)))row.add=row.add.map(([r,n])=>[r.id,n]);
+          return state
+        })()""",dict(c=dict(recipes=recipes,components=components,rank=rank,offers=offers or {}),
+                     orders=orders,expand=expand,banks=banks,prices=prices,protected=protected,
+                     attempts=attempts,level=level))
+
+    def test_training_charges_shared_stock_and_merchant_bundles(self):
+        a=dict(self.recipe(1,101,[(10,2,2),(11,1,3)]),can_skill_up=True,relative_difficulty='optimal')
+        b=dict(self.recipe(2,102,[(10,1,2),(12,1,2)]),can_skill_up=True,relative_difficulty='medium')
+        # Reserve one A. Its 2 units of stock are already spent. Withdraw 1 more unit.
+        result=self.training([a,b],5,orders=[[1,1]],banks=[[10,[dict(count=1)]]],
+                             offers={10:[dict(size=5,price=7,slot=1)]},prices=[[11,3],[12,10]])
+        self.assertEqual(result['valid'],6)
+        best=result['best']
+        variants=[]
+        for n in range(6):
+            leather=2*n+(5-n)-1
+            thread=max(n-2,0)
+            cord=max(5-n-2,0)
+            variants.append((7*((leather+4)//5)+thread*3+cord*10,leather+thread+cord,-n))
+        self.assertEqual(best['price']['cost'],min(variants)[0])
+        self.assertEqual(best['price']['add'],[[1,3],[2,2]])
+        self.assertEqual(best['price']['withdraw'],1)
+        self.assertEqual(best['supplies']['units'],min(x[1] for x in variants))
+        self.assertEqual(best['difficulty']['add'],[[1,5]])
+
+    def test_training_excludes_unsafe_or_blocked_combinations(self):
+        a=dict(self.recipe(1,101,[(10,1,6)]),can_skill_up=True,relative_difficulty='optimal')
+        b=dict(self.recipe(2,102,[(11,1,3)]),can_skill_up=True,relative_difficulty='medium')
+        for patch in (dict(learned=False),dict(unmet=['Anvil']),dict(cooldown=dict(charges=2)),
+                      dict(reported_craftable_count=2),dict(cooldown=dict(remaining_seconds=10)),
+                      dict(relative_difficulty='trivial'),dict(skill_ups_reported=0)):
+            self.assertFalse(self.training([dict(a,**patch)],3)['valid'])
+        limited=dict(a,reported_craftable_count=2)
+        self.assertFalse(self.training([limited],7)['valid'])
+        self.assertTrue(self.skills([limited],orders=[[1,6]])[0]['limits'])
+        self.assertFalse(self.training([a,b],3,protected=[10],level=0)['valid'])
+        self.assertFalse(self.training([a,b],3,rank=dict(rank=75,max_rank=75))['valid'])
+        self.assertFalse(self.training([a,b],21)['valid'])
+        best=self.training([dict(a,cooldown=dict(charges=2)),b],3)['best']
+        self.assertEqual(best['difficulty']['add'],[[1,2],[2,1]])
+
+    def test_training_components_respect_yield_limits_and_quest_stock(self):
+        a=dict(self.recipe(1,101,[(10,1,0)]),can_skill_up=True,relative_difficulty='optimal')
+        component=dict(self.recipe(3,10,[(11,2,6)],2),cooldown=dict(charges=3))
+        result=self.training([a],5,components=[component])
+        row=result['best']['supplies']
+        self.assertTrue(row['parts'])
+        self.assertEqual((row['make'],row['units'],row['cost']),(3,0,0))
+        result=self.training([a],5,components=[component],protected=[11])
+        self.assertNotIn('price',result['best'])
+        self.assertFalse(result['best']['supplies']['parts'])
+        self.assertFalse(self.training([a],7,components=[component],expand=True)['valid'])
+
     def test_skill_ranking_changes_when_stock_is_reserved(self):
         easy=dict(self.recipe(1,101,[(10,1,1)]),can_skill_up=True,relative_difficulty='easy')
         optimal=dict(self.recipe(2,102,[(11,1,0)]),can_skill_up=True,relative_difficulty='optimal')

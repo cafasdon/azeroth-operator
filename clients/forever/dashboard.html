@@ -3656,7 +3656,7 @@ document.addEventListener('submit',e=>{
  }
  customFight=f;render()
 });
-let basket=new Map(),makeParts=false;
+let basket=new Map(),makeParts=false,trainingCount=5,trainingLevel=0;
 const sourceParts=new Set();
 const manualPrices=new Map();
 let preferCost=false;
@@ -4542,8 +4542,78 @@ function shoppingCost(stock,offers={},manual=new Map(),base=new Map()){
  if(!Number.isSafeInteger(total))return {lines,unknown,total:null};
  return {lines,unknown,total}
 }
+function skillDifficulty(r){
+ if(r.learned!==true||r.can_skill_up!==true||r.skill_ups_reported===0)return -1;
+ return ['optimal','medium','easy'].indexOf(r.relative_difficulty)
+}
+function craftLimitConflict(r,count){
+ // Buying extra materials cannot explain a shortfall already visible in the bags.
+ const limit=r.reported_craftable_count;
+ return limit!=null&&limit<count&&r.materials.every(m=>m.have>=m.need*(limit+1))
+}
+function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attempts,level){
+ const recipes=[...c.recipes,...(c.components||[])];
+ const base=materialPlan(recipes,orders,expand,banks,source);
+ const candidates=c.recipes.filter(r=>skillDifficulty(r)>=0&&skillDifficulty(r)<=level);
+ const state={checked:0,valid:0,protected:0,blocked:0,unknown:0,best:{}};
+ const shortage=m=>m?Math.max(0,m.total-m.have-m.made):0;
+ const withdrawal=m=>m?m.have-m.carried:0;
+ const runs=(plan,r,list)=>(list.get(r.id)||0)+(plan.steps.find(s=>s.recipe.id===r.id)?.count||0);
+ const effort=(a,b)=>a.units-b.units||a.withdraw-b.withdraw||a.make-b.make;
+ const difficulty=(a,b)=>b.ranks[0]-a.ranks[0]||b.ranks[1]-a.ranks[1];
+ const price=(a,b)=>(a.cost??Infinity)-(b.cost??Infinity);
+ const criteria={
+  supplies:(a,b)=>effort(a,b)||difficulty(a,b)||price(a,b),
+  price:(a,b)=>price(a,b)||effort(a,b)||difficulty(a,b),
+  difficulty:(a,b)=>difficulty(a,b)||effort(a,b)||price(a,b)
+ };
+ function evaluate(add,parts){
+  state.checked++;
+  const next=new Map(orders);
+  for(const [r,n] of add)next.set(r.id,(next.get(r.id)||0)+n);
+  const plan=materialPlan(recipes,next,parts,banks,source);
+  if(plan.overflow){state.unknown++;return}
+  const row={add,parts,ranks:[0,0,0],missing:[],units:0,withdraw:0,make:0};
+  for(const [r,n] of add)row.ranks[skillDifficulty(r)]+=n;
+  for(const m of plan.stock.values()){
+   if(m.have==null){state.unknown++;return}
+   const old=base.stock.get(m.id);
+   if(m.total>(old?.total||0)&&protectedItems.has(m.id)){state.protected++;return}
+   const count=shortage(m)-shortage(old);
+   if(count>0){row.units+=count;row.missing.push({name:m.name,count})}
+   row.withdraw+=Math.max(0,withdrawal(m)-withdrawal(old))
+  }
+  const involved=new Set([...add.map(([r])=>r),...plan.steps.map(s=>s.recipe)]);
+  for(const r of involved){
+   const total=runs(plan,r,next),extra=total-runs(base,r,orders);
+   if(extra<=0)continue;
+   const cd=r.cooldown;
+   if(r.unmet?.length||cd&&(cd.charges!=null?total>cd.charges:cd.remaining_seconds>0)||
+      craftLimitConflict(r,total)){state.blocked++;return}
+   row.make+=extra-(add.find(([x])=>x.id===r.id)?.[1]||0)
+  }
+  const bill=shoppingCost(plan.stock,c.offers,manual,base.stock);
+  row.cost=bill.unknown?null:bill.total;
+  state.valid++;
+  for(const [key,compare] of Object.entries(criteria)){
+   if(key==='price'&&row.cost==null)continue;
+   if(!state.best[key]||compare(row,state.best[key])<0)state.best[key]=row
+  }
+ }
+ function* trials(){
+  if(base.overflow||!Number.isInteger(attempts)||attempts<1||attempts>20||
+     c.rank&&c.rank.rank>=c.rank.max_rank)return;
+  const modes=orders.size||expand?[expand]:[false,true];
+  for(const [i,a] of candidates.entries()){
+   for(const mode of modes){evaluate([[a,attempts]],mode);yield}
+   for(const b of candidates.slice(i+1))for(let n=1;n<attempts;n++){
+    for(const mode of modes){evaluate([[a,n],[b,attempts-n]],mode);yield}
+   }
+  }
+ }
+ return {state,trials:trials()}
+}
 function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false){
- const difficulties=['optimal','medium','easy'];
  const recipes=[...c.recipes,...(c.components||[])];
  const base=materialPlan(recipes,orders,expand,banks,source);
  const choices=[];
@@ -4552,8 +4622,8 @@ function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false
  const runs=(plan,r,list)=>(list.get(r.id)||0)+(plan.steps.find(s=>s.recipe.id===r.id)?.count||0);
  if(base.overflow||c.rank&&c.rank.rank>=c.rank.max_rank)return choices;
  for(const recipe of c.recipes){
-  const difficulty=difficulties.indexOf(recipe.relative_difficulty);
-  if(recipe.learned!==true||recipe.can_skill_up!==true||recipe.skill_ups_reported===0||difficulty<0)continue;
+  const difficulty=skillDifficulty(recipe);
+  if(difficulty<0||recipe.unmet?.length)continue;
   const next=new Map(orders);
   next.set(recipe.id,(next.get(recipe.id)||0)+1);
   // An existing batch keeps its chosen component policy.
@@ -4575,8 +4645,7 @@ function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false
     if(r!==recipe)make.push({name:r.name,count:added});
     const cd=r.cooldown;
     if(cd&&(cd.charges!=null?cd.charges<count:cd.remaining_seconds>0))blocked.push(r.name)
-    else if(r.reported_craftable_count!=null&&r.reported_craftable_count<count&&
-            r.materials.every(m=>m.have>=m.need*count))limits.push(r.name)
+    else if(craftLimitConflict(r,count))limits.push(r.name)
    }
    const units=missing.reduce((n,m)=>n+m.count,0);
    const tier=blocked.length?4:units?3:limits.length?2:withdraw.length||make.length?1:0;
@@ -4631,6 +4700,77 @@ function materialPrices(c,stock){
  ${bill.unknown?`<p>${bill.unknown} materials with unknown stock or cost. Merchant estimates cover up to 1,000 units per material.</p>`:''}
  ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quote.manual?count+' at your unit price':quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+' · '+(quote.units-count)+' spare · '+(c.dates[id]||'current save')}</small></p>`).join('')}`:''}</article>`
 }
+function trainingPanel(){
+ return `<article id="training"><h3>Plan a training batch</h3>
+ <div class="tools">
+ <label>Extra crafts <select data-attempts>${opts(Array.from({length:20},(_,i)=>[i+1,i+1]),5)}</select></label>
+ <label>Recipes <select data-difficulty><option value="0">Optimal only</option><option value="1">Optimal or medium</option><option value="2">All skill colours</option></select></label>
+ <button type="button" class="go" data-train>Compare batches</button></div>
+ <p>Try one recipe or a mix of two. Keep the current list and bank choices. Exclude extra demand for known quest items.</p>
+ <small>Counts are crafts, not guaranteed points. Difficulty can change after each craft. Check tools and the profession window before you spend.</small>
+ <div data-training-results></div></article>`
+}
+function bindTraining(panel){
+ const button=panel.querySelector('[data-train]'),out=panel.querySelector('[data-training-results]');
+ const count=panel.querySelector('[data-attempts]'),level=panel.querySelector('[data-difficulty]');
+ const ready=()=>{button.disabled=false;out.replaceChildren()};
+ count.value=trainingCount;
+ level.value=trainingLevel;
+ count.onchange=level.onchange=()=>{
+  trainingCount=Number(count.value);
+  trainingLevel=Number(level.value);
+  ready()
+ };
+ button.onclick=()=>{
+  const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000));
+  const {state,trials}=trainingSearch(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,
+   manualPrices,activeQuestItems(),Number(count.value),Number(level.value));
+  button.disabled=true;
+  out.innerHTML='<p role="status">Checking materials…</p><button type="button">Stop comparison</button>';
+  const stop=out.querySelector('button');
+  stop.onclick=ready;
+  function advance(){
+   if(!stop.isConnected)return;
+   const until=performance.now()+12;
+   do{
+    if(trials.next().done){ready();show();return}
+   }while(performance.now()<until);
+   out.querySelector('p').textContent=state.checked.toLocaleString()+' combinations checked';
+   setTimeout(advance,0)
+  }
+  function show(){
+   const names={supplies:'Fewest missing units',price:'Lowest known cost',difficulty:'Highest difficulty mix'};
+   out.innerHTML=`<p>${state.valid.toLocaleString()} of ${state.checked.toLocaleString()} recipe and component combinations eligible · ${state.protected} quest conflicts · ${state.blocked} blocked by conditions, limits or cooldowns · ${state.unknown} incomplete.</p>`;
+   if(!state.valid){
+    out.insertAdjacentHTML('beforeend','<p>Try fewer crafts or include more skill colours. Check your saved bags and profession.</p>');
+    return
+   }
+   if(!state.best.price)out.insertAdjacentHTML('beforeend','<p>Enter missing material prices to compare purchase costs.</p>');
+   const cards=document.createElement('div');cards.className='grid';
+   for(const row of new Set(Object.values(state.best))){
+    const card=document.createElement('article');
+    const labels=Object.keys(names).filter(key=>state.best[key]===row);
+    const colours=['#ec902b','#efcf55','#86c36f'];
+    card.innerHTML=`<div class="label">${labels.map(k=>names[k]).join(' · ')}</div>
+     <div style="display:flex;height:8px;margin:9px 0;border:1px solid var(--edge)" aria-hidden="true">
+     ${row.ranks.map((n,i)=>n?`<span style="background:${colours[i]};flex:${n}"></span>`:'').join('')}</div>
+     ${row.add.map(([r,n])=>`<div class="pair"><b>${n} × ${esc(r.name)}</b><span style="color:${colours[skillDifficulty(r)]}">${esc(r.relative_difficulty)}</span></div>`).join('')}
+     <p class="gold">Extra purchase cost · ${coins(row.cost)}</p>
+     <p>${row.missing.length?row.missing.map(m=>m.count+' × '+esc(m.name)).join(' · '):'No extra supplies needed'}</p>
+     <small>Extra withdrawals · ${row.withdraw} units · Component crafts · ${row.make}</small>
+     <div class="tools"><button type="button" class="go">Add batch to list</button></div>`;
+    card.querySelector('button').onclick=()=>{
+     for(const [r,n] of row.add)basket.set(r.id,(basket.get(r.id)||0)+n);
+     makeParts=row.parts;
+     resetSupplies();render();$('craftList').scrollIntoView({block:'center'})
+    };
+    cards.append(card)
+   }
+   out.append(cards)
+  }
+  setTimeout(advance,0)
+ }
+}
 function skillPanel(c){
  if(!c.recipes.length)return '';
  const rank=c.rank;
@@ -4649,6 +4789,7 @@ function skillPanel(c){
  ${btn(parts&&!makeParts?'Plan +1 with parts':'Plan +1',(parts?'skillParts':'skillAdd')+r.id,'go')}</article>`;
  return `<section id="skillPlan"><h3>Next skill-up</h3>
  ${rank?bar(100*rank.rank/rank.max_rank):''}
+ ${options.length?trainingPanel():''}
  <p>One extra craft after your list. First by preparation, then ${preferCost?'lowest complete price, difficulty':'difficulty'} and missing units. Skill gains are uncertain.</p>
  ${options.length?`<div class="grid">${options.slice(0,3).map(row).join('')}</div>
  ${options.length>3?`<details><summary>More options · ${options.length-3}</summary><div class="grid">${options.slice(3).map(row).join('')}</div></details>`:''}`:
@@ -5232,6 +5373,7 @@ function render(){
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
  $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
+ if($('training'))bindTraining($('training'));
  if($('spellForm')&&lastSpellRun){
   for(const [name,value] of lastSpellRun)$('spellForm').elements.namedItem(name).value=value;
   runSpells($('spellForm'));
@@ -5560,7 +5702,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

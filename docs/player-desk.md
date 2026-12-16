@@ -599,6 +599,30 @@ parts** selects the component plan. Further additions keep the chosen
 mode and reserve stock for the whole list. Check the game after each
 craft because difficulty and availability can change.
 
+### Plan a training batch
+
+In **Craft → Next skill-up**, choose 1–20 extra crafts and the difficulty range.
+**Compare batches** tries each eligible recipe alone and every split between two recipes.
+The colour strip shows the craft counts by saved difficulty. Orange means optimal,
+yellow means medium and green means easy. These are attempts at the current rank.
+Check the profession window after each craft because skill gains can change the colours.
+
+The planner shows the fewest missing units, the lowest fully priced extra purchases
+and the highest difficulty mix. The last choice maximises optimal crafts, then medium.
+The same plan can win multiple comparisons. Prices cover additional supplies only.
+A saved bundle can cover extra units at no further cost. Enter manual prices for
+materials without merchant offers. An unpriced batch cannot win the price comparison.
+
+The search keeps your existing orders and selected banks. With an empty list it
+compares direct materials and learned components. It excludes extra demand for
+known quest items, missing stock data, unmet conditions, insufficient cooldown charges
+and craft limits below the quantity supported by your bags. It cannot check
+unrecorded restrictions or guarantee that a craft will award a skill point.
+
+**Add batch to list** keeps the selected component policy and opens the combined
+shopping list. Use **Supply route** to find the remaining items. Changes to prices,
+banks or orders clear the comparison. Your count and difficulty stay until page reload.
+
 ### Return to a shop
 
 In **Craft**, add a recipe to the shopping list. **Supply route** groups

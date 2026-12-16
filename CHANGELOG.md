@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft compares training batches of up to 20 crafts. Plan one recipe or a mix of two by missing supplies, extra cost and difficulty.
+
 - Forever 0.89.0-dev adds Try next spot. Quests now builds a separate search route per quest. Follow pauses before a new objective pin if the quest is inactive, failed or unavailable.
 
 - Forever 0.88.0-dev adds Remember. Each character can resume inventory refresh, fight recording or both on login and reload.
