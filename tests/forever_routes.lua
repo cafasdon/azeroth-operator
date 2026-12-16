@@ -18,10 +18,10 @@ do
         assert(not parse("AR1;1;"..part..";END"))
     end
     local old=AzerothOperatorExport
-    local n=#labels
+    local n,offset=#labels,#buttons
     assert(start.text=="Route book" and paste.w==142 and start.w==142)
     start:click()
-    local load,clear,back,forward,point,hide=unpack(buttons,17)
+    local load,clear,back,forward,point,hide=unpack(buttons,offset+1)
     local title,coords,feedback=labels[n+3],labels[n+4],labels[n+5]
     local pins,arrows={},0
     assert(not point.enabled)
@@ -73,7 +73,7 @@ do
     assert(planInput:GetText()=="" and not point.enabled and not forward.enabled and not back.enabled)
     hide:click()
     assert(AzerothOperatorExport==old and #pins==3 and arrows==2)
-    local follow,progress=buttons[23],labels[n+9]
+    local follow,progress=buttons[offset+7],labels[n+9]
     assert(follow.text=="Follow" and not follow.enabled)
     for _,bad in ipairs({"T0","T4294967296","T1+","T1+T1","I2:1+T1","M2:65","I2:0",
         "I2:1+I2:2","T1:2","I2","T1++T2","T1;2,3,4,M2:1"}) do
@@ -208,7 +208,7 @@ do
     assert(list.text=="0/1  #4240")
     planInput:SetText("AR3;1;1,1,1,B1:1+B2:1+B3:1+B4:1,Market;END")
     load:click()
-    local more=buttons[24]
+    local more=buttons[offset+8]
     assert(more.shown and list.text:find("Silk"))
     more:click()
     assert(list.text=="0/1  #4")

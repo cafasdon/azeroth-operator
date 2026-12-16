@@ -1,17 +1,21 @@
 # Forever fight measurements
 
-16 December 2026 · interface 16001 · 0.72.0-dev
+16 December 2026 · interface 16001 · 0.78.0-dev
 
 ## Play
 
 Enable **Azeroth Operator** and **Azeroth Operator Meter** in the game.
 Restart the client after the first installation so it discovers both folders.
-Before a fight, click **Azeroth → Record fights** outside combat. This opts
+Before a fight, click **Azeroth → Start bags + fights** outside combat
+for a capture without wallet, inventory refresh and fight records.
+Use **Stop bags + fights** to stop both. Wait for pending captures first.
+The first valid fight replaces records from your previous session.
+
+For the recorder alone, click **Azeroth → Record fights** outside combat. This opts
 in for the current session. Click **Stop fight recorder** to end observation.
 The recorder never chooses a target or performs a combat action.
 
-Finish a fight with the same equipment. Take a normal character capture with
-the same gear. Reload the interface or log out to save. Refresh the private
+Finish a fight with the same equipment. If refresh is off, take a character capture with the same gear. Reload the interface or log out to save. Refresh the private
 player desk and select **Sim**. Select an encounter to compare main-hand,
 off-hand, direct ability, periodic and ranged damage. Spell names are
 catalogue labels where known. The game may restrict the necessary APIs.

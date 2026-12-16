@@ -43,6 +43,7 @@ for _,file in ipairs({"Adapter.lua","Collectors.lua"}) do
     assert(loadfile(file))("AzerothOperator", AO)
 end
 local buttons, labels, plates = {}, {}, {}
+local rejectedEvent
 local function noop() end
 local function widget()
     local frame={scripts={},enabled=true,shown=true}
@@ -52,7 +53,10 @@ local function widget()
         frame[method]=noop
     end
     function frame:SetScript(kind, fn) self.scripts[kind]=fn end
-    function frame:RegisterEvent(event) events[event]=self.scripts.OnEvent end
+    function frame:RegisterEvent(event)
+        if event==rejectedEvent then return false end
+        events[event]=self.scripts.OnEvent
+    end
     function frame:UnregisterAllEvents() events={} end
     function frame:SetSize(w,h) self.w,self.h=w,h end
     function frame:SetPoint(_,_,_,x,y) self.x,self.y=x,y end
@@ -280,4 +284,55 @@ assert(wallet>0 and not next(events))
 quantity=5; tick(); assert(AzerothOperatorExport==explicit)
 toggle("on"); quantity=6; fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LOGOUT"); tick()
 assert(not next(events))
+-- This control shares both original toggles, without changing their separate lifetimes.
+do
+    local play,meter=buttons[17],buttons[13]
+    local previous,paid=AzerothOperatorExport,wallet
+    assert(play.text=="Start bags + fights")
+    play.scripts.OnEnter(play)
+    assert(GameTooltip.hint:find("without wallet"))
+    play:click()
+    assert(labels[3].text:find("Enable") and not next(events))
+    local original,exists=CreateFrame,C_Item.DoesItemExist
+    local observer
+    function CreateFrame()
+        observer=widget()
+        -- The inventory observer already exists. Keep its registrations independent.
+        observer.RegisterEvent,observer.UnregisterAllEvents=noop,noop
+        return observer
+    end
+    C_Item.DoesItemExist=function(loc) return loc=="worn16" or loc=="0/1" end
+    UnitAffectingCombat=function() return combat end
+    AzerothOperatorMeterReady=true
+    play:click()
+    assert(labels[3].text:find("recorder unavailable") and not next(events))
+    CombatLogGetCurrentEventInfo=noop
+    combat=true; play:click(); combat=false
+    assert(not observer and AzerothOperatorExport==previous)
+    rejectedEvent="BAG_UPDATE_DELAYED"; play:click(); rejectedEvent=nil
+    assert(labels[3].text:find("Inventory unavailable") and not next(events))
+    assert(not observer.scripts.OnEvent and AzerothOperatorExport==previous)
+    locked=true; play:click()
+    assert(not observer.scripts.OnEvent and not next(events) and AzerothOperatorExport==previous)
+    meter:click()
+    local active=observer
+    assert(play.text=="Add inventory refresh")
+    play:click()
+    assert(observer==active and active.scripts.OnEvent and not next(events))
+    locked=false; play:click()
+    assert(events.BAG_UPDATE_DELAYED and play.text=="Stop bags + fights" and observer==active)
+    meter:click()
+    assert(play.text=="Add fight recorder" and not active.scripts.OnEvent)
+    local before=reads
+    play:click()
+    assert(observer.scripts.OnEvent and reads==before and play.text=="Stop bags + fights")
+    play:click()
+    assert(not observer.scripts.OnEvent and not next(events))
+    play:click()
+    assert(events.PLAYER_LOGOUT and observer.scripts.OnEvent and play.text=="Stop bags + fights")
+    play:click()
+    assert(not next(events) and not observer.scripts.OnEvent and wallet==paid)
+    CreateFrame,C_Item.DoesItemExist=original,exists
+    AzerothOperatorMeterReady,CombatLogGetCurrentEventInfo,UnitAffectingCombat=nil,nil,nil
+end
 io.write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')

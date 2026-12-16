@@ -85,20 +85,27 @@ function AO.MeterPanel(panel,button,json,hex)
     local function notify()
         if stop then control:SetText("Stop recorder - fight skipped") end
     end
-    control=button(panel,-432,"Record fights",
+    local function startRecording()
+        assert(AzerothOperatorMeterReady==true and not stop and not UnitAffectingCombat("player"))
+        profile()
+        stop=AO.NewFightObserver(context,publish,notify)
+        control:SetText("Stop fight recorder")
+    end
+    local function stopRecording()
+        if stop then stop() end
+        stop=nil
+        control:SetText("Record fights")
+    end
+    control=button(panel,-466,"Record fights",
         "Opt in for this session. Save damage and the first 64 player spell successes per fight locally, up to 20 fights with the same gear. A new sample replaces older sessions. Reload or log out to save.",
         function()
             if stop then
-                stop()
-                stop=nil
-                control:SetText("Record fights")
+                stopRecording()
                 return "Stopped. Reload or log out to save. Check Sim on the desktop."
             end
             if AzerothOperatorMeterReady~=true then return "Enable Azeroth Operator Meter and restart the game." end
-            assert(not UnitAffectingCombat("player"))
-            profile()
-            stop=AO.NewFightObserver(context,publish,notify)
-            control:SetText("Stop fight recorder")
+            startRecording()
             return "Recording your next fights. Capture your gear before you log out."
         end)
+    return {active=function() return stop~=nil end, start=startRecording, stop=stopRecording}
 end

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.78.0-dev adds Start bags + fights to the Azeroth menu. One click starts inventory refresh and the local fight recorder for this session.
+
 - Sim checks spell damage against later recorded fights by rank and damage type. Players can inspect encounters and compare the effect on leading gear sets.
 
 - Sim compares DPS variation across equipped, bag and target gear with 2,000 repeatable fight plans per set and percentile charts.

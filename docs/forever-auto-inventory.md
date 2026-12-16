@@ -1,10 +1,18 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.71.0-dev · interface 16001
+16 December 2026 · 0.78.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
 commands are necessary.
+
+Choose **Start bags + fights** to start inventory refresh and the optional
+[fight recorder](forever-fight-meter.md) together. This needs **Azeroth
+Operator Meter**. The button changes to **Stop bags + fights** when both
+are on. The individual controls still work. If one is already on, the
+combined button offers to add the other. It keeps the existing session.
+If one cannot start, check the feedback above the buttons. A failed
+start leaves a previously active feature on.
 
 With **AzerothOperatorRewards** enabled, select **Start inventory refresh**
 and leave the merchant goods tab open for at least half a second outside

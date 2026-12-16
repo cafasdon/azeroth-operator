@@ -329,6 +329,7 @@ if AO.family == "forever" then
                 -- only when the inventory is still accessible outside combat.
                 if session.dirty and not InCombatLockdown() then pcall(refresh, session, session.bankOnly) end
                 stopInventory()
+                updatePanel()
                 return
             end
             if event ~= "PLAYER_REGEN_ENABLED" then
@@ -343,15 +344,15 @@ if AO.family == "forever" then
             end
             if session.dirty then schedule(session) end
         end)
-        frame:RegisterEvent("BANKFRAME_OPENED")
+        assert(frame:RegisterEvent("BANKFRAME_OPENED") ~= false)
         if AO.variant=="live" and AO.interface==16001 and AzerothOperatorRewardsReady==true then
-            frame:RegisterEvent("MERCHANT_SHOW")
-            frame:RegisterEvent("MERCHANT_UPDATE")
+            assert(frame:RegisterEvent("MERCHANT_SHOW") ~= false)
+            assert(frame:RegisterEvent("MERCHANT_UPDATE") ~= false)
         end
-        frame:RegisterEvent("BAG_UPDATE_DELAYED")
-        frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
-        frame:RegisterEvent("PLAYER_LOGOUT")
+        assert(frame:RegisterEvent("BAG_UPDATE_DELAYED") ~= false)
+        assert(frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") ~= false)
+        assert(frame:RegisterEvent("PLAYER_REGEN_ENABLED") ~= false)
+        assert(frame:RegisterEvent("PLAYER_LOGOUT") ~= false)
         session = state
         refresh(state)
     end
@@ -385,7 +386,7 @@ if AO.family == "forever" then
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
         local extra = AO.GearPanel and 200 or 0
-        local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 36 or 0)
+        local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 70 or 0)
         local width, height = 334, 336 + extra + guideSpace
         panel:SetSize(width, height)
         panel:SetPoint("CENTER")
@@ -449,6 +450,7 @@ if AO.family == "forever" then
             ["Balanced"]="INV_Shield_06", ["Next option"]="INV_Helmet_03",
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
+            ["Start bags + fights"]="INV_Misc_Bag_08",
             ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01",
             ["Route book"]="INV_Misc_Book_11", ["Point"]="INV_Misc_Map_01",
         }
@@ -535,15 +537,42 @@ if AO.family == "forever" then
         local planRow
         if AO.GearPanel then planRow=AO.GearPanel(panel,button,label) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
-        if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
+        local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte)
         if planRow then planRow(-394-guideSpace) end
         if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,launcher) end
+        local play
+        if meter then
+            play = button(panel, -432, "Start bags + fights",
+                "This session only. Start inventory refresh without wallet and record your fights locally. The first valid fight replaces earlier sessions. Click again to stop both. Reload or log out to save.", function()
+                    if session and meter.active() then
+                        stopInventory()
+                        meter.stop()
+                        return "Both stopped. Reload or log out to save."
+                    end
+                    if AzerothOperatorMeterReady~=true then return "Enable Azeroth Operator Meter and restart the game." end
+                    local recording = meter.active()
+                    if not recording and not pcall(meter.start) then
+                        return "Fight recorder unavailable. Inventory settings unchanged."
+                    end
+                    -- Start only the missing parts. Keep an existing recorder on capture failure.
+                    if not session and not pcall(enable) then
+                        stopInventory()
+                        if not recording then meter.stop() end
+                        return "Inventory unavailable. Previous settings retained."
+                    end
+                    return "Bags and fights on. Reload or log out to save."
+                end)
+        end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
             local shops=shopVisits and ("   Shops: "..#shopVisits) or ""
             status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. shops .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
+            if play then
+                play:SetText(session and meter.active() and "Stop bags + fights"
+                    or session and "Add fight recorder" or meter.active() and "Add inventory refresh" or "Start bags + fights")
+            end
             route:SetEnabled(type(AO.NextTurnIn) == "function")
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")
         end

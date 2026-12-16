@@ -2664,7 +2664,7 @@ function combatHistory(v){
  const m=data.meter,rows=m?.fights;
  if(!rows?.length)return `<section><h2>Measure your fights</h2>
  <p>${m?.status==='different_character_build_or_gear'?'The local meter and saved character differ. Capture the same character and equipment.':m?.status==='unavailable'?'The local sample failed validation. Record a new encounter.':'No matching fight measurements yet.'}</p>
- <p>Choose <b>Azeroth → Record fights</b> before combat. Finish a fight, capture your gear and reload or log out. Refresh this page.</p>
+ <p>Choose <b>Azeroth → Start bags + fights</b> before combat (add-on 0.78+). Finish a fight with the same gear. Let inventory refresh finish, then reload or log out. Refresh this page. For separate controls, use <b>Record fights</b> and <b>Capture now</b>.</p>
  <small>Optional local meter · up to 20 fights with the same gear · no pet or group damage.</small></section>`;
  const f=rows[encounter],categories=[['Main hand',f.swing_damage],['Off hand',f.offhand_damage],
   ['Direct abilities',f.ability_damage],['Periodic',f.periodic_damage],['Ranged',f.ranged_damage]];
