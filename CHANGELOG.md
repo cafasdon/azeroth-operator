@@ -1,5 +1,7 @@
 # Changelog
 
+- Simulate an Armoury swap against equipped gear and rank single replacements from all four goals under the same fight settings.
+
 - Character now shows 19 armoury slots with saved-level comparisons, stat changes, item sources and shortcuts to tracking and Gear.
 
 - Adventurer’s bags maps saved slots, explains quest and recipe uses, suggests stack merges and totals a manual vendor checklist.

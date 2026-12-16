@@ -17,7 +17,7 @@ class GearScopeTests(unittest.TestCase):
             return dict(id=42,slot=slot,bag=0,index=index)
         groups=[dict(slot=slot,options=[dict(slot=slot,id=i) for i in (42,43)]) for slot in (11,12)]
         lab=dict(bags=dict(options=[placement(s,i) for i in (1,2) for s in (11,12)],observed=True),
-                 gear=groups,jewellery=groups,crafted=groups,rewards=dict(groups=groups))
+                 gear=groups,armoury=groups,jewellery=groups,crafted=groups,rewards=dict(groups=groups))
         return js('gearScope','scopeLabel',"""(()=>{
           const narrowed=gearScope(d.lab,new Set(d.locked),new Set(d.skip));
           const restored=gearScope(d.lab,new Set(),new Set());
@@ -27,7 +27,7 @@ class GearScopeTests(unittest.TestCase):
     def test_slot_locks_apply_to_saved_rewards_crafts_and_catalogue(self):
         scoped,restored=self.scope([12],['0/1'])
         self.assertEqual(scoped['bags']['options'],[dict(id=42,slot=11,bag=0,index=2)])
-        for key in ('gear','crafted','jewellery'):
+        for key in ('gear','crafted','jewellery','armoury'):
             self.assertEqual(scoped[key],[dict(slot=11,options=[dict(slot=11,id=43)])])
         self.assertEqual([x['id'] for x in scoped['rewards']['groups'][0]['options']],[42,43])
         self.assertEqual(len(scoped['rewards']['groups']),1)

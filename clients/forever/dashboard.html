@@ -1191,6 +1191,18 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  rows.sort((a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items));
  return {current,rows,skipped,count:rows.reduce((n,r)=>n+r.set.count,0),byTime:durationLeaders([],rows)}
 }
+function armScores(priority,f,t,targets){
+ // Keep every placement even when its stats match another item or the baseline.
+ const base=combinations([]),cache=new Map();
+ const current=scoreSets(priority,f,t,base,cache).current;
+ const rows=[],invalid=[];
+ for(const item of targets){
+  const row=scoreSets(priority,f,t,base,cache,[item]).rows[0];
+  if(row)rows.push(row);else invalid.push(item)
+ }
+ rows.sort((a,b)=>b.dps-a.dps);
+ return {current,rows,invalid}
+}
 function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  // A transition spends its acquisition time at the PREVIOUS set's DPS.
  // All paths to a mask take the same total time, so keep the highest sum.
@@ -1601,7 +1613,7 @@ function gearScope(lab,locked,ignored){
  // choice is a separate item, and the remaining copies still use saved stats.
  const groups=rows=>(rows||[]).filter(active).map(g=>({...g,
   options:g.options.filter(x=>!excludedIds.has(x.id))})).filter(g=>g.options.length);
- return {...lab,gear:groups(lab.gear),crafted:groups(lab.crafted),jewellery:groups(lab.jewellery),
+ return {...lab,gear:groups(lab.gear),armoury:groups(lab.armoury),crafted:groups(lab.crafted),jewellery:groups(lab.jewellery),
   rewards:lab.rewards?{...lab.rewards,groups:lab.rewards.groups.filter(active)}:null,
   bags:{...lab.bags,options:options.filter(x=>active(x)&&!ignored.has(x.bag+'/'+x.index))}}
 }
@@ -2031,7 +2043,7 @@ function spellLab(){
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
  ${gearLimits(lab)}
  ${bagPanel(lab.bags)}
- <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="armoury">Armoury · single swaps</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
@@ -2313,6 +2325,46 @@ function toggleTrinket(form){
  const fields=form.querySelector('#manualUse');
  if(fields)fields.hidden=fields.disabled=['0','100'].includes(form.elements.namedItem('useSource').value)
 }
+let armFocus=null;
+function armTargets(lab,views,level){
+ const targets=[];
+ for(const g of [...(lab.armoury||[]),...(lab.jewellery||[])]){
+  for(const item of g.options){
+   const goal=Object.keys(views).find(key=>views[key].levels[level]?.slots?.find(row=>row.slot===g.slot)
+    ?.choices.some(x=>x.item_id===item.id&&!x.future&&x.level<=level));
+   if(goal)targets.push({...item,goal})
+  }
+ }
+ return targets
+}
+function armResults(box,lab,priority,f,t,saved){
+ const targets=armTargets(lab,data.views,L);
+ const {current,rows,invalid}=armScores(priority,f,t,targets);
+ const focus=rows.find(r=>r.set.items[0].id===armFocus?.id&&r.set.items[0].slot===armFocus.slot);
+ const leaders=[['Equipped',current]];
+ if(focus)leaders.push(['Selected',focus]);
+ if(rows.length&&focus!==rows[0])leaders.push(['Top swap',rows[0]]);
+ const peak=Math.max(current.dps,rows[0]?.dps||0,1);
+ const display=r=>{
+  const x=r.set.items[0],gain=r.dps-current.dps;
+  return `<div><div class="pair"><b>${names[x.slot]} · ${esc(x.name)}</b>
+   <strong class="${gain>0?'mint':gain<0?'neg':'gold'}">${fmt(r.dps)} DPS (${difference(gain)})</strong></div>
+   ${bar(100*r.dps/peak,'var(--sky)')}
+   <small>${signed(r.mana-current.mana)} mana · ${signed(x.power)} spell power · ${signed(x.mp5)} MP5</small>
+   ${btn('Inspect','inspectArm-'+(r===focus?armFocus.goal:x.goal)+'-'+x.slot+'-'+x.id)} ${targetButton(x.id)}</div>`
+ };
+ box.innerHTML=`<article id="armResults"><h3>Armoury · ${rows.length} single swaps</h3>
+ <p>Level ${L} · ${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · ${f.multi?'Fight plan':fmt(f.seconds)+' seconds'}</p>
+ <small>All four shortlists, one change at a time. Uses the same talents, buffs and fight settings. Slot locks and skipped copies apply. Bag swaps and catalogue selectors are excluded. Only modelled spell damage counts.</small>
+ <div class="pair"><b>Equipped</b><strong class="gold">${fmt(current.dps)} DPS</strong></div>${bar(100*current.dps/peak,'var(--gold)')}
+ ${armFocus?focus?'<h3>Selected swap</h3>'+display(focus):'<p class="gold">Selected swap unavailable. Check locks, skipped copies and base stats.</p>':''}
+ ${invalid.length?'<p>'+invalid.length+' excluded for invalid mana, power or regeneration.</p>':''}
+ ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
+ <button type="button" data-scope-gear="open">Adjust gear filters</button>
+ <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
+ ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
+ ${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
+}
 let lastSpellRun;
 function runSpells(form){
  toggleTrinket(form);
@@ -2375,8 +2427,9 @@ function runSpells(form){
  const planned=f.trial===-2&&talentSteps.length;
  const t=planned?talentEffects(planRanks(data.talents,talentSteps),lab.modifiers):
   trial?talentEffects(trial.ranks,lab.modifiers):saved;
- const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const pool=values.get('pool');
+ if(pool==='armoury')return armResults(box,lab,priority,f,t,saved);
+ const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const mapped=pool==='mapped'?selected.map(g=>({...g,options:g.options.filter(item=>mappedLead(item))})):null;
  const watched=pool==='tracked'?trackedOptions(trackedIds,lab,inventory):null;
  if(watched&&!watched.length)return limitMessage(box,'No unmatched tracked items in this selection. Check gear filters, saved recipes and Routes.');
@@ -4052,6 +4105,7 @@ function armouryPanel(){
  <small>Reported stats only. Check usability in game. Points do not predict DPS.${c.effects_unscored?' Effects or set bonuses excluded.':''}</small>
  <p class="gold">${c.sources.map(s=>esc(src(s))).join(' / ')||'Source unknown'}</p>
  ${mappedSource(mappedLead({id:c.item_id,name:c.name,level:c.level}))}
+ ${data.lab?.spells?.length&&armTargets(data.lab,data.views,L).some(x=>x.slot===armSlot&&x.id===c.item_id)?btn('Simulate swap','armSim','go'):'<small>Spell simulation unavailable for this swap.</small>'}
  ${targetButton(c.item_id)} ${pinButtons(c)} ${recipeActions(c.item_id)} ${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id,'Item guide'):''}`:
  `<p>${active.known?'No other items in this shortlist.':'No comparison for this slot.'}</p>`}
  ${active.known?btn('Gear planner','armGear'):''}</article></section>`
@@ -4150,6 +4204,21 @@ document.addEventListener('click',e=>{
   tab=3;render();const form=$('spellForm');
   form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
+ }
+ if(act==='armSim'){
+  armFocus={id:Number($('armPick').value),slot:armSlot,goal:armGoal};
+  tab=3;
+  if(lastSpellRun)lastSpellRun.set('pool','armoury');
+  render();
+  if(!lastSpellRun){
+   const form=$('spellForm');
+   form.elements.namedItem('pool').value='armoury';form.requestSubmit()
+  }
+  $('spellResult').scrollIntoView();return
+ }
+ if(act.startsWith('inspectArm-')){
+  const [,goal,id,item]=act.split('-');
+  armGoal=goal;armSlot=Number(id);armPick=Number(item);tab=4;render();$('armCompare').scrollIntoView();return
  }
  if(act==='armOpen'){tab=4;render();$('armoury').scrollIntoView();return}
  if(act.startsWith('armSlot')){

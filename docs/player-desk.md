@@ -111,6 +111,18 @@ Use **Track item** to add the item to Routes, or copy a TomTom pin when a locati
 The shortlist excludes the same item ID in that slot and higher-level items. Missing stats can prevent a comparison.
 Check requirements and effects in game. Separate gains may conflict. Do not add them together or treat points as simulated DPS.
 
+### Simulate a swap
+
+Select **Simulate swap** on a supported item, or choose **Armoury · single swaps** in Sim.
+The comparison uses the last submitted fight settings or the defaults. Change the fight length, spells, talents or buffs and press **Compare sets** to rerun it.
+Each alternative replaces one equipped item. **Inspect** returns to that slot and item. **Track item** adds it to Routes.
+
+The model tests supported armour and jewellery from all four saved-level shortlists. It keeps equal results separate.
+Slot locks and skipped copies still apply. The catalogue selectors and bag combinations belong to other Sim modes.
+A zero change means the spell model found no difference for this fight. Armour, survival, unmodelled effects and other roles may still matter.
+For jewellery, only supported activations count. For armour, the comparison covers intellect, mana, spell power and mana regeneration.
+The result is an estimate for the selected scenario. Confirm item requirements in game.
+
 ## Review your bags
 
 Select **Today → Review bags** or **Character → Adventurer’s bags**.

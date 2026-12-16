@@ -36,6 +36,23 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class ArmourySimTests(unittest.TestCase):
+    def test_swaps_match_separate_runs_and_preserve_equal_stats(self):
+        item=dict(slot=1,id=10,mana=0,power=12,intellect=0,mp5=0)
+        targets=[item,dict(item,id=11),dict(item,id=12,power=0),dict(item,id=13,power=-1)]
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',
+                  'armScores(d.s,d.f,talentEffects({},d.rules),d.targets)',
+                  dict(s=[spell],rules=level_spells.modifiers()['shaman'],targets=targets,
+                       f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        solo=simulate([915],groups=[[item]])
+        self.assertEqual(result['current']['dps'],solo['current']['dps'])
+        self.assertEqual([row['set']['items'][0]['id'] for row in result['rows']],[10,11,12])
+        self.assertEqual([row['dps'] for row in result['rows']],
+                         [solo['rows'][0]['dps']]*2+[solo['current']['dps']])
+        self.assertEqual(result['invalid'],[targets[-1]])
+
+
 class TrinketTests(unittest.TestCase):
     auto=dict(worn={'13':1,'14':2},effects={
         '1':dict(power=175,duration=15000,shared=15000,cooldown=90000),

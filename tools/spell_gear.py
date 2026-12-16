@@ -63,7 +63,7 @@ def _valid_baseline(slot, worn, copies):
             location.startswith('INVTYPE_') and slot in targets.get(location[8:], ()))
 
 
-def choices(snapshot, views):
+def choices(snapshot, views, *, armoury=None):
     """Use fixed base variants only. Leave rating, school bonuses and procs unmodelled."""
     sections = snapshot['sections']
     level = sections['stats']['level']
@@ -98,7 +98,23 @@ def choices(snapshot, views):
             stats = worn['native_stats']
         mana, power, mp5 = _observed(stats)
         options = []
-        for candidate in row['choices']:
+        # Keep the combinatorial search bounded to the caster shortlist.
+        # Single-slot tests can also cover the other goals and neutral deltas.
+        candidates = {x['item_id']: x for x in row['choices']}
+        caster_ids = set(candidates)
+        if armoury is not None:
+            for preset in views.values():
+                table = preset.get('levels', {})
+                other = table.get(str(level), table.get(level, {}))
+                if other.get('status') != 'compared' or other.get('target_level') != level:
+                    continue
+                for group in other['slots']:
+                    if (group['slot'] == slot and group['equipped'].get('item_id') == current.get('item_id')
+                            and group['equipped'].get('empty') == current.get('empty')):
+                        for x in group['choices']:
+                            candidates.setdefault(x['item_id'], x)
+        singles = []
+        for candidate in candidates.values():
             item = items.get(candidate['item_id'])
             if (not item or item['id'] == current.get('item_id') or candidate['future']
                     or candidate['unique'] or candidate['limit_category'] or candidate['effects_unscored']
@@ -108,8 +124,12 @@ def choices(snapshot, views):
             delta = dict(intellect=base.get('3', 0) - stats.get('ITEM_MOD_INTELLECT_SHORT', 0),
                          mana=base.get('30', 0) + 15 * base.get('3', 0) - mana,
                          power=base.get('5', 0) - power, mp5=base.get('31', 0) - mp5)
-            if any(delta.values()):
-                options.append(dict(id=item['id'], slot=slot, name=item['name'], **delta))
+            swap = dict(id=item['id'], slot=slot, name=item['name'], **delta)
+            singles.append(swap)
+            if any(delta.values()) and item['id'] in caster_ids:
+                options.append(swap)
+        if armoury is not None and singles:
+            armoury.append(dict(slot=slot, current=label, options=singles))
         if options:
             rows.append(dict(slot=slot, current=label, options=options))
     return rows
