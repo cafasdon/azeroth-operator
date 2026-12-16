@@ -653,8 +653,15 @@ These optional pins stay outside the main route and do not change task
 progress. Check the in-game log for the active step. The guide omits pins
 on failed quests, title conflicts and unavailable map references.
 
-**Craft** uses the last saved profession. Add recipe quantities to a session
-list to share bag stock across all crafts. The list resets on page reload.
+**Craft** uses the last saved profession. The browser saves craft counts
+and component choices for this character and profession. Open **Resume crafts**
+on Today after a reload. The desk recalculates materials from the latest save.
+Reduce completed orders yourself. A change in bag stock cannot prove which
+crafts you finished. Quest reserves apply again after a reload.
+If a recipe disappears or the output changes, the order pauses and uses no
+stock. Remove it or capture the profession again. If another tab changed
+the list, choose **Use saved list** or replace it with your current list.
+With browser storage disabled, the list lasts for this session only.
 Shortfalls exclude bank stock by default. The recipe details show individual counts,
 skill opportunities, material uses and source leads. Known opposing vendors
 are omitted. The game decides if tools, stations and other conditions permit
@@ -827,7 +834,7 @@ flags saved cooldowns or too few charges for the planned quantity.
 Select **Source this part instead** to keep the other production steps
 and recalculate withdrawals, the shopping list and the supply route.
 Select **Make this part** to reverse the choice. These choices last until
-the list is empty or the page reloads. Requested
+the list is empty. Requested
 crafts are final products and do not supply other requested crafts.
 **Copy missing materials** copies the outstanding quantities with item
 IDs. Switch to **Use direct materials** to buy or gather the components

@@ -507,7 +507,7 @@ function today(v){
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  ${quickOutfitCard()}
  ${questWatch()}
- <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
+ <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(basket.size||craftSave.paused.length?"Resume crafts · "+(basket.size+craftSave.paused.length):"Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
  <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
@@ -3929,6 +3929,8 @@ document.addEventListener('submit',e=>{
  }
  customFight=f;render()
 });
+const craftSave={key:inventory.scope&&Number.isInteger(data.crafts.profession_id)&&data.crafts.profession_id>0?
+ 'azeroth.crafts.v1.'+inventory.scope+'.'+data.crafts.profession_id:null,paused:[],raw:null,last:null,error:'',conflict:''};
 let basket=new Map(),makeParts=false,trainingCount=5,trainingLevel=0;
 const sourceParts=new Set();
 const manualPrices=new Map();
@@ -5151,7 +5153,85 @@ function recipePreview(r,reserve){
  const materials=r.materials.map(m=>reserve.has(m.id)?{...m,reserved:m.have,have:m.have==null?null:0}:m);
  return {...r,materials,protectedStock:true,crafts_from_bags:materials.some(m=>m.have===0)?0:null}
 }
+function readCraftPlan(raw,recipes){
+ if(raw===null)return {active:[],paused:[],parts:false,source:[]};
+ const valid=n=>Number.isInteger(n)&&n>0&&n<=4294967295;
+ if(typeof raw!=='string'||raw.length>65536)return null;
+ let plan;
+ try{plan=JSON.parse(raw)}catch{return null}
+ if(!Array.isArray(plan?.orders)||!plan.orders.length||plan.orders.length>512||
+    typeof plan.parts!=='boolean'||!Array.isArray(plan.source)||plan.source.length>512||
+    !plan.source.every(valid)||new Set(plan.source).size!==plan.source.length)return null;
+ const seen=new Set(),active=[],paused=[],totals=new Map();
+ for(const row of plan.orders){
+  if(!Array.isArray(row)||row.length!==3)return null;
+  const [id,output,count]=row;
+  if(!valid(id)||seen.has(id)||output!==null&&!valid(output)||!valid(count)||count>9999999)return null;
+  seen.add(id);
+  const recipe=recipes.find(r=>r.id===id);
+  if(!recipe||recipe.learned===false||(recipe.output_item_id??null)!==output){paused.push(row);continue}
+  for(const m of recipe.materials||[]){
+   const total=(totals.get(m.id)||0)+m.need*count;
+   if(!Number.isSafeInteger(total))return null;
+   totals.set(m.id,total)
+  }
+  active.push([id,count])
+ }
+ return {active,paused,parts:plan.parts,source:plan.source}
+}
+function craftSnapshot(){
+ const orders=[...basket].map(([id,count])=>[id,data.crafts.recipes.find(r=>r.id===id)?.output_item_id??null,count]);
+ orders.push(...craftSave.paused);
+ return orders.length?JSON.stringify({orders,parts:makeParts,source:[...sourceParts]}):null
+}
+function loadCraftPlan(){
+ if(!craftSave.key)return;
+ let raw;
+ try{raw=localStorage.getItem(craftSave.key)}catch{craftSave.error='Browser storage unavailable.';return}
+ const plan=readCraftPlan(raw,data.crafts.recipes);
+ if(!plan){craftSave.conflict='Cannot read the saved list.';return}
+ basket=new Map(plan.active);
+ makeParts=plan.parts;
+ sourceParts.clear();
+ for(const id of plan.source)sourceParts.add(id);
+ craftReleased.clear();
+ resetSupplies();
+ Object.assign(craftSave,{paused:plan.paused,raw,error:'',conflict:''});
+ craftSave.last=craftSnapshot()
+}
+function syncCraftPlan(replace=false){
+ const s=craftSave;
+ s.paused=s.paused.filter(([id])=>!basket.has(id));
+ const next=craftSnapshot();
+ if(!s.key||!replace&&s.conflict)return;
+ if(!readCraftPlan(next,data.crafts.recipes)){s.error='List exceeds browser plan limits.';return}
+ try{
+  if(!replace&&localStorage.getItem(s.key)!==s.raw){s.conflict='Another tab changed the saved list.';return}
+  if(!replace&&next===s.last){s.error='';return}
+  if(next===null)localStorage.removeItem(s.key);
+  else localStorage.setItem(s.key,next);
+  Object.assign(s,{raw:next,last:next,error:'',conflict:''})
+ }catch{s.error='Browser storage unavailable.'}
+}
+function craftStatus(){
+ const s=craftSave;
+ const note=s.conflict||s.error||(!s.key?'No character or profession key.':'');
+ return `<article id="craftSave" role="status">
+ <b class="gold">${note?'Session only · '+note:basket.size||s.paused.length?'Craft list saved in this browser':'Craft list · Autosave'}</b>
+ ${s.conflict?`<div class="tools">${btn(s.conflict.startsWith('Cannot')?'Retry':'Use saved list','craftRestore')} ${btn(basket.size||s.paused.length?'Replace saved list':'Delete saved list','craftReplace')}</div>`:''}
+ <p>Each save updates stock. Reduce craft counts yourself after you finish a batch.</p>
+ ${s.paused.length?`<p>Paused · Recipe unavailable or changed. Check again after your next save.</p>
+ ${s.paused.map(([id,,count])=>`<div class="pair">Recipe #${id} × ${count} ${btn('Remove','craftForget'+id)}</div>`).join('')}`:''}</article>`
+}
 function workshop(){
+ syncCraftPlan();
+ // Order buttons scroll to their own sections after render. Show failed saves last.
+ const warning=craftSave.conflict||craftSave.error;
+ const unsaved=warning?warning+craftSnapshot():null;
+ if(unsaved&&unsaved!==craftSave.notice)requestAnimationFrame(()=>{
+  if(craftSave.notice===unsaved)$('craftSave')?.scrollIntoView({block:'center'})
+ });
+ craftSave.notice=unsaved;
  const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)),{stock,steps,overflow}=currentMaterials();
  const reserve=questReserve(craftReleased);
  const previews=c.recipes.map(r=>recipePreview(r,reserve));
@@ -5162,6 +5242,7 @@ function workshop(){
  <small>${fmt(m.withdrawals?.length?m.carried:m.have)} usable in bags${'reserved' in m?' · Quest reserve · '+fmt(m.reserved):''}${m.withdrawals?.length?' · '+fmt(m.have-m.carried)+' from bank':''} · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
  <p>${esc(m.sources.join(' / ')||'No source recorded')}</p>${lookup('i'+m.id)}</article>`;
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
+ ${craftStatus()}
  <p>${esc(c.limits.join(' '))}</p>
  ${opened?`<article id="openRecipe"><div class="label">Open in the last capture</div>
  <h3>${esc(opened.name)} · #${opened.id}</h3>
@@ -6024,15 +6105,22 @@ document.addEventListener('click',e=>{
   if(!sourceParts.delete(n))sourceParts.add(n);
   resetSupplies();render();$('partPlan').scrollIntoView({block:'center'});return
  }
+ if(act==='craftRestore'){loadCraftPlan();render();return}
+ if(act==='craftReplace'){syncCraftPlan(true);render();return}
+ if(act.startsWith('craftForget')){
+  craftSave.paused=craftSave.paused.filter(([id])=>id!==n);
+  if(!basket.size&&!craftSave.paused.length){makeParts=false;sourceParts.clear();craftReleased.clear();resetSupplies()}
+  render();return
+ }
  if(act==='parts'||act==='clearlist')resetSupplies();
  if(act==='parts')makeParts=!makeParts;
- if(act==='clearlist'){basket.clear();makeParts=false;sourceParts.clear();craftReleased.clear()}
+ if(act==='clearlist'){basket.clear();craftSave.paused=[];makeParts=false;sourceParts.clear();craftReleased.clear()}
  if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
   resetSupplies();
   const id=act==='addrecipe'?Number($('recipe').value):n;
   const count=(basket.get(id)||0)+(act.startsWith('less')?-1:1);
   if(count>0)basket.set(id,count);else basket.delete(id);
-  if(!basket.size){sourceParts.clear();craftReleased.clear()}
+  if(!basket.size){craftReleased.clear();if(!craftSave.paused.length){makeParts=false;sourceParts.clear()}}
   render();$('recipe').value=id;$('recipe').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
@@ -6131,6 +6219,7 @@ document.addEventListener('input',e=>{
   searchText=e.target.value;reading='';trail=[];offset=0;$('refResults').innerHTML=matches();return
  }
  if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
+loadCraftPlan();
 loadPaths();
 render();
 </script></body></html>

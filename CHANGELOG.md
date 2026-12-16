@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft restores orders and component choices per character and profession in this browser. It recalculates materials on reload and pauses unavailable or changed recipes.
+
 - Craft and gear routes reserve carried quest ingredients and exclude their bank stock. Release individual items per list. Live bag checklists and supply routes include the reserved quantities.
 
 - Today and Quests flag individual objectives that stay unchanged across saves. Check a specific target, review bag and bank options or copy its search route to the add-on.

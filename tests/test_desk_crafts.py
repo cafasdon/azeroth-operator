@@ -7,6 +7,34 @@ from tools.forever_world import World
 from tests.test_desk_models import js
 
 
+class CraftSaveTests(unittest.TestCase):
+    def test_restore_only_current_recipes_with_matching_output(self):
+        plan = dict(orders=[[1, 20, 4], [2, 30, 1], [3, None, 2], [4, 40, 1]],
+                    parts=True, source=[91])
+        result = js('readCraftPlan', 'craftSnapshot', """readCraftPlan(JSON.stringify(d),[
+          {id:1,output_item_id:20},{id:2,output_item_id:21},{id:4,output_item_id:40,learned:false}
+        ])""", plan)
+        self.assertEqual(result, dict(active=[[1, 4]], paused=plan['orders'][1:],
+                                      parts=True, source=[91]))
+
+    def test_restore_rejects_unsafe_combined_material_count(self):
+        plan = dict(orders=[[1, None, 5000000], [2, None, 5000000]], parts=False, source=[])
+        self.assertIsNone(js('readCraftPlan', 'craftSnapshot',
+                             """readCraftPlan(JSON.stringify(d),[1,2].map(id=>({
+                               id,materials:[{id:20,need:1000000000}]
+                             })))""", plan))
+
+    def test_invalid_storage_rejects_the_entire_list(self):
+        plan = dict(orders=[[1, 20, 2]], parts=False, source=[])
+        bad = [dict(plan, orders=[plan['orders'][0], row]) for row in
+               ([1, 20, 3], [0, 10, 1], [2, -1, 1], [2, None, 0],
+                [2, 10, 10000000], [2, 10, 1.5], [2, 10, '1'])]
+        bad.extend([dict(plan, parts=1), dict(plan, source=['3']), dict(plan, source=[1, 1])])
+        self.assertTrue(js('readCraftPlan', 'craftSnapshot',
+                           """['{','null',' '.repeat(65537),...d.map(x=>JSON.stringify(x))]
+                           .every(raw=>readCraftPlan(raw,[])===null)""", bad))
+
+
 class GearComponentTests(unittest.TestCase):
     def plan(self, expression):
         return js('materialPlan','routeBookCode',"""(()=>{
