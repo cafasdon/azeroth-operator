@@ -48,6 +48,19 @@ class MeasuredSpells(unittest.TestCase):
         self.assertAlmostEqual(second['model'],(abs(b['prediction']-90)+abs(c['prediction']-30))/2)
         self.assertEqual(second['reference'],37)
 
+    def test_backtest_uses_zero_entry_mana_and_pairs_errors_only_on_partial_pulls(self):
+        f=dict(self.fight,ranks_match=True)
+        def entry(now):
+            return dict(f,start=dict(f['start'],mana=dict(current=now,maximum=1000)))
+        r=self.forecast([entry(0),entry(1000),f,f,f,f])
+        old,full,empty=r['tests']
+        self.assertNotIn('entry',old)
+        self.assertEqual(old['prediction'],full['prediction'])
+        self.assertEqual((empty['casts'],empty['prediction'],r['partial']),(0,0,1))
+        self.assertGreater(empty['full'],0)
+        self.assertAlmostEqual(r['entryError'],empty['actual'])
+        self.assertAlmostEqual(r['fullError'],abs(empty['full']-empty['actual']))
+
     def test_backtest_keeps_failed_spells_and_skips_unrelated_fights(self):
         f=dict(self.fight,ranks_match=True)
         miss=dict(f,hits={},failures={'915':dict(RESIST=2)})

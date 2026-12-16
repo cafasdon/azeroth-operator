@@ -40,6 +40,15 @@ class MeterTests(unittest.TestCase):
             self.data['fights']['1']=dict(self.row,**{k:v})
             self.assertEqual(m.report(self.raw(),self.s,1000)['status'],'unavailable',k)
 
+    def test_optional_entry_mana_requires_a_complete_pair(self):
+        for value in ({},dict(current=5),dict(maximum=10),dict(current=True,maximum=50),
+                      dict(current=0,maximum=0),dict(current=10,maximum=9),
+                      dict(current=1,maximum=100001),dict(current=1,maximum=10,extra=0)):
+            self.row['start']['mana']=value
+            self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable',value)
+        self.row['start']['mana']=dict(current=0,maximum=50)
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'recorded')
+
     def test_cast_order_and_limits(self):
         first=dict(id=915,ms=2500)
         self.row['casts']={'1':first,'2':dict(id=403,ms=2500)}

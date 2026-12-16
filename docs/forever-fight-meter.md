@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-16 December 2026 · interface 16001 · 0.88.0-dev
+16 December 2026 · interface 16001 · 0.94.0-dev
 
 ## Play
 
@@ -141,9 +141,19 @@ the priority, the median cast gap and eligible miss and critical rates.
 The three highest-damage families supply one rank each, chosen by total
 damage. Sim uses a zero gap until three valid gaps exist. The usual
 20-event thresholds apply to rates. Defaults are 5% miss and crit before
-talent adjustments. Each pull starts with the saved maximum mana or
-1,000 if unknown, 10 yards of range, no regeneration and no extra buffs.
-Manual Sim settings have no effect on this check.
+talent adjustments. Each test assumes 10 yards of range, no regeneration
+and no extra buffs. Manual Sim settings have no effect on this check.
+
+From 0.94.0-dev the recorder reads current and maximum mana at combat
+entry when mana is the active resource. Missing, restricted or inconsistent
+readings leave both fields absent. Zero is a valid current value. The opening
+spell can spend mana before combat starts. For older or missing readings
+the desk uses the saved maximum or assumes 1,000 if unknown.
+
+**Below full mana** compares errors only on tests with a recorded shortfall.
+The second run changes the available mana to the recorded maximum and keeps
+the same spells, timing, talents, power and rates. These measurements do
+not change gear rankings or override the manual mana input.
 
 Compare mean absolute DPS error with the simple estimate from earlier
 supported damage divided by earlier combat time. Each test has equal

@@ -31,6 +31,21 @@ local function optional(fn,limit,multiplier)
     if ok then return value end
 end
 
+-- Both readings are optional. Never store a partial or restricted resource pair.
+local function readMana()
+    local function checked(n)
+        assert(not issecretvalue or not issecretvalue(n))
+        assert(type(n)=="number" and n>=0 and n<=100000 and n%1==0)
+        return n
+    end
+    assert(checked(UnitPowerType("player"))==0)
+    local maximum=checked(UnitPowerMax("player",0))
+    local current=checked(UnitPower("player",0))
+    assert(maximum>0 and current<=maximum)
+    assert(checked(UnitPowerMax("player",0))==maximum and checked(UnitPowerType("player"))==0)
+    return {current=current,maximum=maximum}
+end
+
 function AO.MeterPanel(panel,button,json,hex,forget)
     local stop,startInfo,startKey,last,history,control
     local ranks,before
@@ -68,7 +83,9 @@ function AO.MeterPanel(panel,button,json,hex,forget)
                 local value=optional(function() return GetSpellBonusDamage(school) end,100000,1)
                 if value then power[string.format("%d",2^(school-1))]=value end
             end
+            local ok,mana=pcall(readMana)
             startInfo={
+                mana=ok and mana or nil,
                 power=next(power) and power or nil,
                 ap=optional(function()
                     local base,positive,negative=UnitAttackPower("player")

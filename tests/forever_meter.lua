@@ -18,6 +18,11 @@ function GetSpellBonusDamage(school)
     if school==4 then return 0 end
     error("Unavailable")
 end
+local entryMana=460
+function UnitPowerType() return 0 end
+function UnitPowerMax(_,kind) assert(kind==0);return 1200 end
+function UnitPower(_,kind) assert(kind==0);return entryMana end
+function issecretvalue(v) return v==1199 end
 function GetCritChance() return 12.25 end
 function GetInventoryItemID(_,slot) if slot==16 then return 701 end end
 function GetInventoryItemLink(_,slot) if slot==16 then return "item:701" end end
@@ -43,6 +48,7 @@ meter:click()
 assert(meterFrame and meter.text=="Stop fight recorder")
 local function emit(event) meterFrame.scripts.OnEvent(meterFrame,event) end
 for i=1,21 do
+    entryMana=({[17]=1199,[18]=1201,[19]=0,[20]=0.5})[i] or 460
     clock=i*20; combat=true
     emit("PLAYER_REGEN_DISABLED")
     clock=clock+0.5; kind="SWING_DAMAGE"; emit("COMBAT_LOG_EVENT_UNFILTERED")

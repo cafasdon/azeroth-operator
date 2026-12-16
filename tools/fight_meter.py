@@ -89,9 +89,12 @@ def fight(row,now):
     finished=integer(row['finished'],1,now+300)
     start=row['start']
     limits=dict(ap=100000,speed_ms=10000,crit_bp=10000)
-    check(type(start) is dict and set(start)-{'power'}<=set(limits))
+    check(type(start) is dict and set(start)-{'power','mana'}<=set(limits))
     for k,v in start.items():
-        if k=='power':
+        if k=='mana':
+            check(type(v) is dict and set(v)=={'current','maximum'})
+            integer(v['current'],0,integer(v['maximum'],1,100000))
+        elif k=='power':
             check(type(v) is dict and v and v.keys()<={'2','4','8','16','32','64'})
             for power in v.values():
                 integer(power,0,100000)

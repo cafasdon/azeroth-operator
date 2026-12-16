@@ -1012,10 +1012,12 @@ function spellBacktest(fights,spells,t,mana){
    const pace=recordedPace(previous,spells,t);
    const rankCrit=spellCriticals(previous,priority,t).rates;
    const rankMiss=spellOutcomes(previous,priority,t).rates;
-   const setup={seconds,mana,power:source.base,schoolOffset:source.offset,mp5:0,distance:10,
+   const entry=fight.start.mana;
+   const setup={seconds,mana:entry?.current??mana,power:source.base,schoolOffset:source.offset,mp5:0,distance:10,
     buff:0,vulnerability:0,crit:5,miss:5,castGap:pace.ms??0,rankCrit,rankMiss};
    const run=castSequence(priority,setup,t);
-   tests.push({i,seconds,prior:previous.length,priority,pace:pace.ms,rankCrit,rankMiss,
+   const full=entry&&entry.current<entry.maximum?castSequence(priority,{...setup,mana:entry.maximum},t).dps:run.dps;
+   tests.push({i,seconds,prior:previous.length,priority,pace:pace.ms,rankCrit,rankMiss,entry,full,
     prediction:run.dps,reference:damage/time,actual:report.actual/seconds,
     outside:Object.values(report.ignored).reduce((a,b)=>a+b,0),casts:run.events.length})
   }
@@ -1024,8 +1026,10 @@ function spellBacktest(fights,spells,t,mana){
   damage+=report.actual;
   time+=seconds
  }
- const mean=key=>tests.length?tests.reduce((sum,r)=>sum+Math.abs(r[key]-r.actual),0)/tests.length:null;
- return {eligible:previous.length,skipped,tests,model:mean('prediction'),reference:mean('reference')}
+ const partial=tests.filter(x=>x.entry&&x.entry.current<x.entry.maximum);
+ const mean=(key,rows=tests)=>rows.length?rows.reduce((sum,r)=>sum+Math.abs(r[key]-r.actual),0)/rows.length:null;
+ return {eligible:previous.length,skipped,tests,model:mean('prediction'),reference:mean('reference'),
+  partial:partial.length,entryError:mean('prediction',partial),fullError:mean('full',partial)}
 }
 function spellHistory(fights,spells,saved){
  const groups=new Map();
@@ -4525,18 +4529,23 @@ function spellBacktestPanel(fights){
  const r=spellBacktest(fights,data.lab.spells,spellTalents(),mana);
  const scale=Math.max(1,...r.tests.flatMap(x=>[x.prediction,x.reference,x.actual]));
  const line=(label,n,colour)=>`<div class="pair"><small>${label}</small><b>${fmt(n)} DPS</b></div>${bar(100*n/scale,colour)}`;
- return `<article id="spellBacktest"><div class="pair"><h3>Can Sim predict the next fight?</h3>${tag(r.tests.length+' tests')}</div>
+ return `<article id="spellBacktest"><div class="pair"><h3>Can Sim predict the next fight?</h3>${tag(r.tests.length+(r.tests.length===1?' test':' tests'))}</div>
  <p>${r.eligible} of ${fights.length} fights eligible · saved talents and gear · single target</p>
  ${Object.entries(r.skipped).map(([why,n])=>tag(why+' · '+n)).join(' ')}
  ${r.tests.length?`<p>Mean absolute error per fight · lower is better</p>
  <div class="grid"><article><div class="label">Spell simulation</div><div class="num gold">${fmt(r.model)} DPS</div></article>
  <article><div class="label">Earlier damage ÷ combat time</div><div class="num sky">${fmt(r.reference)} DPS</div></article></div>
  <p>Each test uses that fight’s duration and initial school power. Earlier fights supply the spell order and any available rates. Observed DPS counts all supported ranks, even those outside the predicted order. A supported attempt with no landed damage counts as zero DPS.</p>
+ <p>Mana at combat entry · ${r.tests.filter(x=>x.entry).length} of ${r.tests.length} ${r.tests.length===1?'test':'tests'} recorded</p>
+ ${r.partial?`<details open><summary>Below full mana · ${r.partial} ${r.partial===1?'test':'tests'}</summary>
+ <small>Mean absolute error on the same fights. Only starting mana changes. A smaller bar means a closer prediction.</small>
+ ${[['Recorded mana',r.entryError],['Full mana',r.fullError]].map(([label,n])=>`<div class="pair"><b>${label}</b><span>${fmt(n)} DPS</span></div>${bar(100*n/Math.max(r.entryError,r.fullError,0.01),'var(--gold)')}`).join('')}</details>`:''}
  <details><summary>Assumptions and limits</summary>
- <p>Each pull starts at ${mana} mana (${data.lab.mana==null?'assumed':'saved maximum'}), 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
+ <p>Use mana at combat entry when available. The opening spell may already have cost mana. Otherwise use ${mana} mana (${data.lab.mana==null?'assumed':'saved maximum'}). Assume 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
  <p>Use the top three spell families by earlier damage, each at its strongest observed rank by total damage. Earlier direct outcomes and critical hits replace the 5% miss and crit defaults after 20 observations per rank and effect. Saved talent bonuses apply. Cast delay uses the earlier median when available.</p>
  <small>Different targets, downtime and mana at pull can change the result. This checks saved gear only.</small></details>
  ${[...r.tests].reverse().map((x,j)=>`<details ${j?'':'open'}><summary>Fight #${fights.length-x.i} · ${x.seconds} s · Sim minus observed ${difference(x.prediction-x.actual)} DPS</summary>
+ <p>${x.entry?'Entry mana · '+x.entry.current+' / '+x.entry.maximum+(x.entry.current<x.entry.maximum?' · Full mana estimate '+fmt(x.full)+' DPS':''):'Entry mana unknown · used '+mana}</p>
  ${line('Observed spells',x.actual,'var(--mint)')}${line('Sim',x.prediction,'var(--gold)')}${line('Earlier fights',x.reference,'var(--sky)')}
  <p>${x.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · ${x.casts} simulated casts</p>
  ${x.priority.map(s=>`<div class="pair"><small>${esc(s.name)} R${s.rank}</small><small>Earlier rates · ${[x.rankMiss[s.id]!=null?'miss':'',x.rankCrit[s.id]?.direct!=null?'direct crit':'',x.rankCrit[s.id]?.periodic!=null?'tick crit':''].filter(Boolean).join(' / ')||'none'}</small></div>`).join('')}
@@ -4660,6 +4669,7 @@ function combatHistory(v){
  <article><div class="label">Main-hand attempts</div><div class="num gold">${f.swings}</div><small>${f.missed} avoided · ${f.critical} critical · ${f.glancing} glancing</small></article></div>
  ${categories.map(([label,d])=>`<div class="pair"><b>${label}</b><small>${fmt(d)} · ${fmt(100*d/Math.max(f.damage,1))}%</small></div>${bar(100*d/Math.max(f.damage,1),'var(--sky)')}`).join('')}
  <p>At pull · ${fmt(f.start.ap)} attack power · ${fmt(f.start.speed_ms==null?null:f.start.speed_ms/1000)}s main hand · ${fmt(f.start.crit_bp==null?null:f.start.crit_bp/100)}% crit</p>
+ ${f.start.mana?`<div class="pair"><b>Mana at combat entry</b><span>${f.start.mana.current} / ${f.start.mana.maximum}</span></div>${bar(100*f.start.mana.current/f.start.mana.maximum,'var(--sky)')}`:''}
  ${f.swings?`<p>First main-hand attempt · ${fmt(f.first_ms/1000)}s after combat began</p>`:''}
  ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
 ${f.failures?`<details><summary>Spell failures · ${f.ranks_match?'talents match':'talents differ or unavailable'}</summary>

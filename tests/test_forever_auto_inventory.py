@@ -182,7 +182,11 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(meter['status'],'recorded')
             self.assertEqual(len(meter['fights']),20)
             sample=meter['fights'][0]
-            self.assertEqual(sample['start'],dict(ap=140,speed_ms=2400,crit_bp=1225,power={'4':17,'8':0}))
+            self.assertEqual(sample['start'],dict(ap=140,speed_ms=2400,crit_bp=1225,power={'4':17,'8':0},
+                                                  mana=dict(current=460,maximum=1200)))
+            self.assertEqual(meter['fights'][2]['start']['mana'],dict(current=0,maximum=1200))
+            for index in (1,3,4):
+                self.assertNotIn('mana',meter['fights'][index]['start'])
             self.assertEqual(sample['casts'],{'1':dict(id=123,ms=500)})
             self.assertEqual(sample['hits'],{'123':{'direct':dict(count=1,critical=1,damage=40)}})
             self.assertEqual((sample['damage'],sample['dps'],sample['first_ms']),(90,9,500))

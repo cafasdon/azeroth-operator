@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.94.0-dev records available mana at combat entry where the game permits it. Sim compares spell DPS estimates with recorded and full mana on the same fights.
+
 - Test spell DPS against later recorded fights using earlier spell priorities, pace and rates. Compare prediction errors with the earlier average and inspect individual fights.
 
 - Compare crafted outfits across fight lengths. Find the bag swaps with the best average DPS or the smallest risk of a DPS loss at any selected duration.
