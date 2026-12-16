@@ -749,6 +749,64 @@ class DamageTrialTests(unittest.TestCase):
             self.assertEqual(result['median'],result['expected'])
 
 
+class TargetAbsenceTests(unittest.TestCase):
+    def test_flight_movement_and_instant_fallback(self):
+        result=simulate([915],awayAt=3,awayFor=1,distance=10,motion=1,moveAt=5,moveFor=1)
+        self.assertEqual([e['time'] for e in result['events']],[6000])
+        self.assertEqual(result['mana'],940)
+        result=simulate([915,8045],awayAt=2.5,awayFor=1)
+        self.assertEqual([(e['id'],e['time']) for e in result['events']][:2],[(8045,0),(915,3500)])
+
+    def test_ticks_keep_their_original_schedule(self):
+        result=simulate([8052],seconds=9,awayAt=3,awayFor=3,phaseAt=3,phaseFor=4,phaseTaken=200,rolls=[])
+        self.assertEqual(result['total'],55+12*2+12)
+        self.assertEqual(result['events'][0]['lostTicks'],1)
+        self.assertEqual(result['events'][0]['phaseTicks'],1)
+        fire=simulate([133],seconds=4,miss=50,awayAt=3.5,awayFor=.5,rolls=[])
+        self.assertAlmostEqual(fire['total'],18.8,places=5)
+
+    def test_resets_per_pull_and_respects_merged_windows(self):
+        pulls=chain(gap=1,mana=120,seconds=4,awayAt=0,awayFor=1.5)
+        self.assertEqual([p['total'] for p in pulls['pulls']],[74,74])
+        result=simulate([915],awayAt=0,awayFor=2,awayEvery=1)
+        self.assertEqual((result['events'],result['mana']),([],1000))
+        self.assertEqual(simulate([915],awayAt=10,awayFor=1)['total'],222)
+        self.assertEqual(simulate([915],awayAt=2.5,awayFor=0)['total'],296)
+
+    def test_downtime_switches_best_gear_from_mana_to_power(self):
+        items=[AcquisitionTests.item(1,power=8),AcquisitionTests.item(2,mana=60)]
+        def winner(duration):
+            report=simulate([915],groups=[items],mana=60,awayAt=4,awayFor=duration)
+            return report['rows'][0]['set']['items'][0]['id']
+        self.assertEqual([winner(0),winner(6)],[2,1])
+
+    def test_openings_match_discrete_clock(self):
+        # All boundaries are on the 100 ms grid. Exhaust every possible start time.
+        result=js('castSequence','spellTalents',"""(()=>{
+          const end=10000,begin=1300;
+          for(const every of [0,2,3,5])for(const length of [1,2,3])
+          for(const cast of [0,1000,2500])for(const flight of [0,500])
+          for(const from of [0,1700,3200,4000,6200]){
+            const away=absencePlan({awayAt:2,awayFor:length,awayEvery:every});
+            const move=movementPlan({motion:2,moveAt:1,moveFor:1,moveEvery:4});
+            const answer=targetOpening(begin+from,{cast,flight},begin,begin+end,move,away);
+            let expected=Infinity;
+            for(let start=from;start+cast+flight<=end;start+=100){
+              let legal=true;
+              for(let at=start;at<=start+cast+flight;at+=100){
+                const gone=at>=2000&&(at-2000)%(every*1000||Infinity)<length*1000;
+                const moving=at>=1000&&(at-1000)%4000<1000;
+                if(gone||moving&&at<start+cast){legal=false;break}
+              }
+              if(legal){expected=start+begin;break}
+            }
+            if(answer!==expected)return [every,length,cast,flight,from,answer,expected]
+          }
+          return true
+        })()""",{})
+        self.assertIs(result,True)
+
+
 class TargetPhaseTests(unittest.TestCase):
     def test_flight_and_half_open_repeat_window(self):
         # Cast ends at 2.5s, then travels 10 yards in 0.5s.

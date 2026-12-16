@@ -829,6 +829,19 @@ Current saved talents can differ from those at the time of the fight.
 Movement, haste and event delivery affect this estimate. It cannot
 measure network latency. No recorded estimate applies automatically.
 
+### Plan around a disappearing target
+
+Open **Sim → Target downtime**. Set the first disappearance, duration and optional repeat interval in seconds.
+For example, start at 10, stay absent for 4 and repeat every 20. The target disappears at 10 and 30 seconds,
+returns at 14 and 34 seconds, and repeats this pattern on every pull. Set duration to zero to disable it.
+
+The caster knows the schedule. A spell needs an available target from cast start through impact.
+An instant spell can fit where a projectile cannot. An impact at disappearance is too late.
+Periodic effects stay on the same target and lose ticks during its absence. They can tick at its return.
+Cooldowns, trinkets, mana recovery, movement and damage phases keep their own clocks.
+The purple bands show downtime. Compare each set with its own result against a continuous target.
+The model assumes the same target returns. It excludes target swaps and unexpected interruptions.
+
 ### Test shields and exposed targets
 
 In **Sim → Spell comparison**, open **Target phase**. For a target that

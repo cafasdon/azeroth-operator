@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim plans casts around target downtime. Compare gear with and without gaps, including travel time, movement and lost ticks.
+
 - Sim optimises gear and spell order for each talent path. Compare equipped, owned and potential sets with the same point budget.
 
 - Character remembers four talent paths per character, checks progress on fresh saves and compares equal point budgets in Sim.

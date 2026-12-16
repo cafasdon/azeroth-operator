@@ -609,7 +609,8 @@ function castSequence(priority,f,t,state=null){
  const locks=state?.locks??{},cooldowns=state?.cooldowns??{},ready={...cooldowns},parts={},events=[];
  let time=begin,mana=state?.mana??f.mana,total=0;
  const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
- const movement=movementPlan(f);
+ const movement=movementPlan(f),away=absencePlan(f);
+ const absent=at=>away&&at>=begin+away.first&&(at-begin-away.first)%away.every<away.length;
  const phase=targetPhase(f);
  const inPhase=at=>phase&&at>=begin+phase.start&&(at-begin-phase.start)%phase.period<phase.length;
  const credit=f.manaTiming===1;
@@ -661,7 +662,8 @@ function castSequence(priority,f,t,state=null){
    const wait=mana+1e-8>=s.cost?0:credit?
     (perTick?(Math.floor(time/100)+Math.ceil((s.cost-mana-1e-8)/perTick))*100-time:Infinity):f.mp5?Math.ceil((s.cost-mana-1e-8)*5000/f.mp5):Infinity;
    if(wait>0&&!credit)for(const x of regen)next=Math.min(next,(Math.floor(time/x.period)+1)*x.period);
-   const at=castOpening(Math.max(time+wait,ready[s.name]||0,locks[s.category]||0),s.cast,begin,movement);
+   const earliest=Math.max(time+wait,ready[s.name]||0,locks[s.category]||0);
+   const at=away?targetOpening(earliest,s,begin,end,movement,away):castOpening(earliest,s.cast,begin,movement);
    const impact=at+s.cast+s.flight;
    if(impact>end||(!s.hasDirect&&s.dot&&impact+s.period>end))continue;
    if(at===time){spell=s;break}
@@ -674,7 +676,7 @@ function castSequence(priority,f,t,state=null){
    const usePower=powerAt(finish),tickPower=s.tick+usePower*s.extraTick;
    let amount=(s.direct+usePower*s.extraHit)*(boosted?1+infusion.value/100:1),boostedTicks=0;
    const phaseHit=!!(s.hasDirect&&inPhase(impact));
-   let phaseTicks=0;
+   let phaseTicks=0,lostTicks=0;
    if(phaseHit)amount*=phase.factor;
    const roll=f.rolls?{miss:s.miss,...s.roll,index:f.rolls.length,hits:[]}:null;
    if(roll){
@@ -682,9 +684,10 @@ function castSequence(priority,f,t,state=null){
     if(s.hasDirect&&roll.scale)roll.hits.push({base:amount/roll.scale})
    }
    if(s.name!=='Fireball'){
-    if(!phase&&!infusion&&!roll)amount+=tickPower*ticks;
+    if(!away&&!phase&&!infusion&&!roll)amount+=tickPower*ticks;
     else for(let i=1;i<=ticks;i++){
      const at=impact+i*s.period,active=infused(s,at),changed=inPhase(at);
+     if(absent(at)){lostTicks++;continue}
      if(active)boostedTicks++;
      if(changed)phaseTicks++;
      const value=tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1);
@@ -695,7 +698,7 @@ function castSequence(priority,f,t,state=null){
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
    mana=recover(time,finish)-s.cost;
-   events.push({time,finish,id:s.id,name:s.name,rank:s.rank,ticks,amount,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
+   events.push({time,finish,id:s.id,name:s.name,rank:s.rank,ticks,amount,lostTicks,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
    if(s.name==='Fireball')burns.push({impact,s,tickPower,roll,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
@@ -712,6 +715,7 @@ function castSequence(priority,f,t,state=null){
  for(const [i,{impact,s,tickPower,roll,event}] of burns.entries()){
   for(let tick=1,j=i+1;tick<=event.ticks;tick++){
    while(j<burns.length&&burns[j].impact<impact+tick*s.period)j++;
+   if(absent(impact+tick*s.period)){event.lostTicks++;continue}
    const active=infused(s,impact+tick*s.period);
    const changed=inPhase(impact+tick*s.period);
    const surviving=tickPower*s.miss**(j-i-1);
@@ -759,6 +763,34 @@ function targetPhase(f){
  const length=Math.round(f.phaseFor*1000),period=f.phaseEvery?Math.round(f.phaseEvery*1000):Infinity;
  return {start:Math.round(f.phaseAt*1000),factor:f.phaseTaken/100,
   length:period<=length?Infinity:length,period:period<=length?Infinity:period}
+}
+function absencePlan(f){
+ if(!(f.awayFor>0))return null;
+ const first=Math.round(f.awayAt*1000),length=Math.round(f.awayFor*1000);
+ const every=f.awayEvery?Math.round(f.awayEvery*1000):Infinity;
+ return {first,length:every<=length?Infinity:length,every:every<=length?Infinity:every}
+}
+function targetOpening(at,s,begin,end,move,away){
+ // Movement constrains casting. The target must remain present through impact.
+ // Each retry jumps to the end of a conflicting interval.
+ const span=s.cast+s.flight;
+ while(at<end){
+  at=castOpening(at,s.cast,begin,move);
+  if(at+span>end)return Infinity;
+  const first=begin+away.first;
+  if(at+span<first)return at;
+  if(away.every===Infinity){
+   if(at>=first+away.length)return at;
+   at=first+away.length;
+   continue
+  }
+  if(span>=away.every-away.length)return Infinity;
+  const start=first+Math.max(0,Math.floor((at-first)/away.every))*away.every;
+  if(at<start+away.length)at=start+away.length;
+  else if(at+span<start+away.every)return at;
+  else at=start+away.every+away.length
+ }
+ return Infinity
 }
 function movementPlan(f){
  if(!f.motion||!(f.moveFor>0))return null;
@@ -2091,6 +2123,26 @@ function bindDamageTrials(box,priority,f,t,leaders){
   setTimeout(advance,0)
  }
 }
+function absencePanel(priority,f,t,leaders){
+ const away=absencePlan(f);
+ if(!away)return '';
+ const end=f.seconds*1000,bands=[];
+ let lost=0;
+ for(let start=away.first;start<end;start+=away.every){
+  const width=Math.min(end-start,away.length);
+  lost+=width;
+  bands.push(`<rect x="${start}" width="${width}" height="20" fill="#773d86"/>`)
+ }
+ return `<article id="absenceResult"><h3>Target available · ${fmt((end-lost)/1000)} of ${fmt(f.seconds)} s in the main fight</h3>
+ <svg role="img" aria-label="Target availability in the main fight" viewBox="0 0 ${end} 20" preserveAspectRatio="none" style="width:100%;height:18px;background:#294557;border:1px solid var(--edge)">${bands.join('')}</svg>
+ <small>Blue · available. Purple · absent. Each pull restarts the pattern.</small>
+ ${end>=away.first&&(end-away.first)%away.every===0?'<p class="gold">The target disappears exactly at the end. A final hit or tick at that instant cannot land.</p>':''}
+ <p>Same gear and priority across the fight plan. DPS with a continuous target → DPS with downtime.</p>
+ ${leaders.map(([label,r])=>{
+  const base=fightScore(priority,{...f,awayFor:0,mana:r.mana,power:r.power,mp5:r.mp5,trinketActive:r.trinketActive},t).dps;
+  return `<div class="pair"><b>${label}</b><span>${fmt(base)} → ${fmt(r.dps)} DPS · ${difference(r.dps-base)}</span></div>`
+ }).join('')}</article>`
+}
 function phasePanel(priority,f,t,leaders){
  const phase=targetPhase(f);
  if(!phase)return '';
@@ -2258,6 +2310,12 @@ function spellLab(){
  <label>Move for (s)<input name="moveFor" disabled type="number" min="0.1" max="300" step="0.1" value="3" required></label>
  <label>Repeat every (s)<input name="moveEvery" disabled type="number" min="1" max="300" step="0.1" value="10" required></label></div>
  <p>Time from the start of each pull. The repeat interval runs from start to start. Overlapping moves mean continuous movement. The caster avoids casts that would be interrupted, uses available instant spells and stays in range. Existing damage over time continues.</p></details>
+ <details><summary>Target downtime · disappears or retreats</summary>
+ <div class="tools">
+ <label>Disappears at (s)<input name="awayAt" type="number" min="0" max="300" step="0.1" value="5" required></label>
+ <label>Absent for (s, 0 off)<input name="awayFor" type="number" min="0" max="300" step="0.1" value="0" required></label>
+ <label>Repeat (s, 0 once)<input name="awayEvery" type="number" min="0" max="300" step="0.1" value="0" required></label></div>
+ <p>Plan ahead. Only cast if the target stays available through impact. Periodic effects keep their timers but deal no damage while the target is absent. Mana recovery, cooldowns and trinket timers continue.</p></details>
  <details><summary>Target phase · shield or exposure</summary>
  <div class="tools">
  <label>Start (s)<input name="phaseAt" type="number" min="0" max="300" step="0.1" value="5" required></label>
@@ -2980,7 +3038,7 @@ function armResults(box,lab,priority,f,t,saved){
  <div data-pairs aria-live="polite"></div></article>`:''}
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
  ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
- ${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
+ ${absencePanel(priority,f,t,leaders)}${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
  if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,focus,lab.bags.options);
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
@@ -3105,6 +3163,7 @@ function runSpells(form){
  ${historyImpact(priority,f,t,leaders)}
  ${replayPanel(f,leaders,saved,t)}
  ${pacePanel(priority,f,t,saved,leaders)}
+ ${absencePanel(priority,f,t,leaders)}
  ${phasePanel(priority,f,t,leaders)}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
@@ -3293,7 +3352,7 @@ function pullPanel(chain,best,current,priority,f,t){
 function castLog(trace,title){
  return `<details><summary>${title} · ${trace.events.length} casts · ${fmt(trace.mana)} mana left</summary>
  ${Object.entries(trace.parts).map(([name,n])=>`<p>${esc(name)} · ${fmt(n)} damage</p>${bar(trace.total?100*n/trace.total:0,'var(--sky)')}`).join('')}
- ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.phaseHit?' · phase hit':''}${e.phaseTicks?' · '+e.phaseTicks+' phase ticks':''}${e.usePower?' · trinket +'+e.usePower:''}${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
+ ${trace.events.map(e=>`<div class="pair"><small>${fmt(e.time/1000)}s · ${esc(e.name)} R${e.rank} · ${e.ticks} possible ticks${e.lostTicks?' · '+e.lostTicks+' during absence':''}${e.phaseHit?' · phase hit':''}${e.phaseTicks?' · '+e.phaseTicks+' phase ticks':''}${e.usePower?' · trinket +'+e.usePower:''}${e.boosted?' · boosted hit':''}${e.boostedTicks?' · '+e.boostedTicks+' boosted ticks':''}</small><b>${fmt(e.amount)}</b></div>`).join('')}</details>
  `
 }
 document.addEventListener('click',e=>{
@@ -3474,7 +3533,7 @@ document.addEventListener('click',e=>{
  }
  set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
- for(const key of ['buff','vulnerability','phaseFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
+ for(const key of ['buff','vulnerability','phaseFor','awayFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
  toggleTrinket(form);
  form.requestSubmit();
  $('rotation').scrollIntoView()
