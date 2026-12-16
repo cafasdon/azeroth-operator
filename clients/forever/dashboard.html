@@ -1203,6 +1203,66 @@ function armScores(priority,f,t,targets){
  rows.sort((a,b)=>b.dps-a.dps);
  return {current,rows,invalid}
 }
+function* armOutfits(priority,f,t,targets,required=null,limit=80000){
+ // Restriction bits survive only while a later slot can still conflict.
+ const groups=new Map(),bits=new Map(),masks=new Map();
+ for(const x of targets){
+  if(!Array.isArray(x.questIds)||x.questIds.some(id=>!id))continue;
+  if(required&&x.slot===required.slot&&x!==required)continue;
+  if(!groups.has(x.slot))groups.set(x.slot,[]);
+  groups.get(x.slot).push(x);
+  const keys=['i'+x.id,...x.questIds.map(id=>'q'+id)];
+  if(x.category)keys.push('c'+x.category);
+  let mask=0n;
+  for(const k of keys){
+   if(!bits.has(k))bits.set(k,1n<<BigInt(bits.size));
+   mask|=bits.get(k)
+  }
+  masks.set(x,mask)
+ }
+ if(required&&!masks.has(required))return {error:'Selected item lacks complete quest data.'};
+ const slots=[...groups.keys()].sort((a,b)=>Number([13,14].includes(a))-Number([13,14].includes(b))||groups.get(a).length-groups.get(b).length||a-b);
+ let states=[{...combinations([])[0],ways:1n,mask:0n}];
+ for(const [index,slot] of slots.entries()){
+  const next=new Map(),options=groups.get(slot);
+  if(required?.slot!==slot)options.unshift(null);
+  let later=0n;
+  for(const s of slots.slice(index+1))for(const x of groups.get(s))later|=masks.get(x);
+  let n=0;
+  for(const prior of states)for(const x of options){
+   if(++n%256===0)yield {index,total:slots.length,profiles:next.size};
+   const mask=x?masks.get(x):0n;
+   if(prior.mask&mask)continue;
+   const row={...prior,mask:(prior.mask|mask)&later};
+   if(x){
+    row.items=[...prior.items,x];
+    for(const k of ['mana','intellect','power','mp5'])row[k]+=x[k]
+   }
+   // Preserve the exact trinket positions for manual and automatic use.
+   const uses=row.items.filter(i=>i.slot===13||i.slot===14).map(i=>i.slot+':'+i.id);
+   const key=[row.mana,row.intellect,row.power,row.mp5,row.mask,...uses].join('/');
+   const old=next.get(key);
+   if(old){
+    old.ways+=row.ways;
+    if(swapOrder(row.items,old.items)<0)old.items=row.items
+   }else next.set(key,row);
+   if(next.size>limit)return {error:'Too many distinct profiles. Lock some slots or restrict sources and try again.'}
+  }
+  states=next.values()
+ }
+ const cache=new Map();
+ let best=null,valid=0n,invalid=0n,profiles=0;
+ for(const {mask,ways,...set} of states){
+  if(cache.size>=16384)cache.clear();
+  const r=scoreSets(priority,f,t,[set],cache).rows[0];
+  if(r){
+   valid+=ways;
+   if(!best||r.dps>best.dps||r.dps===best.dps&&swapOrder(r.set.items,best.set.items)<0)best=r
+  }else invalid+=ways;
+  if(++profiles%16===0)yield {index:slots.length,total:slots.length,profiles}
+ }
+ return {best,valid,invalid,profiles}
+}
 function armPairSearch(priority,f,t,rows,focus=null){
  // Both intermediate swaps must be valid. Score the combined stats from scratch.
  const base=combinations([]),cache=new Map(),singles=new Map(rows.map(r=>[r.set.items[0],r.dps]));
@@ -2364,6 +2424,52 @@ function armTargets(lab,views,level){
  }
  return targets
 }
+function bindArmOutfit(panel,priority,f,t,targets,current,focus){
+ const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
+ const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
+ let active=null;
+ function reset(){
+  active=null;start.textContent='Find best outfit';source.disabled=false;if(pin)pin.disabled=false
+ }
+ start.onclick=()=>{
+  if(active){reset();output.textContent='Search stopped. No partial recommendation.';return}
+  const items=source.checked?targets.filter(x=>x.sources.some(s=>s.kind!=='unknown')):targets;
+  const required=pin?.checked?focus.set.items[0]:null;
+  if(required&&!items.includes(required)){output.textContent='Selected item has no catalogue source. Clear the source filter to include it.';return}
+  const job=active=armOutfits(priority,f,t,items,required);
+  start.textContent='Stop search';source.disabled=true;if(pin)pin.disabled=true;
+  output.textContent='Preparing slots…';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   do{
+    const step=job.next();
+    if(step.done){reset();show(step.value);return}
+    if(performance.now()>=until){
+     const {index,total,profiles}=step.value;
+     output.textContent=(index===total?'Simulated profiles · ':'Slot '+(index+1)+' / '+total+' · profiles · ')+fmt(profiles);
+     setTimeout(advance,0);return
+    }
+   }while(true)
+  }
+  setTimeout(advance,0)
+ };
+ for(const input of panel.querySelectorAll('input'))input.onchange=()=>{output.textContent='Selection changed. Search again.'};
+ function show({best,valid,invalid,profiles,error}){
+  if(error||!best){output.textContent=error||'No valid outfit for these settings.';return}
+  const items=best.set.items,peak=Math.max(best.dps,current.dps,1);
+  output.innerHTML=`<p>${valid.toLocaleString('en-GB')} compatible outfits with valid stats · ${fmt(profiles)} profiles · ${invalid.toLocaleString('en-GB')} excluded for invalid stats</p>
+  <div class="pair"><b>Equipped</b><b>${fmt(current.dps)} DPS</b></div>${bar(100*current.dps/peak,'var(--gold)')}
+  <div class="pair"><b>${items.length} changes</b><b class="${best.dps>current.dps?'mint':'gold'}">${fmt(best.dps)} DPS (${difference(best.dps-current.dps)})</b></div>${bar(100*best.dps/peak,'var(--sky)')}
+  <p>${difference(best.mana-current.mana)} mana · ${difference(best.power-current.power)} spell power · ${difference(best.mp5-current.mp5)} MP5</p>
+  ${items.length?'<button type="button" data-outfit-track>Plan outfit in Routes</button>':'<p>Keep your equipped gear for this fight.</p>'}
+  <div class="list">${items.map(x=>{
+   const s=x.sources.find(s=>s.kind!=='unknown');
+   return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
+  }).join('')}</div>`;
+  trackGear(output.querySelector('[data-outfit-track]'),best,priority,f,t)
+ }
+}
 function bindArmPairs(panel,priority,f,t,current,rows,focus){
  const output=panel.querySelector('[data-pairs]'),buttons=panel.querySelectorAll('button');
  let active=null;
@@ -2436,6 +2542,12 @@ function armResults(box,lab,priority,f,t,saved){
  ${invalid.length?'<p>'+invalid.length+' excluded for invalid mana, power or regeneration.</p>':''}
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
+ ${targets.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
+ <p>Compare whole sets from the supported shortlists. Keep equipped gear on ties when possible. Excludes shared quests, duplicate items and shared limits.</p>
+ <div class="tools"><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
+ ${focus?'<label><input type="checkbox" data-pin-swap> Include '+esc(focus.set.items[0].name)+'</label>':''}
+ <button type="button" class="go">Find best outfit</button></div>
+ <div data-outfit-results aria-live="polite"></div></article>`:''}
  ${rows.length>1?`<article id="armPairs"><h3>Two upgrades together</h3>
  <small>Test different slots with the same fight settings. Excludes duplicate items, shared limits and shared quest rewards. Shows up to five pairs.</small>
  <div class="tools"><button type="button" class="go">Compare all pairs</button><button type="button" data-sourced>Known catalogue sources only</button>${focus?'<button type="button" data-selected>Find a partner for the selected swap</button>':''}</div>
@@ -2443,6 +2555,7 @@ function armResults(box,lab,priority,f,t,saved){
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
  ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
+ if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,focus);
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
 let lastSpellRun;

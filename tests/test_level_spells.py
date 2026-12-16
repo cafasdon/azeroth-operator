@@ -37,6 +37,46 @@ def chain(ids=(915,), **options):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def outfit(self,targets,pin=None,limit=80000,**extra):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        return js('castSequence','spellTalents',"""(()=>{
+          const job=armOutfits(d.s,d.f,talentEffects({},{}),d.targets,d.targets[d.pin],d.limit);
+          let step;
+          do{step=job.next()}while(!step.done);
+          const r=step.value;
+          return {...r,valid:String(r.valid),invalid:String(r.invalid)}
+        })()""",dict(s=[spell],targets=targets,pin=pin,limit=limit,
+                     f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,
+                            crit=0,miss=0,mp5=0,**extra)))
+
+    def test_equivalent_partial_outfits_retain_future_quest_and_ring_conflicts(self):
+        item=dict(slot=1,id=10,mana=0,power=10,intellect=0,mp5=0,questIds=[52])
+        other=dict(item,id=11,questIds=[])
+        chest=dict(item,id=12,slot=5,power=20)
+        ring=dict(other,id=13,slot=11,power=5,category=4)
+        targets=[item,other,chest,dict(chest,id=14,power=0,questIds=[]),
+                 ring,dict(ring,slot=12),dict(ring,slot=12,id=16)]
+        result=self.outfit(targets)
+        # Nine helm/chest combinations minus one quest clash, four legal ring placements.
+        self.assertEqual(result['valid'],'32')
+        self.assertEqual(result['best']['dps'],simulate([915],power=35)['dps'])
+        self.assertEqual({x['id'] for x in result['best']['set']['items']},{11,12,13})
+        pinned=self.outfit(targets,pin=0)
+        self.assertEqual(pinned['valid'],'8')
+        self.assertEqual({x['id'] for x in pinned['best']['set']['items']},{10,13})
+        self.assertIn('error',self.outfit(targets,limit=1))
+
+    def test_outfit_keeps_trinket_effects_and_large_equivalent_counts(self):
+        item=dict(slot=13,id=10,mana=0,power=0,intellect=0,mp5=0,questIds=[])
+        result=self.outfit([item,dict(item,id=11)],autoUses=dict(worn={},effects={
+            '11':dict(power=175,duration=15000,shared=15000,cooldown=90000)}))
+        self.assertEqual(result['best']['trinketActive'],'11')
+        identical=[dict(item,slot=s,id=100*s+i) for s in [1,2,3,5,6,7,8,9,10,11,12,15] for i in range(24)]
+        result=self.outfit(identical)
+        self.assertEqual(result['valid'],str(25**12))
+        self.assertEqual(result['best']['set']['items'],[])
+        self.assertEqual(result['profiles'],1)
+
     def test_pairs_filter_shared_rewards_categories_slots_and_ids(self):
         item=dict(slot=11,id=10,mana=0,power=12,intellect=0,mp5=0,questIds=[52],category=3)
         second=dict(item,id=11,slot=12,category=0,questIds=[])

@@ -1,5 +1,7 @@
 # Changelog
 
+- Armoury Sim searches complete spell outfits, supports a fixed upgrade and sends the selected set to Routes.
+
 - Armoury Sim ranks two-item upgrades, finds partners for selected swaps and sends both items to Routes in acquisition order.
 
 - Simulate an Armoury swap against equipped gear and rank single replacements from all four goals under the same fight settings.

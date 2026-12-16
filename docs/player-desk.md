@@ -123,6 +123,21 @@ A zero change means the spell model found no difference for this fight. Armour, 
 For jewellery, only supported activations count. For armour, the comparison covers intellect, mana, spell power and mana regeneration.
 The result is an estimate for the selected scenario. Confirm item requirements in game.
 
+### Find a complete spell outfit
+
+Choose **Find best outfit** in the Armoury results. The default search requires a listed catalogue source for each new item.
+Clear the filter for theoretical items, or select **Include** to build around the swap you opened.
+Lock slots under gear filters before you compare. Choose **Plan outfit in Routes** to see the suggested acquisition order.
+
+The search chooses one alternative per supported slot or leaves that slot unchanged. It uses the selected spell priority and encounter settings.
+It excludes duplicate targets, shared categories and shared quest rewards. Items with incomplete quest IDs are skipped.
+Equal damage favours fewer swaps. The result only covers these shortlists, modelled stats and trinket choices.
+A catalogue source does not guarantee access. Check item requirements, random variants and any copies already in your bags.
+
+The search groups partial outfits with equal mana, intellect, power, MP5, trinket placements and restrictions on remaining choices.
+It counts equivalent outfits separately and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
+Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
+
 ### Compare two upgrades
 
 Under **Two upgrades together**, choose **Compare all pairs** or **Known catalogue sources only**.
