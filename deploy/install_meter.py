@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import time
 
 from tools.inspect_client import inspect
 from tools.sync_exports import absolute, ordinary
@@ -50,10 +51,22 @@ def install(client, verify=False, rewards=False):
             for name, data in payload.items():
                 with (stage / name).open("xb") as handle:
                     handle.write(data)
-            if contents(stage, addon) != payload:
-                raise ValueError(f"Staged {store} store differs from source")
-            # Windows rename fails even if a concurrent installer creates an empty target.
-            stage.rename(ordinary(target))
+            # A Windows reader can briefly hold a new file open without delete sharing.
+            # Recheck both paths and bytes after each wait. Never replace a concurrent install.
+            delays = (0, .05, .15, .3)
+            for attempt, delay in enumerate(delays, 1):
+                if delay:
+                    time.sleep(delay)
+                if ordinary(target).exists():
+                    raise FileExistsError(target)
+                if contents(stage, addon) != payload:
+                    raise ValueError(f"Staged {store} store differs from source")
+                try:
+                    stage.rename(ordinary(target))
+                    break
+                except PermissionError as error:
+                    if getattr(error, "winerror", None) not in (5, 32) or attempt == len(delays) or ordinary(target).exists():
+                        raise
             created = True
     if contents(target, addon) != payload:
         raise ValueError(f"Installed {store} store differs from source. Inspect the files before retrying.")

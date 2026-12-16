@@ -124,6 +124,48 @@ class MeterTests(unittest.TestCase):
         self.assertEqual(list(self.addons.iterdir()), [self.target])
         self.assertEqual(list(self.target.iterdir()), [])
 
+    @unittest.skipUnless(os.name == "nt", "Windows no-replace rename")
+    def test_retry_busy_stage_for_both_stores(self):
+        rename = Path.rename
+        for rewards, code in [(False, 5), (True, 32)]:
+            calls = []
+            def busy(stage, target):
+                calls.append(target)
+                if len(calls) == 1:
+                    raise PermissionError(13, "busy", str(stage), code)
+                return rename(stage, target)
+            with patch.object(Path, "rename", busy):
+                self.assertEqual(install(self.client, rewards=rewards)["status"], "installed")
+            self.assertGreaterEqual(len(calls), 2)
+            self.assertEqual(install(self.client, verify=True, rewards=rewards)["status"], "verified")
+
+    @unittest.skipUnless(os.name == "nt", "Windows no-replace rename")
+    def test_retry_rechecks_stage_and_destination(self):
+        for change in ("source", "destination"):
+            def interfere(delay):
+                if change == "destination":
+                    self.target.mkdir()
+                else:
+                    stage = next(self.addons.glob(".meter-*")) / self.target.name
+                    (stage / "Store.lua").write_bytes(b"changed")
+            failure = PermissionError(13, "busy", "stage", 5)
+            with patch.object(Path, "rename", side_effect=failure) as move, \
+                    patch("deploy.install_meter.time.sleep", interfere), \
+                    self.assertRaises(ValueError if change == "source" else FileExistsError):
+                install(self.client)
+            move.assert_called_once()
+            self.assertEqual(self.target.exists(), change == "destination")
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows no-replace rename")
+    def test_permanent_denial_stops_and_cleans_up(self):
+        failure = PermissionError(13, "busy", "stage", 5)
+        with patch.object(Path, "rename", side_effect=failure) as move, \
+                patch("deploy.install_meter.time.sleep"), self.assertRaises(PermissionError):
+            install(self.client)
+        self.assertEqual(move.call_count, 4)
+        self.assertEqual(list(self.addons.iterdir()), [])
+
     def test_linked_addons(self):
         real = self.addons.rename(self.client / "real")
         try:
