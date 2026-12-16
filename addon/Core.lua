@@ -67,6 +67,10 @@ local function rememberShop(rows, capturedAt)
     end
     if not next(entries) then return end
     local visit = {at=capturedAt or GetServerTime(),entries=entries}
+    local ok,point=pcall(AO.collectors.player_map_position)
+    if ok and point and (point.x>0 or point.y>0) then
+        visit.place={map=point.map_id,x=math.floor(point.x*1000000+0.5),y=math.floor(point.y*1000000+0.5)}
+    end
     if #shopVisits>0 and json(shopVisits[#shopVisits].entries)==json(entries) then
         shopVisits[#shopVisits] = visit
     else

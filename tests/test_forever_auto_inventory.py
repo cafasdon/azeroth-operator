@@ -22,7 +22,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.70.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.71.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -59,7 +59,8 @@ class InventoryRefresh(unittest.TestCase):
             shops=(stage/'shops.lua').read_bytes()
             empty,visits=split_store(shops,snapshot,1735689600)
             self.assertEqual(empty,b'')
-            self.assertEqual([list(v) for _,v in visits],[[22],[23],[24],[25]])
+            self.assertEqual([list(v) for _,v,_ in visits],[[22],[23],[24],[25]])
+            self.assertEqual(visits[-1][2],dict(map=84,x=123456,y=780000))
             self.assertEqual(visits[-1][1][25],[dict(slot=1,price=75,size=3)])
             self.assertFalse(split_store(shops,dict(snapshot,captured_at='stale'),1735689600)[1])
             self.assertFalse(split_store(shops,snapshot,1735689599)[1])

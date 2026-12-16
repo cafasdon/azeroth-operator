@@ -146,10 +146,14 @@ do
     C_MerchantFrame={GetItemInfo=function()
         return {price=75,stackCount=3,numAvailable=-1,hasExtendedCost=false}
     end}
+    local oldMap=C_Map
+    C_Map={GetBestMapForUnit=function() return 84 end,
+        GetPlayerMapPosition=function() return {GetXY=function() return 0.123456,0.78 end} end}
     for i=1,5 do
         id=20+i
         fire("MERCHANT_SHOW");fire("MERCHANT_UPDATE");tick()
     end
+    C_Map=oldMap
     assert(AzerothOperatorExport==shopExport and wallet==0)
     assert(labels[2].text:find("Shops: 4",1,true),labels[2].text)
     local observed=assert(AzerothOperatorRewardsData)

@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.70.0-dev · interface 16001
+16 December 2026 · 0.71.0-dev · interface 16001
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed
@@ -9,7 +9,9 @@ commands are necessary.
 With **AzerothOperatorRewards** enabled, select **Start inventory refresh**
 and leave the merchant goods tab open for at least half a second outside
 combat. **Shops** counts up to four recent stock observations. Consecutive
-identical lists share one entry. Shop updates preserve the inventory export.
+identical lists share one entry. When available, each visit includes
+your map position for a return pin in Craft. This marks where you stood,
+not a confirmed merchant location. Shop updates preserve the inventory export.
 Reload the interface or log out to write the observations to disk.
 
 **Start inventory refresh** requests a full snapshot without the wallet now and

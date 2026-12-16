@@ -1869,7 +1869,7 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
  }
  return {stock,steps:steps.reverse()}
 }
-function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendorsOnly=false){
+function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendorsOnly=false,shops={}){
  const candidates=new Map(),remaining=new Map(),steps=[],unknown=[];
  for(const m of stock.values()){
   if(m.have==null){unknown.push(m);continue}
@@ -1877,6 +1877,15 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   if(need<=0||collected.has(m.id))continue;
   const item={id:m.id,name:m.name,need};
   remaining.set(m.id,item);
+  const saved=shops[m.id];
+  if(saved){
+   const {spot,at}=saved,key='shop_'+spot.slice(1,4).join('_');
+   if(!skip.has(key)){
+    if(!candidates.has(key))candidates.set(key,{key,name:'Saved shop visit',spot,shopItem:m.id,items:new Map()});
+    const when=new Date(at*1000).toISOString().slice(0,16).replace('T',' ');
+    candidates.get(key).items.set(m.id,{...item,method:'Seen here · '+when+' UTC'})
+   }
+  }
   const links=guide.records['i'+m.id]?.links||{};
   for(const method of vendorsOnly?['Buy from']:['Buy from','Gather from','Loot from']){
    for(const key of links[method]||[]){
@@ -1902,7 +1911,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
    const [,zone,x,y]=candidate.spot;
    const local=map===zone;
    const distance=local&&point?(x-point[0])**2+(y-point[1])**2:0;
-   const order=[local?0:regions[map]&&regions[map]===regions[zone]?1:2,-items.length,
+   const order=[candidate.shopItem?0:1,local?0:regions[map]&&regions[map]===regions[zone]?1:2,-items.length,
     items.some(m=>m.method==='Buy from')?0:1,distance,zone,candidate.key];
    if(!best||before(order,rank)){best={...candidate,items};rank=order}
   }
@@ -1932,14 +1941,14 @@ let vendorsOnly=false;
 function resetSupplies(){
  avoidSources.clear();collectedSupplies.clear()
 }
-function supplyPanel(stock){
- const {steps,unmapped,unknown}=supplyRoute(stock,library,L,avoidSources,collectedSupplies,vendorsOnly);
+function supplyPanel(stock,shops){
+ const {steps,unmapped,unknown}=supplyRoute(stock,library,L,avoidSources,collectedSupplies,vendorsOnly,shops);
  const lines=steps.map(s=>s.spot[4]).join('\n');
  const supplyRow=m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}</span><div>${lookup('i'+m.id,'Sources')} ${btn('Collected','gotSupply'+m.id)}</div></div>`;
  return `<section id="supplyPath"><div class="pair"><h2>Supply route · ${steps.length} stops</h2>${tag(collectedSupplies.size+' checked off')}</div>
- <p>Direct sources near the saved map first. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
+ <p>Saved shop visits first, then Guide sources near your map. Shop pins mark where you stood. Merchants can move. Avoid a stop to see alternatives. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
  <div class="tools">${btn(vendorsOnly?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
- ${steps.map(({key,name,spot,items},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin','vendorRef'+key)}</div>
+ ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
@@ -2074,7 +2083,11 @@ function pricedCrafts(c,enabled,now){
   dates[id]=new Date(at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
   if(enabled)offers[id]=rows
  }
- return {...c,offers,dates}
+ const shops={};
+ for(const [id,pin] of Object.entries(c.shopPins||{})){
+  if(offers[id]&&pin.at<=now&&now-pin.at<=7*86400)shops[id]=pin
+ }
+ return {...c,offers,dates,shops}
 }
 function materialPrices(c,stock){
  const items=new Map();
@@ -2160,7 +2173,7 @@ function workshop(){
  <h3>Materials to gather or use</h3>
  ${missing?`<p>${btn('Open supply route','supplyOpen')} ${btn('Copy missing materials','copySupplies')}</p><textarea id="supplies" aria-label="Missing materials" readonly rows="3">${esc(missing)}</textarea><small role="status"></small>`:''}
  <div class="grid">${[...stock.values()].filter(m=>!m.made).map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
- ${basket.size?supplyPanel(stock):''}
+ ${basket.size?supplyPanel(stock,c.shops):''}
  <section><h2>Recipes · ${c.recipes.length}</h2>
  ${c.recipes.map(r=>`<details><summary>${esc(r.name)} ${tag(r.ready?'Ready':r.ready===false?'Blocked':'Check in game')} ${r.can_skill_up?tag(r.relative_difficulty==='trivial'||r.skill_ups_reported===0?'Check skill chance':'Skill chance'):''}</summary>
  <p>Materials for ${fmt(r.crafts_from_bags)} crafts · Game reported ${fmt(r.reported_craftable_count)}${r.cooldown?.remaining_seconds?' · Cooldown '+fmt(r.cooldown.remaining_seconds)+'s':''}</p>
@@ -2511,7 +2524,8 @@ document.addEventListener('click',e=>{
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
  if(act.startsWith('vendor')){
-  const pin=act.startsWith('vendorRef')?{command:book[act.slice(9)].spot[4]}:data.pins[act.slice(6)];
+  const pin=act.startsWith('vendorShop')?{command:data.crafts.shopPins[n].spot[4]}:
+   act.startsWith('vendorRef')?{command:book[act.slice(9)].spot[4]}:data.pins[act.slice(6)];
   let feedback=e.target.nextElementSibling;
   if(!feedback||!feedback.matches('textarea')){
    feedback=document.createElement('textarea');feedback.readOnly=true;feedback.rows=2;

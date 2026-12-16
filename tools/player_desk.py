@@ -12,6 +12,7 @@ from tools import level_spells, spell_gear, desk_crafts
 from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
+from tools.tomtom_route import prepare_route
 from tools.sync_exports import ordinary, exclusive
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -160,8 +161,8 @@ def quote_history(snapshot, scope, previous, now, visits=()):
     """Keep one complete offer group per item. Never mix shops or refresh an old date."""
     stamp = int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     cutoff = now - 7*86400
-    latest = max([stamp]+[at for at,_ in visits])
-    rows = {}
+    latest = max([stamp]+[at for at,_,_ in visits])
+    rows,places = {},{}
     if isinstance(previous,dict) and previous.get('scope') == scope and isinstance(previous.get('rows'),dict):
         for key, group in previous['rows'].items():
             if not (key.isascii() and key.isdigit() and len(key)<=10 and 0<int(key)<2**32
@@ -172,18 +173,24 @@ def quote_history(snapshot, scope, previous, now, visits=()):
                    and all(type(n) is int for n in x.values()) and 1<=x['slot']<=256
                    and 1<=x['size']<2**32 and 0<=x['price']<=9999999999999 for x in group[1:]):
                 rows[key] = group
+                saved = previous.get('places')
+                if type(saved) is dict and desk_crafts.shop_place(saved.get(key)):
+                    places[key] = saved[key]
     sections = snapshot['sections']
     # A new limited, empty or token-only listing supersedes the old quote too.
     current = {r['item_id']:[] for r in sections.get('merchant_stock',{}).values() if 'item_id' in r}
     current.update(desk_crafts.merchant_offers(sections))
-    for at,stock in sorted([(stamp,current),*visits],key=lambda pair:pair[0]):
+    for at,stock,place in sorted([(stamp,current,None),*visits],key=lambda pair:pair[0]):
         if not cutoff<=at<=now:
             continue
         for item,offers in stock.items():
             key=str(item)
             if key in rows and rows[key][0]>at:
                 continue
+            places.pop(key,None)
             if offers:
+                if place:
+                    places[key]=place
                 rows[key]=[at,*offers]
             else:
                 rows.pop(key,None)
@@ -195,12 +202,24 @@ def quote_history(snapshot, scope, previous, now, visits=()):
             break
         kept[key] = rows[key]
         budget -= len(rows[key])-1
-    return dict(scope=scope,rows=kept)
+    return dict(scope=scope,rows=kept,places={k:places[k] for k in kept if k in places})
+
+
+def shop_pins(crafts,history):
+    pins={}
+    for item,place in history['places'].items():
+        if item not in crafts['previousOffers'] and int(item) not in crafts['offers']:
+            continue
+        zone,x,y=place['map'],place['x']/10000,place['y']/10000
+        step=dict(ui_map_id=zone,x_percent=x,y_percent=y,label='Player position')
+        command=prepare_route('Shop visit',[step])['manual_import_text']
+        pins[item]=dict(at=history['rows'][item][0],spot=[f'Map {zone}',zone,x,y,command])
+    return pins
 
 
 def remove_superseded(offers, stamp, visits):
     latest = {}
-    for at, stock in sorted(visits, key=lambda pair:pair[0]):
+    for at, stock, _ in sorted(visits, key=lambda pair:pair[0]):
         if at >= stamp:
             latest.update({item:(at, group) for item, group in stock.items()})
     for item, (at, group) in latest.items():
@@ -318,6 +337,7 @@ def publish(source,sync):
     stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
+    report['crafts']['shopPins']=shop_pins(report['crafts'],history)
     page=html(report)
     if spell_gear.read_rewards(source.export)!=stores_raw:
         raise ValueError("Quest choices changed")

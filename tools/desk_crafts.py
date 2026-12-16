@@ -5,6 +5,16 @@ import json
 import re
 
 
+def shop_place(place):
+    if type(place) is not dict or set(place)!={'map','x','y'}:
+        return None
+    if not all(type(v) is int for v in place.values()):
+        return None
+    x,y=place['x'],place['y']
+    if 1<=place['map']<2**32 and 0<=x<=1000000 and 0<=y<=1000000 and (x or y):
+        return place
+
+
 def split_store(raw, snapshot, now):
     """Read the optional merchant suffix without interpreting SavedVariables as code."""
     from tools.fight_meter import check, integer, mapping
@@ -29,7 +39,7 @@ def split_store(raw, snapshot, now):
         result=[]
         for index in range(1,len(visits)+1):
             visit=visits[str(index)]
-            check(type(visit) is dict and set(visit)=={'at','entries'})
+            check(type(visit) is dict and set(visit) in ({'at','entries'},{'at','entries','place'}))
             at=integer(visit['at'],0,now)
             entries=visit['entries']
             check(type(entries) is dict and 1<=len(entries)<=256)
@@ -44,7 +54,7 @@ def split_store(raw, snapshot, now):
                                       price=integer(row['price'],0,9999999999999)))
             for group in offers.values():
                 group.sort(key=lambda offer:offer['slot'])
-            result.append((at,dict(offers)))
+            result.append((at,dict(offers),shop_place(visit.get('place'))))
         return rewards,result
     except (ValueError,KeyError,TypeError,RecursionError):
         return rewards,[]

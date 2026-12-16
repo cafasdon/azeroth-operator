@@ -12,8 +12,30 @@ class SupplyRouteTests(unittest.TestCase):
         guide=dict(records=records,here=1,origin=[10,10],continents={1:3,2:3,3:4})
         return js('supplyRoute','supplyPanel',"""
             supplyRoute(new Map(d.stock.map(m=>[m.id,m])),d.guide,22,
-                        new Set(d.skip),new Set(d.done),d.vendorsOnly)
+                        new Set(d.skip),new Set(d.done),d.vendorsOnly,d.shops)
             """,dict(stock=stock,guide=guide,**options))
+
+    def test_shop_pins_share_a_stop_and_fall_back_to_guide(self):
+        stock=[dict(id=i,name='Thread',total=4,have=1,made=0) for i in (1,2)]
+        shops={i:dict(at=123,spot=['Away',2,15,20,'shop pin']) for i in (1,2)}
+        records={'i1':dict(links={'Buy from':['n1']}),'n1':dict(name='Trader',spot=['Here',1,2,3,'guide'])}
+        route=self.route(stock,records,shops=shops,vendorsOnly=True)
+        self.assertEqual(len(route['steps']),1)
+        visit=route['steps'][0]
+        self.assertEqual(visit['spot'][4],'shop pin')
+        self.assertEqual([m['need'] for m in visit['items']],[3,3])
+        fallback=self.route(stock,records,shops=shops,skip=[visit['key']],done=[2])
+        self.assertEqual(fallback['steps'][0]['spot'][4],'guide')
+        self.assertFalse(fallback['unmapped'])
+
+    def test_saved_stop_controls_and_paste_text(self):
+        page=js('supplyRoute','bankPlan',"""(()=>{
+          Object.assign(globalThis,{library:{records:{}},L:10,esc:String,fmt:String,tag:String,lookup:()=>'',btn:(label,key)=>key});
+          return supplyPanel(new Map([[23,{id:23,name:'Silk',total:4,have:1,made:0}]]),d)
+        })()""",{'23':dict(at=123,spot=['Map 84',84,12,78,'/tway #84 12 78 Shop'])})
+        for token in ('vendorShop23','avoidSupplyshop_84_12_78','gotSupply23',
+                      '3 × Silk','1970-01-01 00:02 UTC','/tway #84 12 78 Shop'):
+            self.assertIn(token,page)
 
     def test_item_hunt_exact_variant_level_and_alternate_stops(self):
         def point(name,**kw):

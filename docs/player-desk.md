@@ -253,6 +253,16 @@ parts** selects the component plan. Further additions keep the chosen
 mode and reserve stock for the whole list. Check the game after each
 craft because difficulty and availability can change.
 
+### Return to a shop
+
+In **Craft**, add a recipe to the shopping list. **Supply route** groups
+missing materials by your saved position at the shop. Each material shows
+the time you saw it. The route prefers these visits for up to seven days.
+Check the price and availability again because merchants can move.
+Use **Avoid this stop** for Guide alternatives. **Copy pin** and
+**Copy remaining pins** work with **Azeroth → TomTom Paste**.
+If a visit has no reliable map position, the route uses Guide sources.
+
 ### Material prices
 
 With **AzerothOperatorRewards** enabled, click **Azeroth → Start inventory

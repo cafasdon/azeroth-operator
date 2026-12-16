@@ -47,10 +47,30 @@ class MerchantHistoryTests(unittest.TestCase):
 
     def test_shops_after_inventory_update_replace_and_invalidate_separately(self):
         price=dict(slot=3,size=2,price=30)
-        visits=[(self.start+1,{10:[price]}),(self.start+2,{11:[]})]
+        visits=[(self.start+1,{10:[price]},None),(self.start+2,{11:[]},None)]
         history=desk.quote_history(self.snapshot,self.scope,{},self.start+3,visits)
         self.assertEqual(history['rows'],{'10':[self.start+1,price]})
         self.assertEqual(desk.quote_history(self.snapshot,self.scope,history,self.start+3,visits),history)
+
+    def test_shop_pin_follows_latest_offer_and_expires(self):
+        place=dict(map=84,x=123456,y=780000)
+        price=dict(slot=1,size=3,price=50)
+        visits=[(self.start+1,{10:[price]},place)]
+        saved=desk.quote_history(self.snapshot,self.scope,{},self.start+1,visits)
+        del self.section['merchant_stock']
+        self.snapshot['captured_at']='2026-01-02T00:00:00Z'
+        fresh=self.history(saved,86400)
+        crafts=dict(offers={},previousOffers={'10':fresh['rows']['10']})
+        crafts['shopPins']=desk.shop_pins(crafts,fresh)
+        self.assertTrue(crafts['shopPins']['10']['spot'][4].startswith('/tway #84 12.34560 78.00000 '))
+        states=js('pricedCrafts','materialPrices',"""[true,false].map(enabled=>
+            [1767225601,1767830402].map(now=>Object.keys(pricedCrafts(d,enabled,now).shops)))""",crafts)
+        self.assertEqual(states,[[['10'],[]],[[],[]]])
+        self.assertFalse(self.history(saved,7*86400+2)['places'])
+        self.section['merchant_stock']={'1':self.offer}
+        self.assertFalse(self.history(saved,86400)['places'])
+        for bad in [dict(place,x=True),dict(place,map=0),dict(place,y=1000001),dict(place,x=0,y=0)]:
+            self.assertIsNone(desk.desk_crafts.shop_place(bad))
 
     def test_latest_same_second_visit_preserves_current_bundles(self):
         import json
