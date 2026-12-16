@@ -96,8 +96,25 @@ function CreateFrame(kind,_,parent)
     return f
 end
 AO.NextTurnIn=nil
+combat=arg[3]=="combat-reload"
 assert(loadfile("Core.lua"))("AzerothOperator", AO)
+if combat then
+    assert(#buttons==0)
+    AzerothOperatorAutoStart="Bags"
+    fire("PLAYER_ENTERING_WORLD")
+    assert(#buttons==0 and not next(timers))
+    combat=false
+    fire("PLAYER_REGEN_ENABLED")
+    tick()
+    assert(buttons[20].text=="Auto: Bags" and events.BAG_UPDATE_DELAYED and wallet==0)
+    assert(AzerothOperatorExport and buttons[1].text=="Stop inventory refresh")
+    return
+end
+fire("PLAYER_ENTERING_WORLD")
 local refresh,manual,includeWallet,route,paste,close,launcher=unpack(buttons)
+local remember=assert(buttons[20])
+assert(remember.text=="Remember" and not AzerothOperatorAutoStart)
+assert(#timers==0 and not next(events))
 assert(launcher and launcher.text=="Azeroth" and not panel.shown and not paste.enabled and not route.enabled)
 assert(panel.BACKGROUND.texture=="Interface\\DialogFrame\\UI-DialogBox-Background")
 for _,b in ipairs(buttons) do
@@ -461,6 +478,55 @@ do
     assert(events.PLAYER_LOGOUT and observer.scripts.OnEvent and play.text=="Stop bags + fights")
     play:click()
     assert(not next(events) and not observer.scripts.OnEvent and wallet==paid)
+    -- Replay world entry on the packaged panel as if the client restored the variable.
+    local function login(mode)
+        AzerothOperatorAutoStart=mode
+        panel.scripts.OnEvent(panel,"PLAYER_ENTERING_WORLD")
+    end
+    remember:click()
+    assert(not AzerothOperatorAutoStart)
+    login("Invalid")
+    assert(#timers==0 and remember.text=="Remember")
+    login("Both")
+    assert(remember.text=="Auto: Both")
+    combat=true; tick()
+    assert(events.PLAYER_REGEN_ENABLED and not observer.scripts.OnEvent)
+    combat=false; fire("PLAYER_REGEN_ENABLED"); tick()
+    assert(observer.scripts.OnEvent and events.BAG_UPDATE_DELAYED and wallet==paid)
+    assert(play.text=="Stop bags + fights")
+    meter:click()
+    assert(remember.text=="Auto: Bags" and not observer.scripts.OnEvent)
+    fire("PLAYER_LOGOUT")
+    assert(AzerothOperatorAutoStart=="Bags")
+    login(AzerothOperatorAutoStart)
+    tick()
+    assert(events.BAG_UPDATE_DELAYED and not observer.scripts.OnEvent)
+    manual:click()
+    assert(not AzerothOperatorAutoStart and not next(events))
+    play:click(); remember:click()
+    assert(AzerothOperatorAutoStart=="Both")
+    remember:click()
+    assert(not AzerothOperatorAutoStart and events.BAG_UPDATE_DELAYED and observer.scripts.OnEvent)
+    remember:click(); refresh:click()
+    assert(AzerothOperatorAutoStart=="Fights")
+    meter:click()
+    assert(not AzerothOperatorAutoStart)
+    login("Fights")
+    remember:click(); tick()
+    assert(not observer.scripts.OnEvent and not next(events))
+    login("Both"); manual:click(); tick()
+    assert(observer.scripts.OnEvent and not next(events) and AzerothOperatorAutoStart=="Fights")
+    meter:click()
+    local previous=AzerothOperatorExport
+    locked=true; login("Both"); tick(); locked=false
+    assert(observer.scripts.OnEvent and not next(events) and AzerothOperatorExport==previous)
+    meter:click(); remember:click()
+    assert(not AzerothOperatorAutoStart)
+    AzerothOperatorMeterReady=nil
+    login("Both"); tick()
+    assert(events.BAG_UPDATE_DELAYED and not observer.scripts.OnEvent and wallet==paid)
+    refresh:click(); remember:click()
+    assert(not next(events) and not AzerothOperatorAutoStart)
     CreateFrame,C_Item.DoesItemExist=original,exists
     AzerothOperatorMeterReady,CombatLogGetCurrentEventInfo,UnitAffectingCombat=nil,nil,nil
 end

@@ -24,7 +24,7 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
 
 1. Click the movable **Azeroth** button in Forever. Choose **Start bags + fights**
    for inventory refresh and combat records. Choose **Start inventory refresh**
-   for inventory alone, or **Capture now** for one export. Hover over
+   for inventory alone, or **Capture now** for one export. Click **Remember** to resume active features on this character after login or reload. Hover over
    the controls for help. [In-game behaviour](forever-auto-inventory.md).
 2. Click **Next turn-in** for one TomTom direction from the current quest log.
    A second click after hand-in examines the new log. No script moves the

@@ -23,8 +23,12 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.87.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.88.0-dev').items():
                 (stage/name).write_bytes(data)
+            toc=(stage/'AzerothOperator.toc').read_text()
+            self.assertIn('## SavedVariablesPerCharacter: AzerothOperatorAutoStart\n',toc)
+            self.assertIn('## SavedVariables: AzerothOperatorExport\n',toc)
+            self.assertNotIn(b'AzerothOperatorAutoStart',render_entries('forever','live',16000,'test')['AzerothOperator.toc'])
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
             observer=subprocess.run([str(lua),str(ROOT/'tests/forever_fight_events.lua')],
@@ -78,6 +82,10 @@ class InventoryRefresh(unittest.TestCase):
                 return reviewCodes(d.marks,items)
             })()''',review)
             self.assertEqual(len(full),241)
+            reload = subprocess.run([str(lua),str(fixture),plan_code,full,'combat-reload'],
+                                    cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
+                                    capture_output=True,timeout=10)
+            self.assertEqual(reload.returncode,0,reload.stderr)
             result = subprocess.run([str(lua),str(fixture),plan_code,full],
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)

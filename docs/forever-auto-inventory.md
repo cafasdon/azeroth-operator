@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.87.0-dev · interface 16001
+16 December 2026 · 0.88.0-dev · interface 16001
 
 **Talent path**. Plan points in Character or preview a path from Sim in Character.
 Use **Copy talent path**, then paste into **Azeroth → Route book** and click **Load**.
@@ -46,6 +46,22 @@ are on. The individual controls still work. If one is already on, the
 combined button offers to add the other. It keeps the existing session.
 If one cannot start, check the feedback above the buttons. A failed
 start leaves a previously active feature on.
+
+**Remember** saves the active features for this character only. Start one
+or both, then click **Remember** beside **Close**. The label shows **Auto: Bags**,
+**Auto: Fights** or **Auto: Both**. Click it again to forget the choice
+without stopping this session. To change your selection, forget it, adjust
+the active features and click **Remember** again. Stopping one feature
+also removes it from auto-start. Manual captures remove inventory refresh.
+
+Auto-start is off by default. The game saves the selection on logout or reload.
+The add-on waits five seconds after world entry, and waits for combat to end.
+If one feature cannot start, the other can still run. Check the menu and retry
+the failed feature manually. Your saved choice remains for the next session.
+An inventory start replaces the previous export without wallet information.
+The first valid fight replaces the earlier session. The only new
+[per-character setting](https://warcraft.wiki.gg/wiki/Saved_Variables)
+is the mode. The character export and fight history retain their existing locations.
 
 With **AzerothOperatorRewards** enabled, select **Start inventory refresh**
 and leave the merchant goods tab open for at least half a second outside

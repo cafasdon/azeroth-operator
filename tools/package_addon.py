@@ -66,7 +66,7 @@ Collectors.lua
 Core.lua
 """
     if gear_panel:
-        toc = toc.replace("Adapter.lua\n","## OptionalDeps: AzerothOperatorMeter, AzerothOperatorRewards\nAdapter.lua\n")
+        toc = toc.replace("Adapter.lua\n","## OptionalDeps: AzerothOperatorMeter, AzerothOperatorRewards\n## SavedVariablesPerCharacter: AzerothOperatorAutoStart\nAdapter.lua\n")
     if not local_only:
         toc += """MacroOperations.lua
 BindingOperations.lua

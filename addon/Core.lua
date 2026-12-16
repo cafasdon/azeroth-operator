@@ -208,7 +208,7 @@ end
 
 local function stopInventory() end
 function AO.Capture(includeWallet)
-    stopInventory()
+    stopInventory(true)
     return capture(includeWallet)
 end
 
@@ -224,10 +224,20 @@ local function manualExport(message)
 end
 
 if AO.family == "forever" then
-    -- Session-only permission. No persistent toggle or background disk writes.
+    -- Only explicit Remember clicks persist a mode. Never save wallet permission.
+    local function preference()
+        local mode=AzerothOperatorAutoStart
+        if mode=="Bags" or mode=="Fights" or mode=="Both" then return mode end
+    end
+    local function forget(part)
+        local mode=preference()
+        if mode==part then AzerothOperatorAutoStart=nil
+        elseif mode=="Both" then AzerothOperatorAutoStart=part=="Bags" and "Fights" or "Bags" end
+    end
     local session, frame
     local function notice(message) print("Azeroth Operator: " .. message) end
-    stopInventory = function()
+    stopInventory = function(manual)
+        if manual then forget("Bags") end
         session = nil
         if frame then frame:UnregisterAllEvents() end
     end
@@ -387,7 +397,7 @@ if AO.family == "forever" then
                 notice("Inventory refresh unavailable. Previous capture retained. Try again outside combat.")
             end
         elseif message == "off" then
-            stopInventory()
+            stopInventory(true)
             notice("Inventory refresh off. Last capture retained.")
         elseif session then
             local status = session.dirty and "pending" or session.failed and "incomplete" or "current session"
@@ -400,7 +410,7 @@ if AO.family == "forever" then
     SlashCmdList.AZEROTHOPERATORINVENTORY = toggle
 
     -- Keep the data path usable even on a client without the expected UI.
-    local function createPanel()
+    local function createPanel(entered)
         if not CreateFrame or not UIParent or InCombatLockdown() then return end
         local panel = CreateFrame("Frame", nil, UIParent)
         panel:Hide()
@@ -469,7 +479,7 @@ if AO.family == "forever" then
             ["Balanced"]="INV_Shield_06", ["Next option"]="INV_Helmet_03",
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
-            ["Start bags + fights"]="INV_Misc_Bag_08",
+            ["Start bags + fights"]="INV_Misc_Bag_08", ["Remember"]="INV_Misc_PocketWatch_01",
             ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01", ["Recipe help"]="Trade_Engineering",
             ["Route book"]="INV_Misc_Book_11", ["Point"]="INV_Misc_Map_01",
         }
@@ -494,7 +504,7 @@ if AO.family == "forever" then
         label(-12, "GameFontNormalLarge", "|TInterface\\Icons\\INV_Misc_Orb_01:18|t  Azeroth Operator")
         local status = label(-40, "GameFontHighlight", "")
         local feedback = label(AO.GearPanel and -354 or -224, "GameFontHighlightSmall", "")
-        label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload the interface or log out to save. Refresh resets each session.")
+        label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload or log out to save. Remember sets auto-start.")
         local function button(parent, y, title, hint, action)
             local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
             b:SetSize(290, 28)
@@ -524,7 +534,7 @@ if AO.family == "forever" then
                 local start = not session
                 toggle(start and "on" or "off")
                 if start and not session then return "Refresh unavailable. Check your inventory and try again." end
-                return session and "Refresh is on for this session." or "Refresh stopped. Last capture retained."
+                return session and "Refresh is on. Use Remember for auto-start." or "Refresh stopped. Last capture retained."
             end)
         local manual = button(panel, -116, "Capture now", "Take one full snapshot without wallet and stop inventory refresh.", function()
             return manualExport("") and "Captured. Inventory refresh is off." or "Capture failed. Previous snapshot retained."
@@ -556,16 +566,16 @@ if AO.family == "forever" then
         local planRow
         if AO.GearPanel then planRow=AO.GearPanel(panel,button,label,feedback) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
-        local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte)
+        local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte,function() forget("Fights") end)
         if planRow then planRow(-394-guideSpace) end
         if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,launcher) end
         local play
         if meter then
             play = button(panel, -432, "Start bags + fights",
-                "This session only. Start inventory refresh without wallet and record your fights locally. The first valid fight replaces earlier sessions. Click again to stop both. Reload or log out to save.", function()
+                "Start inventory refresh without wallet and record your fights locally. The first valid fight replaces earlier sessions. Remember starts both next login. Stop both also clears auto-start.", function()
                     if session and meter.active() then
-                        stopInventory()
-                        meter.stop()
+                        stopInventory(true)
+                        meter.stop(true)
                         return "Both stopped. Reload or log out to save."
                     end
                     if AzerothOperatorMeterReady~=true then return "Enable Azeroth Operator Meter and restart the game." end
@@ -604,6 +614,56 @@ if AO.family == "forever" then
                 GameTooltip:Show()
             end)
         end
+        local remember
+        if meter then
+            remember=button(panel,-296-extra-guideSpace,"Remember",
+                "Remember active features for this character. On login or reload, inventory refresh replaces the last export without wallet. The first new fight replaces earlier sessions. Click again to forget without stopping.",function()
+                    if preference() then
+                        AzerothOperatorAutoStart=nil
+                        return "Auto-start off. Active features stay on this session."
+                    end
+                    if not session and not meter.active() then return "Start inventory refresh or record fights first." end
+                    AzerothOperatorAutoStart=session and (meter.active() and "Both" or "Bags") or "Fights"
+                    return "Auto-start saved for this character. Click Auto to forget."
+                end)
+            for i,b in ipairs({remember,close}) do
+                b:SetSize(142,28)
+                b:ClearAllPoints()
+                b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,-296-extra-guideSpace)
+            end
+            -- SavedVariables are available by world entry. Run only once per UI load.
+            local pending
+            local function resume()
+                local mode=preference()
+                if not pending or not mode or (pending~="Both" and pending~=mode) then return end
+                if InCombatLockdown() then
+                    panel:RegisterEvent("PLAYER_REGEN_ENABLED")
+                    return
+                end
+                panel:UnregisterAllEvents()
+                pending=nil
+                if mode~="Bags" and not meter.active() and not pcall(meter.start) then
+                    notice("Fight recorder unavailable. Check the Meter add-on.")
+                end
+                if mode~="Fights" and not session and not pcall(enable) then
+                    stopInventory()
+                    notice("Inventory unavailable. Check bags and start refresh again.")
+                end
+                updatePanel()
+            end
+            local function startup(_,event)
+                panel:UnregisterAllEvents()
+                if event=="PLAYER_ENTERING_WORLD" then
+                    pending=preference()
+                    updatePanel()
+                    if not pending then return end
+                end
+                if C_Timer and type(C_Timer.After)=="function" then C_Timer.After(5,resume) end
+            end
+            panel:SetScript("OnEvent",startup)
+            if entered then startup(panel,"PLAYER_ENTERING_WORLD")
+            else panel:RegisterEvent("PLAYER_ENTERING_WORLD") end
+        end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
@@ -611,6 +671,7 @@ if AO.family == "forever" then
             status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. shops .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
             if play then
+                remember:SetText(preference() and "Auto: "..preference() or "Remember")
                 play:SetText(session and meter.active() and "Stop bags + fights"
                     or session and "Add fight recorder" or meter.active() and "Add inventory refresh" or "Start bags + fights")
             end
@@ -619,7 +680,19 @@ if AO.family == "forever" then
         end
         updatePanel()
     end
-    pcall(createPanel)
+    pcall(function()
+        if not InCombatLockdown() then return createPanel() end
+        -- A combat reload can deliver world entry before the menu is safe to build.
+        local gate,entered=CreateFrame("Frame"),false
+        gate:SetScript("OnEvent",function(_,event)
+            if event=="PLAYER_ENTERING_WORLD" then entered=true end
+            if InCombatLockdown() then return end
+            gate:UnregisterAllEvents()
+            pcall(createPanel,entered)
+        end)
+        gate:RegisterEvent("PLAYER_ENTERING_WORLD")
+        gate:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end)
 end
 
 SLASH_AZEROTHOPERATOR1 = "/aoexport"

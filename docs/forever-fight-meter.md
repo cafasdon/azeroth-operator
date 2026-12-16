@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-16 December 2026 · interface 16001 · 0.87.0-dev
+16 December 2026 · interface 16001 · 0.88.0-dev
 
 ## Play
 
@@ -12,7 +12,10 @@ Use **Stop bags + fights** to stop both. Wait for pending captures first.
 The first valid fight replaces records from your previous session.
 
 For the recorder alone, click **Azeroth → Record fights** outside combat. This opts
-in for the current session. Click **Stop fight recorder** to end observation.
+in for the current session. Click **Remember** to resume the active features
+for this character after login or reload. **Stop fight recorder** ends
+observation and removes fights from auto-start. Click **Auto** to forget all
+saved choices without stopping this session.
 The recorder never chooses a target or performs a combat action.
 
 Finish a fight with the same equipment. If refresh is off, take a character capture with the same gear. Reload the interface or log out to save. Refresh the private
