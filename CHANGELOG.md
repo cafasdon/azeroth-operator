@@ -1,5 +1,7 @@
 # Changelog
 
+- Simulated gear trails now prepare a separate TomTom hunt in upgrade or nearby order and group unmapped crafting options by profession.
+
 - Forever 0.77.0-dev follows tracked items, quest supplies and crafting materials in Route book. Live item counts determine when to request the next TomTom stop.
 
 - Forever 0.76.0-dev can follow quest routes in TomTom. It advances after confirmed hand-ins or completed objective groups and waits through combat.

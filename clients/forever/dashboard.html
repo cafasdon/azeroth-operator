@@ -167,7 +167,8 @@ const opts=(entries,chosen)=>entries.map(([val,title])=>`<option value="${esc(va
 const bar=(n,color='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(100,Math.max(0,n))}%;background:${color}"></i></div>`;
 const btn=(label,action,cls='')=>`<button class="${cls}" data-act="${esc(action)}">${esc(label)}</button>`;
 const tag=v=>`<span class="tag">${esc(v)}</span>`;
-const src=s=>{let d=s.detail||{};return ({crafted:(jobs[d.profession===8?165:d.profession===11?197:0]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId,pvp:'PvP',unknown:'No catalogue source'})[s.kind]||s.kind};
+const craftJobs={1:'Alchemy',2:'Blacksmithing',3:'Enchanting',4:'Engineering',5:'Herbalism',6:'Inscription',8:'Leatherworking',9:'Mining',10:'Skinning',11:'Tailoring'};
+const src=s=>{let d=s.detail||{};return ({crafted:(craftJobs[d.profession]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId,pvp:'PvP',unknown:'No catalogue source'})[s.kind]||s.kind};
 const hills=`<svg class="hills" aria-hidden="true" viewBox="0 0 600 180" preserveAspectRatio="xMidYMax slice">
  <defs><linearGradient id="mist"><stop stop-color="#875226" stop-opacity="0"/><stop offset=".43" stop-color="#71411b" stop-opacity=".46"/><stop offset="1" stop-color="#402511" stop-opacity=".8"/></linearGradient>
  <path id="fir" d="M0 0l-5 14 3-1-6 11 5-2-8 13 9-2v7h4v-7l9 2-8-13 5 2-6-11 3 1z"/></defs>
@@ -223,6 +224,14 @@ function targetStatus(id,inventory){
  if(inventory.account_bank?.some(x=>x.id===id))return {found:false,label:'Shared stock recorded'};
  return {found:false,label:inventory.bags&&inventory.equipped?'Not seen in recorded slots':'Inventory incomplete'}
 }
+function gearHuntItems(remaining,stock){
+ const targets=[];
+ for(const [i,{item,index}] of remaining.entries()){
+  if(item.bag!=null||item.choice||targetStatus(item.id,stock).found)continue;
+  targets.push({...item,index,rank:i+1})
+ }
+ return targets
+}
 function trackedOptions(ids,lab,inventory){
  const slots=new Map();
  for(const group of [...(lab.gear||[]),...(lab.crafted||[])]){
@@ -269,23 +278,62 @@ function mappedSource(lead){
 }
 const skippedTargets=new Set();
 let targetVendors=false;
-function trackedRoute(items){
+function trailCraftGroups(items,view,recipes){
+ const groups=new Map();
+ for(const item of items){
+  const entry=view?.slots?.find(s=>s.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
+  const routes=(item.sources||entry?.sources||[]).filter(s=>s.kind==='crafted'&&s.detail?.spellId);
+  const known=recipes.filter(r=>r.output_item_id===item.id&&r.learned===true);
+  if(!routes.length&&!known.length)continue;
+  const jobs=new Set(routes.map(s=>craftJobs[s.detail.profession]||'Check profession'));
+  const job=jobs.size===1?[...jobs][0]:jobs.size?'Multiple professions':'Saved recipes';
+  const ids=[...new Set([...routes.map(s=>s.detail.spellId),...known.map(r=>r.id)])];
+  if(!groups.has(job))groups.set(job,[]);
+  groups.get(job).push({...item,ids})
+ }
+ return groups
+}
+function trailCraftPanel(groups,controls){
+ return [...groups].map(([job,items])=>{
+  const line=m=>m.name+' #'+m.id+' · recipe '+m.ids.join(' or ');
+  const text=[job,...items.map(line)].join('\n');
+  return `<details open><summary>${esc(job)} · ${items.length}</summary>
+   ${items.map(m=>`<p>${esc(line(m))}</p>${recipeActions(m.id)}${controls(m.id)}`).join('')}
+   <div class="craftList">${btn('Copy '+job+' list','copyTrailCraft')}
+   <textarea readonly rows="2" aria-label="${esc(job)} item list">${esc(text)}</textarea><small role="status"></small></div></details>`
+ }).join('')
+}
+function trackedRoute(items,hunt=null){
  if(!items.length)return '';
- const {steps,unmapped}=itemRoute(items,library,L,skippedTargets,targetVendors);
+ const vendors=hunt?hunt.vendors:targetVendors;
+ const {steps,unmapped}=itemRoute(items,library,L,hunt?hunt.skip:skippedTargets,vendors,!!hunt&&!hunt.nearby);
+ const byId=new Map(items.map(m=>[m.id,m]));
+ const crafts=hunt?trailCraftGroups(unmapped.map(m=>byId.get(m.id)),data.views.caster?.levels[L],data.crafts.recipes):new Map();
+ const crafted=new Set([...crafts.values()].flat().map(m=>m.id));
+ const missing=unmapped.filter(m=>!crafted.has(m.id));
+ const controls=id=>{
+  if(!hunt)return '';
+  const item=byId.get(id);
+  return `<div class="row">${btn('View step '+item.rank,'showUpgrade'+item.index)} ${btn('Collected','trailItem'+item.index)}</div>`
+ };
  const lines=steps.map(s=>s.spot[4]).join('\n');
- return `<article id="targetRoute"><div class="pair"><h3>Item hunt · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>${tag('Guide · level '+L)}</div>
- <p>Uncollected items near your saved map first. These are possible sources. Check access, stock and drop rates in game. Shared bank stock stays on the list.</p>
- <div class="tools">${btn(targetVendors?'Include loot and gathering':'Vendors only','huntMode')} ${btn('Reset stops','huntReset')}</div>
+ return `<article id="${hunt?'gearHunt':'targetRoute'}"><div class="pair"><h3>${hunt?'Hunt this set':'Item hunt'} · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>${tag('Guide · level '+L)}</div>
+ <p>${hunt&&!hunt.nearby?'First mapped upgrade in trail order. One stop can cover several pieces.':'Uncollected items near your saved map first.'} These are possible sources. Check access, stock and drop rates in game. Shared bank stock stays on the list.</p>
+ ${hunt?`<div class="pair">${tag((items.length-unmapped.length)+' mapped')} ${tag(crafted.size+' craft options')} ${tag(missing.length+' to check')}</div>
+ ${bar(100*(items.length-unmapped.length)/items.length)}
+ <small>Missing gear only. Personal stock and quest choices stay off this hunt. Saved targets stay separate. Copy again after route changes.</small>`:''}
+ <div class="tools">${hunt?btn(hunt.nearby?'Use upgrade order':'Prefer nearby sources','huntOrder'):''} ${btn(vendors?'Include loot and gathering':'Vendors only','huntMode')} ${btn('Reset stops','huntReset')}</div>
  ${steps.map(({key,name,spot,items},i)=>`<div class="point"><span class="pin">${i+1}</span><div>
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
- ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>`).join('')}
+ ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>${controls(m.id)}`).join('')}
  <div class="row">${btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
  ${routeBook(steps,'hunt')}
- ${lines?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
+ ${lines&&!hunt?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
  <textarea id="huntPins" aria-label="Item hunt waypoints" readonly rows="3">${esc(lines)}</textarea><small role="status"></small>`:''}
- ${unmapped.length?`<details><summary>No selected stop · ${unmapped.length}</summary>
+ ${crafts.size?`<h3>Crafted pieces</h3><p>Check recipe access and materials. Only learned recipes in the save have a materials button. These pieces have no selected stop.</p>${trailCraftPanel(crafts,controls)}`:''}
+ ${missing.length?`<details><summary>No selected stop · ${missing.length}</summary>
  <p>Check the Guide, recipes, skipped stops or the 64-stop limit.</p>
- ${unmapped.map(m=>`<p>${esc(m.name||'Item')} #${m.id} · ${m.reason||'No matching mapped source'}</p>`).join('')}</details>`:''}</article>`
+ ${missing.map(m=>`<p>${esc(m.name||'Item')} #${m.id} · ${m.reason||'No matching mapped source'}</p>${controls(m.id)}`).join('')}</details>`:''}</article>`
 }
 function targetPanel(){
  if(!trackedIds.length)return '';
@@ -1828,7 +1876,7 @@ function trackGear(button,row,priority,f,t){
   }
   const move=f.trial>=0?talentChanges()[f.trial]:null;
   const build=move?changeLabel(move):f.trial===-2?'Character plan':'Saved build';
-  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set()};
+  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set(),hunt:{skip:new Set(),vendors:false,nearby:false}};
   tab=2;render();$('gearTrail').scrollIntoView()
  }
 }
@@ -1873,6 +1921,7 @@ function gearChecklist(){
  const {priority,steps,checked,plan,effort}=gearTrail;
  const recipes=trailRecipes(),ready=trailBagSteps(plan,checked);
  const remaining=plan?.steps??steps.map((s,index)=>({...s,index})).filter(s=>!checked.has(s.index));
+ const hunt=plan?gearHuntItems(remaining,inventory):[];
  const left=plan?.steps[0]?.index;
  const ordered=[...remaining,...[...checked].map(index=>({...steps[index],index}))];
  const peak=plan?Math.max(1,plan.baseline,...remaining.map(x=>x.dps)):1;
@@ -1891,6 +1940,7 @@ function gearChecklist(){
  <p>These are your estimates. Check access and drop rates in game. A new plan or page reload clears the trail.</p></details>
  <div class="tools">${btn('Save item targets','watchTrail')} ${recipes.length?btn('Plan '+recipes.length+' learned craft'+(recipes.length===1?'':'s'),'trailCraft','go'):''}
  ${btn('Equal effort','trailEqual')} ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
+ ${hunt.length?trackedRoute(hunt,gearTrail.hunt):''}
  <div class="grid">${ordered.map(({item,dps,gain,index:i},position)=>{
   const owned=item.bag!=null,key='i'+item.id;
   const entry=item.sources?{item_id:item.id,sources:item.sources}:view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
@@ -2788,7 +2838,7 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
  }
  return {stock,steps:steps.reverse()}
 }
-function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendorsOnly=false,shops={}){
+function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendorsOnly=false,shops={},priority=null){
  const candidates=new Map(),remaining=new Map(),steps=[],unknown=[];
  for(const m of stock.values()){
   if(m.have==null){unknown.push(m);continue}
@@ -2841,7 +2891,9 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
    const [,zone,x,y]=candidate.spot;
    const local=map===zone;
    const distance=local&&point?(x-point[0])**2+(y-point[1])**2:0;
-   const order=[candidate.shopItem?0:1,local?0:regions[map]&&regions[map]===regions[zone]?1:2,-items.length,
+   // Gear hunts can put the earliest remaining upgrade ahead of proximity.
+   const rankInTrail=priority?Math.min(...items.map(m=>priority.get(m.id))):0;
+   const order=[rankInTrail,candidate.shopItem?0:1,local?0:regions[map]&&regions[map]===regions[zone]?1:2,-items.length,
     items.some(m=>m.method==='Buy from')?0:1,distance,zone,candidate.key];
    if(!best||before(order,rank)){best={...candidate,items};rank=order}
   }
@@ -2855,7 +2907,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
  return {steps,unmapped:[...remaining.values()],unknown}
 }
 // A mapped lead needs the same item ID and, when supplied, the same name.
-function itemRoute(items,guide,level,skip=new Set(),vendors=false){
+function itemRoute(items,guide,level,skip=new Set(),vendors=false,inOrder=false){
  const stock=new Map(),blocked=[];
  for(const item of items){
   const record=guide.records['i'+item.id];
@@ -2864,7 +2916,8 @@ function itemRoute(items,guide,level,skip=new Set(),vendors=false){
   if(reason){blocked.push({...item,reason});continue}
   stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0})
  }
- const route=supplyRoute(stock,guide,level,skip,new Set(),vendors);
+ const priority=inOrder?new Map(items.map((m,i)=>[m.id,i])):null;
+ const route=supplyRoute(stock,guide,level,skip,new Set(),vendors,{},priority);
  return {...route,unmapped:[...route.unmapped,...blocked]}
 }
 const avoidSources=new Set(),collectedSupplies=new Set();
@@ -3413,7 +3466,18 @@ document.addEventListener('click',e=>{
  const n=Number(act.replace(/\D/g,''));
  if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}
  if(act==='priceHistory'){includeHistory=!includeHistory;render();$('prices').scrollIntoView({block:'center'});return}
- if(act==='huntMode'||act==='huntReset'||act.startsWith('huntAvoid')){
+ if(act.startsWith('showUpgrade')){
+  $('upgradeStep'+n)?.scrollIntoView({block:'center'});return
+ }
+ if(act==='huntOrder'||act==='huntMode'||act==='huntReset'||act.startsWith('huntAvoid')){
+  if(e.target.closest('#gearHunt')){
+   const hunt=gearTrail.hunt;
+   if(act==='huntMode')hunt.vendors=!hunt.vendors;
+   if(act==='huntOrder')hunt.nearby=!hunt.nearby;
+   if(act==='huntReset'){hunt.skip.clear();hunt.vendors=hunt.nearby=false}
+   if(act.startsWith('huntAvoid'))hunt.skip.add(act.slice('huntAvoid'.length));
+   render();$('gearHunt').scrollIntoView();return
+  }
   if(act==='huntMode')targetVendors=!targetVendors;
   if(act==='huntReset'){skippedTargets.clear();targetVendors=false}
   if(act.startsWith('huntAvoid'))skippedTargets.add(act.slice('huntAvoid'.length));
@@ -3449,7 +3513,8 @@ document.addEventListener('click',e=>{
   if(act==='trailEqual')gearTrail.effort=[];
   else if(act==='trailReset')checked.clear();
   else if(checked.has(n))checked.delete(n);else checked.add(n);
-  recalculateTrail();render();$('gearTrail').scrollIntoView();return
+  const fromHunt=e.target.closest('#gearHunt');
+  recalculateTrail();render();(fromHunt&&$('gearHunt')||$('gearTrail')).scrollIntoView();return
  }
  if(act==='showGoals'){tab=7;render();$('goals')?.scrollIntoView();return}
  if(act.startsWith('ownedBag-')){
@@ -3497,8 +3562,8 @@ document.addEventListener('click',e=>{
   else manual();
   return
  }
- if(act==='questCopy'||act==='bankCopy'||act==='copySupplies'||act==='supplyPins'||act==='huntPins'){
-  const area=$(act==='questCopy'?'questShopping':act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':act);
+ if(act==='copyTrailCraft'||act==='questCopy'||act==='bankCopy'||act==='copySupplies'||act==='supplyPins'||act==='huntPins'){
+  const area=act==='copyTrailCraft'?e.target.closest('.craftList').querySelector('textarea'):$(act==='questCopy'?'questShopping':act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':act);
   area.select();
   area.nextElementSibling.textContent='Press Ctrl+C to copy';
   navigator.clipboard?.writeText(area.value).then(()=>area.nextElementSibling.textContent='Copied').catch(()=>{});

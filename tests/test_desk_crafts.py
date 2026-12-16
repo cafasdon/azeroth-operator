@@ -93,6 +93,45 @@ class SupplyRouteTests(unittest.TestCase):
         self.assertIn('Copy ordered route',result[4])
         self.assertNotIn('AR3;',result[4])
 
+    def test_trail_prioritises_first_upgrade_and_groups_shared_sources(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const guide={here:1,records:{
+            n1:{name:'Local',spot:['Here',1,4,5,'pin']},
+            n2:{name:'Away',spot:['Away',2,10,20,'pin']},
+            i1:{name:'Boots',links:{'Loot from':['n2']}},
+            i2:{name:'Ring',links:{'Buy from':['n1']}},
+            i3:{name:'Hat',links:{'Buy from':['n2']}}}};
+          const items=[1,2,3].map(id=>({id}));
+          const route=(order,skip=[],vendors=false)=>itemRoute(items,guide,22,new Set(skip),vendors,order);
+          return [route(true).steps.map(s=>s.items.map(i=>i.id)),route(false).steps[0].key,
+            route(true,['n2']).unmapped.map(m=>m.id),route(true,[],true).unmapped.map(m=>m.id),
+            routeBookCode(route(true).steps,'hunt')]
+        })()""",{})
+        self.assertEqual(result[:4],[[[1,3],[2]],'n1',[1,3],[1]])
+        self.assertIn('AR3;2;2,1000,2000,H1:1+H3:1,',result[4])
+
+    def test_trail_filters_stock_and_preserves_step_identity(self):
+        result=js('targetStatus','loadTargets',"""(()=>{
+          globalThis.names={};globalThis.bankLocation=String;const steps=Array.from({length:8},(_,i)=>({
+            index:7-i,item:{id:i+1,bag:i===3?0:null,choice:i===4?1:null}}));
+          const stock={bags:[{id:1}],equipped:[{id:2}],character_bank:[{id:3}],
+            containers:[{id:6}],account_bank:[{id:7}]};
+          return gearHuntItems(steps,stock).map(m=>[m.id,m.rank,m.index])
+        })()""",{})
+        self.assertEqual(result,[[7,7,1],[8,8,0]])
+
+    def test_trail_craft_sources_match_exact_item_and_slot(self):
+        result=js('trailCraftGroups','trailCraftPanel',"""(()=>{
+          globalThis.craftJobs={11:'Tailoring'};
+          const items=[1,2,3,4].map(id=>({id,slot:id,name:'Silk'}));
+          const sources=[{kind:'crafted',detail:{spellId:17,profession:11}}];
+          const choices=[1,2,3].map(item_id=>({item_id,sources,name:item_id===2?'Different':'Silk'}));
+          const view={slots:[{slot:1,choices},{slot:2,choices}]};
+          const recipes=[{output_item_id:4,id:33,learned:true}];
+          return [...trailCraftGroups(items,view,recipes)].map(([name,rows])=>[name,rows.map(m=>[m.id,m.ids])])
+        })()""",{})
+        self.assertEqual(result,[['Tailoring',[[1,[17]]]],['Saved recipes',[[4,[33]]]]])
+
     def test_item_hunt_exact_variant_level_and_alternate_stops(self):
         def point(name,**kw):
             return dict(name=name,spot=['Home',1,10,10,name],**kw)

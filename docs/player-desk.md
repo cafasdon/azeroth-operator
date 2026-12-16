@@ -918,6 +918,24 @@ including collected pieces. With equal times the order maximises the sum of
 intermediate DPS values. When time scores tie, the planner favours
 the path with the highest sum of intermediate DPS values.
 
+**Hunt this set** prepares a separate trip for outstanding targets.
+It skips bag swaps, quest choices, items marked collected and item IDs
+found in saved personal stock. Check shared bank stock and exact variants.
+The first mapped upgrade takes priority. A stop can cover later pieces too.
+Choose **Prefer nearby sources** to favour the current map. Vendor and
+stop filters apply only to this trip. The saved item hunt stays separate.
+
+Use **Copy hunt route** for the mapped pieces. Paste into **Route book**
+and choose **Load → Follow**. After you change effort or mark a piece
+**Collected**, copy the revised route. **View step** shows the simulated
+gain for the original order. Changing the travel order does not change
+the simulated sequence.
+
+**Crafted pieces** groups unmapped alternatives by profession. Copy a
+list to keep the exact item and recipe IDs together. Catalogue entries
+do not confirm recipe access. For learned recipes, use **Plan materials**.
+Check **No selected stop** for other unresolved pieces.
+
 Each step shows the bag position or acquisition leads. **Copy pin** uses
 the same cross-checked NPC waypoints as Gear. The item guide can list
 additional possible sources even when the catalogue has none.
