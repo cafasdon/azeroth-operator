@@ -58,8 +58,18 @@ The offline desk does not include game textures. In **Local map layers**,
 select up to 12 full-map PNG, JPEG or WebP images for the displayed
 map ID. Use a full frame without borders or controls. Switching views
 keeps the same coordinate system. Floors with separate map IDs need
-their own files. Each layer stays in the current page until refresh
-or removal. **Coordinate sketch** opens the untextured reference plot.
+their own files. **Save layers** stores a copy and the selected view for this
+map ID in the current browser profile. Unsaved changes disappear on refresh.
+Use **Remove layers and saved copy** to clear that map. If the browser blocks
+storage, you can still use images in this tab. **Coordinate sketch** opens the untextured reference plot.
+
+Open **Guide → World atlas**. Choose an area and a layer, then search by
+name or ID. **My returns** includes unfinished quests in the log. Select
+**Ready to turn in** for completed objectives only. The atlas uses the
+Guide's reference locations, one representative point per mapped record.
+It lists up to 12 places per page. Copy the page to Route book for matching
+pin numbers. The order uses straight-line distance in map coordinates from
+your saved position in the current area, or names elsewhere.
 
 ## Plan quest objectives in one zone
 

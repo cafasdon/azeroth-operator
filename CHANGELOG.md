@@ -1,5 +1,7 @@
 # Changelog
 
+- Guide now has a searchable World atlas with quest, vendor, gathering, loot and entrance filters. Copy numbered pages to Route book and optionally save local images by map ID in this browser.
+
 - Forever 0.95.0-dev opens the game map from Route book, adds route numbers via HereBeDragons and requests OpenMap centring when available. Desktop route views accept local map images and keep the coordinate sketch optional.
 
 - Plan quest objectives by zone. Select quests, compare alternate spots on a numbered plot and copy the route into the add-on for TomTom.

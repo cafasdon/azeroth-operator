@@ -645,24 +645,91 @@ let tripIndex=0;
 const tripDone=new Set();
 function route(){return gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)}
 const localAtlas=new Map();
-function mapLayers(map,pins,sketch){
+const atlasReads=new Map(),atlasWrites=new Set(),atlasNotes=new Map();
+function atlasStore(map,value){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open('Azeroth.Forever.Atlas',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('layers');
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const db=request.result;
+   try{
+    const tx=db.transaction('layers',value===undefined?'readonly':'readwrite');
+    const store=tx.objectStore('layers');
+    const job=value===undefined?store.get(map):value===null?store.delete(map):store.put(value,map);
+    tx.oncomplete=()=>resolve(job.result);
+    tx.onabort=()=>reject(tx.error)
+   }catch(e){reject(e)}finally{db.close()}
+  }
+ })
+}
+function atlasNotice(map,text){
+ atlasNotes.set(map,text);
+ for(const box of document.querySelectorAll('[data-atlas="'+map+'"]'))box.querySelector('[role=status]').textContent=text
+}
+async function validateAtlas(files){
+  if(files.length>12||files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>16777216))throw Error();
+  for(const f of files){
+   const bitmap=await createImageBitmap(f);
+   const valid=bitmap.width*bitmap.height<=16777216;
+   bitmap.close();
+   if(!valid)throw Error()
+  }
+}
+async function restoreAtlas(map){
+ if(atlasReads.has(map)||localAtlas.has(map))return;
+ const read=Symbol();
+ atlasReads.set(map,read);
+ try{
+  const saved=await atlasStore(map);
+  if(!saved||localAtlas.has(map)||atlasWrites.has(map))return;
+  const {files,index}=saved;
+  if(!Array.isArray(files)||!files.length||files.length>12||!Number.isInteger(index)||!files[index]||
+   files.some(f=>!(f instanceof File)))throw Error();
+  await validateAtlas(files);
+  if(atlasReads.get(map)!==read)return;
+  setAtlas(map,files,index,true)
+ }catch{if(atlasReads.get(map)===read)atlasNotice(map,'Cannot read saved layers. You can still load files for this session.')}
+}
+async function writeAtlas(map,remove){
+ if(atlasWrites.has(map))return;
+ const layer=localAtlas.get(map);
+ if(!layer)return;
+ atlasWrites.add(map);
+ try{
+  const files=[];
+  if(!remove)for(const file of layer.files){
+   files.push(new File([await file.arrayBuffer()],file.name,{type:file.type}))
+  }
+  await atlasStore(map,remove?null:{files,index:layer.index});
+  setAtlas(map,remove?null:files,layer.index,!remove);
+  atlasNotice(map,remove?'Layers removed.':'Saved for this map in this browser.')
+ }catch{
+  if(remove)setAtlas(map,null);
+  atlasNotice(map,remove?'Images cleared from this tab. Could not confirm removal from browser storage.':'Could not save layers. This tab still has your images.')
+ }finally{atlasWrites.delete(map)}
+}
+function mapLayers(map,pins,sketch,connect=true){
  const key=Number(map);
  const layer=localAtlas.get(key);
+ if(!layer)restoreAtlas(key);
  return `<div class="atlas" data-atlas="${key}">
  <div class="atlasView" ${layer?'':'hidden'}><img alt="Local map ${key}" ${layer?'src="'+layer.url+'"':''}>
- <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pins.map(p=>p.x_percent+','+p.y_percent).join(' ')}" stroke="#641c0e" stroke-width="3" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" fill="none"/></svg>
+ <svg ${connect?'':'style="display:none"'} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pins.map(p=>p.x_percent+','+p.y_percent).join(' ')}" stroke="#641c0e" stroke-width="3" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" fill="none"/></svg>
  ${pins.map(p=>`<span class="pin ${p.on?'on':''}" style="left:${p.x_percent}%;top:${p.y_percent}%" title="${esc(p.label)}">${esc(String(p.number))}</span>`).join('')}</div>
  <p><b>World map · #${key}</b><br>Copy the route. In Azeroth → Route book, select Load → Map to see the game map. Numbered pins need TomTom or HereBeDragons.</p>
  <details><summary>Local map layers</summary>
- <small>Select full, uncropped map artwork for this map ID. Each file is a separate view with the same coordinates. Files stay in this tab until refresh.</small>
+ <small>Select full, uncropped map artwork for this map ID. Each file is a separate view with the same coordinates. Select Save layers to keep this set and the current view in this browser. This replaces any saved set for this map ID.</small>
  <input type="file" aria-label="Load local map layers for ${key}" multiple accept="image/png,image/jpeg,image/webp">
- <div class="tools" data-atlas-tabs>${atlasTabs(layer)}</div><small role="status"></small></details>
+ <div class="tools" data-atlas-tabs>${atlasTabs(layer)}</div><small role="status">${esc(atlasNotes.get(key)||"")}</small></details>
  <details><summary>Coordinate sketch</summary>${sketch}</details></div>`
 }
 function atlasTabs(layer){
- return layer?layer.files.map((f,i)=>`<button type="button" data-atlas-layer="${i}" aria-pressed="${i===layer.index}">${esc(f.name)}</button>`).join('')+'<button type="button" data-atlas-clear>Remove layers</button>':''
+ return layer?layer.files.map((f,i)=>`<button type="button" data-atlas-layer="${i}" aria-pressed="${i===layer.index}">${esc(f.name)}</button>`).join('')+'<button type="button" data-atlas-save>Save layers</button><button type="button" data-atlas-clear>Remove layers and saved copy</button>':''
 }
-function setAtlas(map,files,index){
+function setAtlas(map,files,index,saved=false){
+ atlasReads.set(map,null);
+ atlasNotes.set(map,saved?"Saved in this browser.":files?"Unsaved view.":"");
  const old=localAtlas.get(map);
  if(old)URL.revokeObjectURL(old.url);
  const layer=files?{files,index,url:URL.createObjectURL(files[index])}:null;
@@ -672,7 +739,7 @@ function setAtlas(map,files,index){
   view.hidden=!layer;
   if(layer)image.src=layer.url;else image.removeAttribute('src');
   box.querySelector('[data-atlas-tabs]').innerHTML=atlasTabs(layer);
-  box.querySelector('[role=status]').textContent=''
+  box.querySelector('[role=status]').textContent=atlasNotes.get(map)
  }
 }
 document.addEventListener('change',async e=>{
@@ -683,22 +750,21 @@ document.addEventListener('change',async e=>{
  input.value='';input.disabled=true;
  const status=box.querySelector('[role=status]');
  try{
-  if(files.length>12||files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>16777216))throw Error();
-  for(const f of files){
-   const bitmap=await createImageBitmap(f);
-   const valid=bitmap.width*bitmap.height<=16777216;
-   bitmap.close();
-   if(!valid)throw Error()
-  }
+  await validateAtlas(files)
+  if(atlasWrites.has(+box.dataset.atlas)){status.textContent='Wait for the current save to finish.';return}
   if(box.isConnected)setAtlas(+box.dataset.atlas,files,0)
  }catch{status.textContent='Select up to 12 valid PNG, JPEG or WebP files, each at most 16 MiB and 16 megapixels.'}
  finally{input.disabled=false}
 });
 document.addEventListener('click',e=>{
- const button=e.target.closest('[data-atlas-layer],[data-atlas-clear]');
+ const button=e.target.closest('[data-atlas-layer],[data-atlas-clear],[data-atlas-save]');
  if(!button)return;
  const map=+button.closest('[data-atlas]').dataset.atlas;
- setAtlas(map,button.hasAttribute('data-atlas-clear')?null:localAtlas.get(map).files,+button.dataset.atlasLayer)
+ if(atlasWrites.has(map))return;
+ if(button.hasAttribute('data-atlas-save')||button.hasAttribute('data-atlas-clear')){
+  writeAtlas(map,button.hasAttribute('data-atlas-clear'));return
+ }
+ setAtlas(map,localAtlas.get(map).files,+button.dataset.atlasLayer)
 });
 function searchPlot(stop,spots){
  const points=[stop,...spots],xs=points.map(p=>p.x_percent),ys=points.map(p=>p.y_percent);
@@ -6829,6 +6895,68 @@ function matches(){
  return `<div class="pair"><b>${fmt(list.length)} matches</b><div>${offset?btn('Previous','refPrev'):''} ${offset+pageSize<list.length?btn('Next','refNext'):''}</div></div>
  ${list.slice(offset,offset+pageSize).map(recordButton).join('')||'<p>Try a different name, number or category.</p>'}`;
 }
+function atlasIndex(guide){
+ const zones=new Map();
+ function add(key,record,kinds){
+  const s=record.spot;
+  if(!s||!kinds.length)return;
+  const [name,id,x,y]=s;
+  if(!Number.isInteger(id)||id<=0||id>999999||![x,y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))return;
+  if(!zones.has(id))zones.set(id,{name,id,points:[]});
+  zones.get(id).points.push({key,kinds,label:record.name,ui_map_id:id,x_percent:x,y_percent:y})
+ }
+ for(const [key,r] of Object.entries(guide.records)){
+  if(!r.spot||!['n','o'].includes(key[0]))continue;
+  const l=r.links||{},kinds=[];
+  if(!r.skipVendor&&!r.skipContact&&l.Sells?.length)kinds.push('Vendors');
+  if(!r.skipContact&&l.Starts?.length)kinds.push('Quest givers');
+  if(!r.skipContact&&l.Ends?.length)kinds.push('Return contacts');
+  if(!r.skipContact&&l.Ends?.some(q=>['In log','Ready'].includes(guide.records[q]?.state)))kinds.push('My returns');
+  if(!r.skipContact&&l.Ends?.some(q=>guide.records[q]?.state==='Ready'))kinds.push('Ready to turn in');
+  if(l['Possible contents']?.length)kinds.push('Gathering');
+  if(!r.skipLoot&&l['Possible drops']?.length)kinds.push('Loot');
+  if(l['Quest objective for']?.length)kinds.push('Objectives');
+  add(key,r,kinds)
+ }
+ for(const gate of Object.values(guide.entrances||{}))add('',gate,['Entrances']);
+ return [...zones.values()].sort((a,b)=>Number(b.id===guide.here)-Number(a.id===guide.here)||a.name.localeCompare(b.name))
+}
+function atlasResults(zone,kind,text,origin,offset){
+ const query=text.trim().toLowerCase();
+ const distance=p=>origin?Math.hypot(p.x_percent-origin[0],p.y_percent-origin[1]):0;
+ const rows=zone.points.filter(p=>(!kind||p.kinds.includes(kind))&&
+  (!query||p.label.toLowerCase().includes(query)||p.key.slice(1)===query))
+  .sort((a,b)=>distance(a)-distance(b)||a.label.localeCompare(b.label));
+ return {total:rows.length,points:rows.slice(offset,offset+12).map((p,i)=>({...p,number:i+1}))}
+}
+let atlasZones,atlasMap,atlasKind='',atlasQuery='',atlasOffset=0,atlasOpen=false;
+function atlasPage(zone){
+ const origin=zone.id===library.here?library.origin:null;
+ const {total,points}=atlasResults(zone,atlasKind,atlasQuery,origin,atlasOffset);
+ const sketch=`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Locations in ${esc(zone.name)}">
+ <rect width="100" height="100" fill="#142439" stroke="#84633e"/>
+ ${points.map(p=>`<g transform="translate(${p.x_percent} ${p.y_percent})"><circle r="4" fill="#f7ce86"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${p.number}</text></g>`).join('')}</svg></div>`;
+ return `<div class="pair"><span>${total?atlasOffset+1+'–'+(atlasOffset+points.length)+' of '+total:'No matching places'} · ${origin?'nearest saved position first':'alphabetical'}</span>
+ <div>${atlasOffset?'<button type="button" data-atlas-step="-12">Previous</button>':''}
+ ${atlasOffset+12<total?'<button type="button" data-atlas-step="12">Next</button>':''}</div></div>
+ ${mapLayers(zone.id,points,sketch,false)}
+ ${points.length?`<p>Copy this page to see the same numbers in game. These are reference locations. Check faction, availability and access.</p>
+ ${routeBook(points)}
+ <div class="list">${points.map(p=>`<div class="pair divider"><span><b>${p.number}. ${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)}<br><small>${p.kinds.join(' · ')}</small></span>
+ ${p.key?lookup(p.key,'Guide')+' '+btn('Copy pin','vendorRef'+p.key):routeBook([p])}</div>`).join('')}</div>`:''}`
+}
+function fieldAtlas(){
+ atlasZones??=atlasIndex(library);
+ if(!atlasZones.length)return '';
+ const zone=atlasZones.find(z=>z.id===atlasMap)||atlasZones[0];
+ atlasMap=zone.id;
+ const kinds=[...new Set(zone.points.flatMap(p=>p.kinds))].sort();
+ return `<details id="fieldAtlas" ${atlasOpen?'open':''}><summary>World atlas · ${atlasZones.length} mapped areas</summary>
+ <div class="tools"><label>Area<select id="atlasMap">${opts(atlasZones.map(z=>[z.id,z.name+' #'+z.id+(z.id===library.here?' · saved zone':'')]),zone.id)}</select></label>
+ <label>Layer<select id="atlasKind">${opts([['','All places'],...kinds.map(k=>[k,k])],atlasKind)}</select></label>
+ <label class="grow">Place or NPC ID<input type="search" id="atlasQuery" value="${esc(atlasQuery)}"></label></div>
+ <div id="atlasPage">${atlasPage(zone)}</div></details>`
+}
 function reference(){
  entries??=Object.entries(book).sort((a,b)=>a[1].name.localeCompare(b[1].name));
  if(!entries.length)return '<section><h2>Reference unavailable</h2><p>Check the local Forever world file.</p></section><div id="goals">'+milestones()+'</div>';
@@ -6842,6 +6970,7 @@ function reference(){
  <div class="tools"><label class="grow">Search<input id="findRef" type="search" placeholder="Light Leather, 2320, Ashenvale…" value="${esc(searchText)}"></label>
  <label>Show<select id="scope">${opts(filters,scope)}</select></label></div>
  <small>Reference leads only. Check access, faction, quest choices and availability in game.</small></section>
+ ${fieldAtlas()}
  <section id="refResults">${reading?detail():matches()}</section><div id="goals">${milestones()}</div>`;
 }
 function detail(){
@@ -7127,6 +7256,25 @@ document.addEventListener('submit',e=>{
   else manualPrices.set(id,el.valueAsNumber)
  }
  render();$('prices').scrollIntoView({block:'center'})
+});
+document.addEventListener('toggle',e=>{
+ if(e.target.id==='fieldAtlas'&&e.target.isConnected)atlasOpen=e.target.open
+},true);
+document.addEventListener('input',e=>{
+ if(!['atlasMap','atlasKind','atlasQuery'].includes(e.target.id))return;
+ atlasOffset=0;atlasOpen=true;
+ if(e.target.id==='atlasMap'){
+  atlasMap=+e.target.value;atlasQuery='';atlasKind='';
+  $('fieldAtlas').outerHTML=fieldAtlas();$('atlasMap').focus({preventScroll:true});return
+ }
+ atlasKind=$('atlasKind').value;atlasQuery=$('atlasQuery').value;
+ $('atlasPage').innerHTML=atlasPage(atlasZones.find(z=>z.id===atlasMap))
+});
+document.addEventListener('click',e=>{
+ const step=e.target.closest('[data-atlas-step]');
+ if(!step)return;
+ atlasOffset+=Number(step.dataset.atlasStep);
+ $('atlasPage').innerHTML=atlasPage(atlasZones.find(z=>z.id===atlasMap))
 });
 document.addEventListener('change',e=>{
  const input=e.target.closest('[data-zone-quest]');

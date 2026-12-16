@@ -5,6 +5,28 @@ from tests.test_desk_models import js
 
 
 class GuideTests(unittest.TestCase):
+    def test_atlas_roles_maps_and_pages(self):
+        links={'Sells':['i1'],'Ends':['q1'],'Starts':['q1'],'Possible drops':['i2']}
+        records={'q1':dict(state='Ready'),'q2':dict(state='In log'),'q3':dict(state='Failed'),
+                 'n1':dict(name='Guard',spot=['Keep',2,10,10],links=links,skipContact=True),
+                 'n2':dict(name='Trader',spot=['Keep',2,70,70],links=links,skipLoot=True),
+                 'n3':dict(name='Inn',spot=['Keep',2,20,20],links={'Ends':['q2']}),
+                 'n4':dict(name='Scout',spot=['Keep',2,30,30],links={'Ends':['q3']}),
+                 'n5':dict(name='Outside',spot=['Keep',3,-1,1],links=links),
+                 'n6':dict(name='Blocked',spot=['Keep',3,1,1],links={'Sells':['i1']},skipVendor=True)}
+        for i in range(13):
+            records['o'+str(i)]=dict(name='Ore',spot=['Keep',1,i,0],links={'Possible contents':['i1']})
+        fixture=dict(records=records,here=2,entrances={'a':dict(name='Gate',spot=['Keep',1,0,0])})
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const zones=atlasIndex(d),[a,b]=zones;
+            const keys=(kind,query='')=>atlasResults(a,kind,query,[20,20],0).points.map(p=>p.key);
+            const last=atlasResults(b,'Gathering','ORE',[0,0],12);
+            return [zones.map(z=>z.id),keys('My returns'),keys('Ready to turn in'),keys('Loot'),
+                    keys('Vendors'),keys('Quest givers','2'),keys('Loot','absent'),
+                    last.total,last.points.map(p=>[p.key,p.number]),atlasResults(b,'Entrances','',null,0).total]
+        })()""",fixture)
+        self.assertEqual(result,[[2,1],['n3','n2'],['n2'],['n1'],['n2'],['n2'],[],13,[['o12',1]],1])
+
     def test_criterion_identity_and_sources(self):
         from tools.desk_library import attach_criteria
         todo=[dict(id=8,index=i) for i in range(1,6)]
