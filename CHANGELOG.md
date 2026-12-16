@@ -1,5 +1,7 @@
 # Changelog
 
+- Spell forecasts show assumed mana, accept extra mana and intellect, and chart where selected or higher ranks gain the lead.
+
 - Sim previews higher spell ranks through level 60 and compares their mana costs and damage across fight lengths and planned talent steps.
 
 - Armoury Sim compares up to five future talent points across outfit profiles within your new-item limit and previews the path in Character.

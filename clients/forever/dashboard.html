@@ -1039,6 +1039,23 @@ function rankChoices(reference,priority,level){
  return priority.map(s=>reference.filter(x=>x.name===s.name&&x.level<=level)
   .map(x=>rankAtLevel(x,level)).sort((a,b)=>b.rank-a.rank))
 }
+function* rankManaBands(selected,highest,f,t,limit=600){
+ // Higher mana may change which spell consumes a shared cooldown. Test every
+ // whole point rather than assuming the advantage grows monotonically.
+ const bands=[];
+ for(let extra=0;extra<=limit;extra++){
+  const plan={...f,mana:f.mana+extra};
+  const a=fightScore(selected,plan,t).dps,b=fightScore(highest,plan,t).dps;
+  const winner=Math.sign(b-a),prev=bands.at(-1);
+  if(prev&&prev.winner===winner)prev.end=extra;
+  else bands.push({start:extra,end:extra,winner,a,b});
+  yield extra
+ }
+ return bands
+}
+function projectedMana(mana,flat,intellect,t){
+ return mana+flat+intellect*15*(1+.02*t.knowledge)
+}
 function* rankForecast(reference,priority,level,f,t){
  const groups=rankChoices(reference,priority,level);
  const selected=groups.map((g,i)=>g.find(x=>x.id===priority[i].id&&x.learned));
@@ -2488,16 +2505,58 @@ function armTargets(lab,views,level){
  }
  return targets
 }
+function bindManaBands(host,current,highest,setup,t,limit,rerun){
+ const panel=document.createElement('div');
+ panel.innerHTML=`<h3>How much mana changes the result?</h3>
+ <p>Compare selected and highest ranks from ${fmt(setup.mana)} to ${fmt(setup.mana+limit)} full mana. Each test adds one point and keeps the same fight.</p>
+ <button type="button">Find mana ranges</button><div aria-live="polite"></div>`;
+ host.append(panel);
+ const button=panel.querySelector('button'),out=panel.querySelector('div');
+ let active=null;
+ button.onclick=()=>{
+  if(active){active=null;out.textContent='Search stopped.';button.textContent='Find mana ranges';return}
+  const job=active=rankManaBands(current.order,highest.order,setup,t,limit);
+  button.textContent='Stop search';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   do{
+    const step=job.next();
+    if(step.done){show(step.value);return}
+    if(performance.now()>=until){out.textContent=(step.value+1)+' / '+(limit+1)+' mana values';setTimeout(advance,0);return}
+   }while(true)
+  }
+  advance()
+ };
+ function show(bands){
+  active=null;button.hidden=true;
+  const colour=w=>w>0?'var(--sky)':w<0?'var(--gold)':'#958d85';
+  const label=w=>w>0?'Highest ranks':w<0?'Selected ranks':'Tie';
+  const range=b=>'+'+b.start+(b.start===b.end?'':' to +'+b.end);
+  const first=bands.find(b=>b.winner>0);
+  out.innerHTML=`<p>${first?first.start?'Highest ranks first lead at +'+first.start+' mana ('+fmt(setup.mana+first.start)+' total).':'Highest ranks already lead.':'Highest ranks never lead in this range.'}</p>
+   <div style="display:flex;height:18px;border:1px solid #9b793d">${bands.map(b=>`<span title="${range(b)} · ${label(b.winner)}" style="flex:${1+b.end-b.start};background:${colour(b.winner)}"></span>`).join('')}</div>
+   <div class="pair"><small>+0 mana</small><small>+${limit} mana</small></div>
+   <small>Gold · selected ranks. Blue · highest ranks. Grey · tie. Select a range to test all rank combinations at its start.</small>
+   <div class="list">${bands.map(b=>`<div class="pair"><button type="button" data-extra="${b.start}">${range(b)} mana</button>
+    <span style="color:${colour(b.winner)}">${label(b.winner)}${b.winner?' · '+difference(Math.abs(b.b-b.a))+' DPS at start':''}</span></div>`).join('')}</div>`;
+  for(const control of out.querySelectorAll('[data-extra]'))control.onclick=()=>rerun(+control.dataset.extra)
+ }
+}
 function bindRankForecast(host,priority,f,t,row,label){
  const reference=data.lab.forecast;
  if(!reference?.length||L>=60)return;
  const pending=reference.filter(x=>!x.learned&&priority.some(s=>s.name===x.name));
- const setup={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
+ const baseline={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
  const panel=document.createElement('article');
  panel.dataset.rankForecast='';
  panel.innerHTML=`<h3>Spell ranks · ${label}</h3>
- <p>Preview later ranks of the selected spells. Gear, mana, talents, spell order and fight settings stay fixed. Check training requirements in game.</p>
+ <p>Preview later ranks of the selected spells. Gear, talents, spell order and fight settings stay fixed. Check training requirements in game.</p>
+ <p class="gold">${data.lab.mana===f.mana?'Saved mana':!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} · gear change ${signed(row.mana-f.mana)} · ${fmt(row.mana)} full mana</p>
+ <small>Optional growth assumptions. Add flat mana and intellect separately. Each extra intellect adds 15 mana before Ancestral Knowledge. Assumes more than 20 intellect.</small>
  <div class="tools"><label>Preview level<select>${opts(Array.from({length:61-L},(_,i)=>[L+i,L+i]),pending[0]?.level??60)}</select></label>
+ <label>Extra mana<input data-flat type="number" required min="0" max="100000" step="1" value="0"></label>
+ <label>Extra intellect<input data-int type="number" required min="0" max="5000" step="1" value="0"></label>
  <button type="button" class="go">Compare ranks</button></div>
  <div data-rank-list></div><div aria-live="polite" data-rank-result></div>`;
  host.append(panel);
@@ -2512,13 +2571,18 @@ function bindRankForecast(host,priority,f,t,row,label){
     <span>${fmt(modifiedSpell(old,t).cost)} → ${fmt(modifiedSpell(x,t).cost)} mana</span></div>`
   }).join('')
  }
+ const flat=panel.querySelector('[data-flat]'),intellect=panel.querySelector('[data-int]');
  list();select.onchange=list;
+ flat.oninput=intellect.oninput=()=>{out.textContent=''};
  let active=null;
- function reset(){active=null;select.disabled=false;start.textContent='Compare ranks'}
+ function reset(){active=null;select.disabled=flat.disabled=intellect.disabled=false;start.textContent='Compare ranks'}
  start.onclick=()=>{
   if(active){reset();out.textContent='Comparison stopped.';return}
+  if(!flat.reportValidity()||!intellect.reportValidity())return;
+  const setup={...baseline,mana:projectedMana(row.mana,flat.valueAsNumber,intellect.valueAsNumber,t)};
+  out.textContent='Comparing ranks…';
   const job=active=rankForecast(reference,priority,+select.value,setup,t);
-  select.disabled=true;start.textContent='Stop comparison';
+  select.disabled=flat.disabled=intellect.disabled=true;start.textContent='Stop comparison';
   function advance(){
    if(!panel.isConnected||active!==job)return;
    const until=performance.now()+12;
@@ -2529,7 +2593,7 @@ function bindRankForecast(host,priority,f,t,row,label){
     if(!step.value){out.textContent='No matching saved ranks.';return}
     const {current,highest,best,count}=step.value;
     const peak=Math.max(1,best.dps,row.dps);
-    out.innerHTML=`<p>${fmt(count)} rank combinations · ${fmt(row.dps)} DPS at saved level ${L}</p>
+    out.innerHTML=`<p>${fmt(count)} rank combinations · ${fmt(setup.mana)} preview mana · ${fmt(row.dps)} DPS at saved level ${L}</p>
     ${[['Selected ranks',current],['Highest ranks',highest],['Best tested ranks',best]].map(([name,r])=>`<div class="pair"><b>${name}</b><b>${fmt(r.dps)} DPS</b></div>
     ${bar(100*r.dps/peak,r===best?'var(--mint)':'var(--sky)')}
     <small>${r.order.map(x=>esc(x.name)+' R'+x.rank+(x.learned?'':' (projected)')).join(' → ')}</small>`).join('')}
@@ -2543,6 +2607,9 @@ function bindRankForecast(host,priority,f,t,row,label){
      return `<div class="pair"><b>${seconds}s</b><span>${fmt(a)} → ${fmt(b)} DPS <b class="${b>a?'mint':b<a?'neg':''}">(${difference(b-a)})</b></span></div>
       ${bar(100*a/top,'var(--gold)')}${bar(100*b/top,'var(--sky)')}`
     }).join('')}`:''}`;
+    if(flat.valueAsNumber<100000&&highest.order.some((s,i)=>s.id!==current.order[i].id))bindManaBands(out,current,highest,setup,t,Math.min(600,100000-flat.valueAsNumber),extra=>{
+     flat.value=flat.valueAsNumber+extra;start.click();panel.scrollIntoView({block:'start'})
+    });
     return
    }while(performance.now()<until);
    setTimeout(advance,0)
@@ -2761,6 +2828,7 @@ function armResults(box,lab,priority,f,t,saved){
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
  ${targets.length||lab.bags.options.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
+ <p class="gold">${data.lab.mana===f.mana?'Saved mana':!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
  <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
  <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
  <div class="tools"><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>

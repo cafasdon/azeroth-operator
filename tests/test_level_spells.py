@@ -59,6 +59,24 @@ class RankForecastTests(unittest.TestCase):
         self.assertEqual({x['id'] for x in level_spells.profile(snapshot)['forecast']},{915,943})
         self.assertEqual(level_spells.profile(save())['forecast'],[])
 
+    def test_mana_bands_cover_every_point_including_reversals(self):
+        lab=level_spells.profile(save(915))
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({'Ancestral Knowledge':2},{});
+          const f={seconds:60,mana:116,distance:0,power:0,buff:0,vulnerability:0,crit:0,miss:0,mp5:0};
+          const [high,low]=rankChoices(d.forecast,d.spells,26)[0];
+          const job=rankManaBands([low],[high],f,t);
+          let step;do{step=job.next()}while(!step.done);
+          return [step.value,projectedMana(116,20,10,t),low.direct.base,high.direct.base]
+        })()""",lab)
+        bands,mana,low,high=result
+        self.assertEqual(mana,292)
+        # No regeneration, no movement and enough time to exhaust all 716 mana.
+        self.assertGreater(len(bands),3)
+        actual=[band['winner'] for band in bands for _ in range(band['start'],band['end']+1)]
+        delta=[n//85*high-n//60*low for n in range(116,717)]
+        self.assertEqual(actual,[(x>0)-(x<0) for x in delta])
+
     def test_rank_cost_can_reverse_winner(self):
         lab=level_spells.profile(save(915))
         rows=js('castSequence','spellTalents',"""[25,26,26].map((level,i)=>{

@@ -128,7 +128,15 @@ The result is an estimate for the selected scenario. Confirm item requirements i
 In Sim, use **Spell ranks** on the top set or on a selected Armoury outfit. Select a level and **Compare ranks**.
 The preview tests every combination of saved ranks and projected higher ranks for the selected spell order.
 It uses the pinned class reference only for spell families already observed. A projected rank never enters the saved spellbook.
-Only damage scaling, spell costs and other rank properties change. Gear, base mana, the selected talents and encounter settings stay fixed.
+By default only damage scaling, spell costs and other rank properties change. Gear, the selected talents and encounter settings stay fixed.
+Sim shows the saved or assumed mana before gear changes. If the save lacks mana, check **Full mana** in Sim before you rely on a recommendation.
+The local WoWSims reference gives level 60 base stats. The preview does not infer a growth curve for earlier levels.
+
+**Extra mana** and **Extra intellect** apply only to the rank preview. Enter the expected gains above the displayed outfit.
+Avoid counting mana from intellect twice. The model assumes more than 20 intellect and adds 15 mana per extra point, adjusted for Ancestral Knowledge.
+If the selected and highest ranks differ, **Find mana ranges** compares them at every whole mana increase from zero through 600, subject to the input limit.
+The lead can change more than once. Select a range to compare all rank combinations at its first mana value.
+The range colours describe the two displayed choices only. Mixed ranks may beat both.
 For single fights, the bars compare selected and highest ranks across four durations. Each row uses its own scale.
 
 ### Find a complete spell outfit
