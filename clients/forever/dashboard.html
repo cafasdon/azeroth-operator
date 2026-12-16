@@ -1020,8 +1020,7 @@ function pullSequence(priority,f,t,detail=false){
  return {dps:damage/time,elapsed:state.lastEnd/1000,damage,pulls}
 }
 function restTrial(priority,f,t,gap){
- const mix=f.mix.map(row=>({...row,gap}));
- const run=pullSequence(priority,{...f,gap,mix},t,true);
+ const run=pullSequence(priority,fixedBreak(f,gap),t,true);
  return {gap,rate:run.damage/run.elapsed,damage:run.damage,elapsed:run.elapsed,
   empty:run.pulls.filter(p=>!p.events.length).length,mana:run.pulls.at(-1).mana}
 }
@@ -1640,6 +1639,47 @@ function keepProfiles(profiles,rows){
   const key=[row.mana,row.power,row.mp5,row.trinketActive].join('/'),old=profiles.get(key);
   if(!old||swapOrder(row.set.items,old.set.items)<0)profiles.set(key,row)
  }
+}
+function fixedBreak(f,gap){
+ return {...f,gap,fixedRest:1,mix:f.mix.map(row=>({...row,gap}))}
+}
+function restGearSearch(priority,f,t,report,owned,stream=null){
+ const profiles=new Map();
+ if(!stream){
+  keepProfiles(profiles,owned.rows);
+  keepProfiles(profiles,report.profiles?.values()||report.rows)
+ }
+ const state={best:[],carried:[],done:0,checked:0,total:stream?null:301*profiles.size};
+ function record(table,gap,row,run){
+  const old=table[gap];
+  if(!old||run.rate>old.rate||run.rate===old.rate&&swapOrder(row.set.items,old.row.set.items)<0)
+   table[gap]={...run,row}
+ }
+ function* trials(){
+  const seen=new Map();
+  for(const row of stream?stream.trials:profiles.values()){
+   if(!row){yield;continue}
+   const {mana,power,mp5,trinketActive,set}=row;
+   if(stream){
+    const key=[mana,power,mp5,trinketActive].join('/');
+    const old=seen.get(key);
+    if(old&&swapOrder(old,set.items)<=0){yield;continue}
+    if(seen.size>=4096)seen.clear();
+    seen.set(key,set.items)
+   }
+   state.checked++;
+   const setup={...f,mana,power,mp5,trinketActive};
+   const carried=set.items.every(x=>x.bag!=null);
+   for(let gap=0;gap<=300;gap++){
+    const run=restTrial(priority,setup,t,gap);
+    record(state.best,gap,row,run);
+    if(carried)record(state.carried,gap,row,run);
+    state.done++;
+    yield
+   }
+  }
+ }
+ return {state,trials:trials()}
 }
 function jointSearch(spells,f,t,report,owned,widePool=null){
  // A fixed-order loser can still win with another spell rank or priority.
@@ -3002,7 +3042,10 @@ function runSpells(form){
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>(report.targets?'':recipeActions(x.id))+(book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'')).join('')}</div>
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
- if(chain)bindRestSearch(box,priority,f,setup,t,chain,best===current,wide);
+ if(chain){
+  bindRestSearch(box,priority,f,setup,t,chain,best===current,wide);
+  bindGearPace(box,priority,f,t,chain,report,owned,wide?widePool:null)
+ }
  bindDamageTrials(box,priority,f,t,leaders);
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  for(const button of box.querySelectorAll('[data-single-route]'))trackGear(button,report.targets[button.dataset.singleRoute].winner,priority,f,t);
@@ -3013,9 +3056,84 @@ function runSpells(form){
  if(report.pairLimit)box.querySelector('[data-wide]').onclick=startWide
  }
 }
+function bindGearPace(box,priority,f,t,chain,report,owned,widePool){
+ const button=box.querySelector('[data-gear-pace]');
+ if(!button)return;
+ const panel=box.querySelector('[data-gear-results]');
+ button.onclick=()=>{
+  button.disabled=true;
+  const {state,trials}=restGearSearch(priority,f,t,report,owned,widePool?.(priority,t));
+  panel.innerHTML='<p role="status"></p><button type="button">Stop search</button>';
+  const stop=panel.querySelector('button');
+  stop.onclick=()=>{
+   panel.textContent='Search stopped. No partial recommendation.';
+   button.disabled=false
+  };
+  function advance(){
+   if(!stop.isConnected)return;
+   const end=performance.now()+14;
+   do{
+    if(trials.next().done){finish();return}
+   }while(performance.now()<end);
+   panel.querySelector('p').textContent=state.done.toLocaleString()+
+    (state.total?' / '+state.total.toLocaleString():'')+' simulations · '+state.checked.toLocaleString()+' gear profiles tested';
+   setTimeout(advance,0)
+  }
+  setTimeout(advance,0);
+  function finish(){
+   const {best,carried}=state,win=restLeaders(best).pace,local=restLeaders(carried).pace;
+   const delta=win.rate-chain.damage/chain.elapsed;
+   const line=rows=>rows.map(r=>r.gap+','+(63-59*r.rate/(win.rate||1))).join(' ');
+   panel.innerHTML=`<p class="gold">${delta>0?'Best fixed break gains '+fmt(delta)+' DPS with rests over your current schedule.':'No tested fixed break improves on the current schedule.'}</p>
+    <small>${state.done.toLocaleString()} simulations · same priority, talents and recovery · ties favour shorter breaks</small>
+    <svg role="img" aria-label="Best DPS with rests by break length for all gear and owned gear" viewBox="0 0 300 68" style="width:100%;background:#10202c">
+    <polyline fill="none" stroke="#efbd5b" stroke-width="2.5" points="${line(best)}"/>
+    <polyline fill="none" stroke="#95eaff" stroke-width="1.3" stroke-dasharray="3 2" points="${line(carried)}"/></svg>
+    <div class="pair"><small>0 s</small><small>150 s</small><small>300 s</small></div>
+    <p>Gold · all selected gear. Blue · equipped and bags.</p>
+    <div data-pace-cards></div>
+    <label>Compare gear at <select data-pace-gap>${best.map(r=>`<option value="${r.gap}" ${r===win?'selected':''}>${r.gap} s · ${fmt(r.rate)} DPS</option>`).join('')}</select></label>
+    <div data-pace-inspect></div>`;
+   const card=(parent,r,title)=>{
+    const node=document.createElement('article');
+    node.innerHTML=`<h3>${title} · ${r.gap} s rest</h3>
+     <p>${fmt(r.rate)} DPS with rests · ${fmt(r.damage)} damage in ${fmt(r.elapsed)} s</p>
+     <p>${r.row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')||'As equipped'}</p>
+     <div class="tools"><button type="button" data-rest-apply="${r.gap}">Use ${r.gap} s rests</button>
+     ${r.row.set.items.length?'<button type="button" data-pace-route>Track set in Routes</button>':''}</div>`;
+    parent.append(node);
+    trackGear(node.querySelector('[data-pace-route]'),r.row,priority,fixedBreak(f,r.gap),t)
+   };
+   const pair=(parent,a,b)=>{
+    parent.replaceChildren();
+    card(parent,a,'Best selected gear');
+    if(a.gap!==b.gap||swapOrder(a.row.set.items,b.row.set.items))card(parent,b,'Best owned gear');
+    else parent.insertAdjacentHTML('beforeend','<p>You already own this set.</p>')
+   };
+   pair(panel.querySelector('[data-pace-cards]'),win,local);
+   panel.querySelector('[data-pace-gap]').onchange=e=>{
+    const gap=+e.target.value;
+    pair(panel.querySelector('[data-pace-inspect]'),best[gap],carried[gap])
+   };
+   button.hidden=true
+  }
+ }
+}
 function bindRestSearch(box,priority,f,setup,t,chain,currentBest,wide){
  const button=box.querySelector('[data-rest-search]');
  if(!button)return;
+ box.querySelector('#pullPanel').onclick=e=>{
+   const apply=e.target.closest('[data-rest-apply]');
+   if(!apply)return;
+   const form=$('spellForm'),field=name=>form.elements.namedItem(name);
+   if(field('multi').value==='3')field('fixedRest').value='1';
+   toggleMix(form);
+   field('gap').value=apply.dataset.restApply;
+   form.requestSubmit();
+   if(wide)$('spellResult').querySelector('[data-wide]')?.click();
+   ($('pullPanel')||$('spellResult')).scrollIntoView()
+  };
+
  button.onclick=async()=>{
   const out=box.querySelector('[data-rest-report]');
   button.disabled=true;
@@ -3052,17 +3170,6 @@ function bindRestSearch(box,priority,f,setup,t,chain,currentBest,wide){
   out.querySelector('[data-rest-pick]').onchange=e=>{
    out.querySelector('[data-rest-detail]').innerHTML=show(rows[+e.target.value],'Top set')
   };
-  out.onclick=e=>{
-   const apply=e.target.closest('[data-rest-apply]');
-   if(!apply)return;
-   const form=$('spellForm'),field=name=>form.elements.namedItem(name);
-   if(field('multi').value==='3')field('fixedRest').value='1';
-   toggleMix(form);
-   field('gap').value=apply.dataset.restApply;
-   form.requestSubmit();
-   if(wide)$('spellResult').querySelector('[data-wide]')?.click();
-   ($('pullPanel')||$('spellResult')).scrollIntoView()
-  };
   button.hidden=true
  }
 }
@@ -3080,7 +3187,10 @@ function pullPanel(chain,best,current,priority,f,t){
  ${chain.pulls.length>1?`<article><h3>How long should I rest?</h3>
  <p>Test 0–300 seconds in one-second steps. Keep the same pulls, priorities and recovery rate (${fmt(f.restMana||0)} extra mana/s). Each break has the same length.</p>
  <p>Compare equipped gear and the current top set. Retest to rank gear again with a fixed rest.</p>
- <button type="button" class="go" data-rest-search>Compare rest times</button><div data-rest-report aria-live="polite"></div></article>`:''}
+ <button type="button" class="go" data-rest-search>Compare rest times</button><div data-rest-report aria-live="polite"></div>
+ <h3>Optimise gear and rests together</h3>
+ <p>Test every gear profile in this result at all 301 breaks. Large searches can take time.</p>
+ <button type="button" class="go" data-gear-pace>Search gear and rests</button><div data-gear-results></div></article>`:''}
  <p>Mana before and after each pull with the top set. Cast times start at the first pull.</p>
  <div class="list">${chain.pulls.map((run,i)=>`<div>
  <div class="pair"><b>${run.number?'Fight #'+run.number:'Pull '+(i+1)} · ${run.seconds} s</b><span>${fmt(baseline.pulls[i].dps)} → ${fmt(run.dps)} DPS</span></div>
@@ -5028,7 +5138,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#spellForm,#talentAdvice,[data-rank-forecast],[data-rest-report]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#spellForm,#talentAdvice,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

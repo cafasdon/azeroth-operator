@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim searches gear and rest times together. Compare the best owned and potential sets at each break and track upgrades in Routes.
+
 - Sim compares all 301 whole-second rests between consecutive pulls. Inspect the best pace and retest gear with one click.
 
 - Forever 0.81.0-dev saves a stable maximum for Sim when current mana is unavailable. Quest rewards skips failed quests.

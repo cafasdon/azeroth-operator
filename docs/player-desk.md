@@ -880,6 +880,12 @@ The preview holds gear fixed. **Retest gear** ranks the selected gear pool again
 For recorded pulls this switches to fixed rests and keeps the recorded durations. A different set can win.
 An estimated or fractional schedule can beat every fixed whole-second option.
 
+**Search gear and rests** replays every eligible stat profile in the current result at all 301 breaks.
+It includes sets that did not win at the original rest time. Finish the full gear search first if the quick search omitted pairs.
+The gold line shows the best rate at each break. The blue line uses only equipped and carried gear.
+Inspect a break to compare both sets, use that schedule in Sim or track a set in Routes.
+The search keeps talents, spell priority and recovery assumptions fixed. Stop cancels the search and discards partial results.
+
 ### Compare gear across recorded pulls
 
 Select **Azeroth → Record fights** before combat. After combat, capture

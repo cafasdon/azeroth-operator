@@ -897,6 +897,41 @@ class PullTests(unittest.TestCase):
         self.assertEqual([p['events'][0]['boosted'] for p in result['pulls']],[True,False])
         self.assertAlmostEqual(result['damage'],74*2.2)
 
+    def test_gear_and_break_search_replays_hidden_profiles_and_owned_alternatives(self):
+        spells=level_spells.profile(save(915))['spells']
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={mana:60,seconds:3,multi:2,gap:0,restMana:12,distance:0,power:0,buff:0,
+            vulnerability:0,crit:0,miss:0,mp5:0,mix:[{seconds:3,count:2,gap:0}]};
+          const item=(id,slot,mana,power)=>({id,slot,mana,power,intellect:0,mp5:0});
+          const bags=[item(1,1,60,0),item(2,1,0,10)].map(x=>({...x,bag:0,index:x.id}));
+          const gear=[{slot:5,options:[item(3,5,0,20),item(4,5,0,20)]}];
+          const t=talentEffects({},{}),owned=compareSpells(d,f,t,poolGroups(bags,[]));
+          const report=oneUpgrade(d,f,t,bags,gear,owned);
+          const ids=row=>row.set.items.map(x=>x.id);
+          const check=stream=>{
+            const {trials,state}=restGearSearch(d,f,t,report,owned,stream);
+            for(const _ of trials){}
+            return [state.best,state.carried].map(rows=>rows.map(r=>[ids(r.row),r.rate]))
+          };
+          const quick=check(null),full=check(wideSearch(d,f,t,bags,gear,'single'));
+          const replay=Array.from({length:301},(_,gap)=>{
+            const plan={...f,gap,mix:[{seconds:3,count:2}]};
+            const bag=compareSpells(d,plan,t,poolGroups(bags,[]));
+            const all=oneUpgrade(d,plan,t,bags,gear,bag);
+            return [all,bag].map(r=>[ids(r.rows[0]),r.rows[0].dps*6/(6+gap)])
+          });
+          return [report.rows.map(ids),quick,full,replay]
+        })()""",spells)
+        visible,quick,full,replay=result
+        self.assertNotIn([3,2],visible)
+        self.assertEqual(quick,full)
+        self.assertEqual(quick[0][0][0],[3,1])
+        self.assertEqual(quick[0][5][0],[3,2])
+        for gap,expected in enumerate(replay):
+            for group,(items,rate) in enumerate(expected):
+                self.assertEqual(quick[group][gap][0],items)
+                self.assertAlmostEqual(quick[group][gap][1],rate)
+
     def test_rest_changes_the_optimal_set(self):
         power=dict(id=1,power=10,mana=0,mp5=0,intellect=0)
         mana=dict(id=2,power=0,mana=60,mp5=0,intellect=0)
