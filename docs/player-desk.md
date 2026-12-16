@@ -226,6 +226,19 @@ limit can change the other slots. Select a bar to see the item sources,
 inspect the pieces or send that outfit to Routes. The comparison omits
 limits that do not improve DPS.
 
+### Replace an unavailable upgrade
+
+Select **Skip item** on a catalogue piece in **Best spell outfit** or in a
+routine upgrade row. The search removes that item ID from every slot before
+it groups equal stats. It keeps your bag copies eligible. The routine
+comparison reopens with the same fight settings, repeat counts and target
+share. If possible it shows the same item count or the next lower option.
+Clear **Include** before you skip a pinned piece.
+
+Use **Restore** beside the search controls to bring back one item or
+**Restore all** to clear the list. Skips apply to Best spell outfit searches
+until page reload. They do not change the catalogue or an existing route.
+
 ### Check the mana estimate
 
 Select an item limit under **Find best outfit**. Open **Does the best outfit change with mana?**

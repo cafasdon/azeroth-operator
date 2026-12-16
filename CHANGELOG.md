@@ -1,5 +1,7 @@
 # Changelog
 
+- Skip unavailable catalogue items in Best spell outfit and routine upgrades. The optimiser checks alternatives with the same fight settings. Restore individual items or all exclusions.
+
 - Routine comparisons show how many new pieces deliver a chosen share of the DPS gain. Inspect each alternative and plan it in Routes.
 
 - Sim compares the best owned outfit with potential upgrades for a routine. Review the ordered bag swaps and copy eligible plans to the add-on.

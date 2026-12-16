@@ -320,6 +320,26 @@ class ArmourySimTests(unittest.TestCase):
         self.assertEqual({x['id'] for x in pinned['best']['set']['items']},{10,13})
         self.assertIn('error',self.outfit(targets,limit=1))
 
+    def test_skip_before_profile_grouping_keeps_equal_alternatives_and_owned_items(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const item=(id,slot)=>({id,slot,power:12,intellect:0,mana:0,mp5:0,
+                                  questIds:[],sources:[{kind:'drop'}]});
+          const targets=[item(1,11),item(1,12),item(2,11),item(2,12)];
+          const skipped=new Map([[1,'first'],[3,'bag']]);
+          const bags=[{...item(3,8),bag:0,index:1}];
+          const run=()=>{
+            const stock=outfitStock(targets,bags,{},true,[],skipped);
+            const job=armOutfits(d.spells,d.f,talentEffects({},{}),stock);
+            let step;do{step=job.next()}while(!step.done);
+            return [stock.map(x=>x.id),step.value.best.set.items.map(x=>x.id).sort()]
+          };
+          const without=run();
+          skipped.clear();
+          return [without,run()]
+        })()""",dict(spells=level_spells.profile(save(915))['spells'],
+                     f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result,[[[3,2,2],[2,3]],[[3,1,1,2,2],[1,2,3]]])
+
     def test_owned_stats_replace_catalogue_and_hidden_copies_stay_hidden(self):
         items=js('castSequence','spellTalents',"""(()=>{
           const targets=[1,2,3,4,5].map(id=>({id,slot:id,power:100,sources:[{kind:id===5?'unknown':'drop'}]}));
