@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim can now search one-point talent changes, gear and spell priorities together. Compare the result with the best saved build, use the winning setup in Sim and see its talent choice in Routes.
+
 - Quests now combines missing hand-ins and direct crafting materials into a TomTom route. Players can switch to finished items, try alternate stops and see why a source has no pin.
 
 - The quest shopping list combines selected hand-ins, counts shared stacks once and sends eligible batches to Craft. Players can mark reusable items and include character bank withdrawals.

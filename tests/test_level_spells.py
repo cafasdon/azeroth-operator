@@ -265,6 +265,79 @@ class JointSearchTests(unittest.TestCase):
                     equipped:view(state.equipped),initial:report.rows[0].set.items.map(i=>i.id)}
         })()''',data)
 
+    def test_joint_talents_match_exhaustive_gear_and_rank_search(self):
+        payload=dict(s=level_spells.profile(save(403,915))['spells'],
+                     rules=level_spells.modifiers()['shaman'],
+                     f=dict(mana=60,seconds=10,distance=0,power=0,buff=0,
+                            vulnerability=0,crit=0,miss=0,mp5=0),
+                     bag=dict(id=1,slot=8,bag=0,power=0,mana=120,mp5=0,intellect=0),
+                     target=dict(id=2,slot=1,power=10,mana=0,mp5=0,intellect=0))
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({},d.rules),choices=[{ranks:{Concussion:1}},{ranks:{}}];
+          const bags=[d.bag],owned=compareSpells(d.s.slice(0,1),d.f,t,[bags]);
+          const report=oneUpgrade(d.s.slice(0,1),d.f,t,bags,[{slot:1,options:[d.target]}],owned);
+          const {state,trials}=jointBuildSearch(d.s,d.f,t,report,owned,choices,d.rules);
+          for(const _ of trials){}
+          const expected=[0,0,0];
+          for(const mana of [60,180])for(const power of [0,10])for(const s of d.s){
+            for(const build of [t,...choices.map(c=>talentEffects(c.ranks,d.rules))]){
+              const score=fightScore([s],{...d.f,mana,power},build).dps;
+              if(!power&&mana===60)expected[0]=Math.max(expected[0],score);
+              if(!power)expected[1]=Math.max(expected[1],score);
+              expected[2]=Math.max(expected[2],score)
+            }
+          }
+          return {done:state.done,expected,actual:[state.equipped,state.owned,state.best].map(r=>r.dps),
+            index:state.best.index,gain:state.best.dps-state.saved.best.dps}
+        })()""",payload)
+        self.assertEqual(result['done'],24)
+        self.assertEqual(result['actual'],result['expected'])
+        self.assertEqual(result['index'],0)
+        self.assertGreater(result['gain'],0)
+
+    def test_talent_transfer_rebuilds_intellect_and_keeps_saved_on_ties(self):
+        payload=dict(s=level_spells.profile(save(915))['spells'],
+                     rules=level_spells.modifiers()['shaman'],
+                     f=dict(mana=29,seconds=3,distance=0,power=0,buff=0,
+                            vulnerability=0,crit=0,miss=0,mp5=0),
+                     bag=dict(id=1,slot=8,bag=0,power=0,mana=30,mp5=0,intellect=2))
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({'Ancestral Knowledge':2},d.rules);
+          const options=[{ranks:{'Ancestral Knowledge':1,Concussion:1}}];
+          const evaluate=build=>compareSpells(d.s,d.f,build,[[d.bag]]);
+          const owned=evaluate(t);
+          function run(fail){
+            const {state,trials}=jointBuildSearch(d.s,d.f,t,owned,owned,options,d.rules,build=>{
+              const rows=evaluate(build);
+              return fail?null:{owned:rows,report:rows}
+            });
+            for(const _ of trials){}
+            return [state.best.index,state.equipped.index,state.best.dps,state.error]
+          }
+          return [run(false),run(true)]
+        })()""",payload)
+        self.assertEqual(result[0][:2],[-1,-1])
+        self.assertAlmostEqual(result[0][2],74/3)
+        self.assertIn('limit',result[1][3])
+
+    def test_joint_tie_does_not_track_a_hidden_swap(self):
+        payload=dict(s=level_spells.profile(save(915))['spells'],
+                     rules=level_spells.modifiers()['shaman'],
+                     f=dict(mana=1177,seconds=50,distance=0,power=0,buff=0,
+                            vulnerability=0,crit=0,miss=0,mp5=0),
+                     item=dict(id=1,slot=8,power=0,mana=30,mp5=0,intellect=2))
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({},d.rules);
+          return [false,true].map(inBag=>{
+            const owned=compareSpells(d.s,d.f,t,inBag?[[{...d.item,bag:0}]]:[]);
+            const report=inBag?owned:compareSpells(d.s,d.f,t,[[d.item]]);
+            const {state,trials}=jointBuildSearch(d.s,d.f,t,report,owned,[{ranks:{Convection:1}}],d.rules);
+            for(const _ of trials){}
+            return [state.saved.best.dps,state.best.dps,state.best.index,state.best.row.set.items]
+          })
+        })()""",payload)
+        self.assertEqual(result,[[29.6,29.6,0,[]]]*2)
+
     def test_lower_rank_search_recovers_discarded_bag_pair(self):
         result=self.search()
         self.assertEqual(result['initial'],[3,1])

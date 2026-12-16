@@ -698,15 +698,30 @@ Select **Search gear and spells** after **Compare sets** for a joint search.
 It crosses every valid stat profile in the selected pool with every supported
 order of one to three distinct learned spells, including lower ranks. This
 includes bag combinations that lost for a target under the initial priority.
-Talents, buffs and encounter settings stay fixed. The progress bar counts
-profile and priority pairs. **Stop search** discards partial results.
+Buffs and encounter settings stay fixed. By default the search uses the
+selected talent setup. **Stop search** discards partial results.
+
+With **Saved build**, tick **Include one-point talent changes** to compare
+the saved setup with each legal option from **One-point comparisons**.
+The search tests every priority and gear profile again for each option.
+It rebuilds the gear profiles if a transfer changes the mana bonus from
+Intellect. The progress bar shows the current build and its trial count.
+If a build exceeds the gear limit or changes paired-item coverage, the
+search stops without a recommendation.
+
+Blue shows the best DPS with saved talents. Gold shows the best DPS across
+all tested builds. Both include optimised gear and spell ranks. Each card
+shows its own talent choice. Select **Use build and priority** to repeat
+the comparison with that choice. The gear trail records the talent setup
+for its estimates. The search only scores supported passive effects. Check
+what you lose in healing, defence or other abilities before a respec.
 
 The first card shows the best priority for your equipped set. The next
 comparison shows whether a bag swap improves on that. Potential gear must
 beat the best owned result, each with its own priority. If no bag alternative
 qualifies, the comparison uses equipped gear. Exact DPS ties favour fewer
 targets, then fewer swaps. Slot, bag, position and item ID break remaining
-gear ties. **Use priority and compare sets** updates the main results and
+gear ties. The saved build wins a tie with the same gear. **Use priority and compare sets** updates the main results and
 gear plan for that priority. The plan always excludes hypothetical gear.
 
 ### Turn a simulated set into a gear trail
