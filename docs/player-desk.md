@@ -43,6 +43,24 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## View routes on the game map
+
+Copy a route into **Azeroth → Route book**. Select **Load → Map** outside
+combat with add-on 0.95.0-dev or later. The game opens the map for the
+selected stop. With HereBeDragons-Pins 2.0 available through TomTom, route
+numbers appear on compatible maps. Red marks the selected stop. Use
+**Clear** to remove these numbers. TomTom arrow pins are separate.
+If OpenMap exposes its version 1 API and its stitched view is visible,
+the button also requests the selected position in that view. It does
+not change your map settings. See the [map design notes](forever-addon-design-review.md).
+
+The offline desk does not include game textures. In **Local map layers**,
+select up to 12 full-map PNG, JPEG or WebP images for the displayed
+map ID. Use a full frame without borders or controls. Switching views
+keeps the same coordinate system. Floors with separate map IDs need
+their own files. Each layer stays in the current page until refresh
+or removal. **Coordinate sketch** opens the untextured reference plot.
+
 ## Plan quest objectives in one zone
 
 Open **Quest help → Quest by zone**. Select a zone and tick the quests
@@ -51,7 +69,7 @@ you refresh the page. The planner uses unchecked stops from the objective
 trail. Mark a stop **Done** there to remove it from the route. **Undo**
 restores it. Turn-ins remain separate.
 
-The plot covers the selected stops with north at the top. A blue dot
+The optional sketch covers the selected stops with north at the top. A blue dot
 marks the saved position when it belongs to the selected map. Otherwise
 the route can start at any listed stop. Gold numbers show visit order.
 Each stop uses one of the trail's listed spots. For up to ten stops,

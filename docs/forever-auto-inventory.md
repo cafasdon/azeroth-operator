@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.94.0-dev · interface 16001
+16 December 2026 · 0.95.0-dev · interface 16001
 
 With **Azeroth Operator Rewards** enabled, the add-on reads the game's
 completed quest IDs outside combat. It saves positive flags alongside the

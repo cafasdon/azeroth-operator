@@ -497,12 +497,70 @@ local function openBook(panel,button,height,launcher)
         return x.kind and (x.count==1 or x.goal) and x.kind==y.kind and x.id==y.id
             and x.count==y.count and x.goal==y.goal
     end
+    local mapButton,pinLibrary
+    local markers={}
+    local function clearMap()
+        if pinLibrary then pcall(pinLibrary.RemoveAllWorldMapIcons,pinLibrary,markers) end
+        for _,marker in ipairs(markers) do marker:Hide() end
+        pinLibrary=nil
+    end
+    local function drawRoute()
+        local pins=LibStub and LibStub("HereBeDragons-Pins-2.0",true)
+        if not pins then return 0 end
+        pinLibrary=pins
+        local placed=0
+        for i,row in ipairs(rows) do
+            local marker=markers[i]
+            if not marker then
+                marker=CreateFrame("Frame",nil,UIParent)
+                marker:Hide()
+                marker:SetSize(24,24)
+                marker.plate=marker:CreateTexture(nil,"BACKGROUND")
+                marker.plate:SetAllPoints()
+                marker.number=marker:CreateFontString(nil,"OVERLAY","GameFontNormal")
+                marker.number:SetPoint("CENTER")
+                marker.number:SetText(tostring(i))
+                markers[i]=marker
+            end
+            marker.plate:SetColorTexture(i==index and 0.65 or 0.08,0.08,0.05,0.95)
+            if pins:AddWorldMapIconMap(markers,marker,row.map,row.x,row.y,3) then placed=placed+1 end
+        end
+        return placed
+    end
+    local function showMap()
+        local row=rows and rows[index]
+        if not row or row.checklist or InCombatLockdown() then return end
+        clearMap()
+        local ok,opened=pcall(function() return C_Map.OpenWorldMap(row.map) end)
+        if not ok or opened==false then
+            feedback:SetText("World map unavailable. Use Point for TomTom.")
+            return
+        end
+        local api=OpenMapAPI
+        pcall(function()
+            if api and api.major==1 and api.IsStitched() then
+                local u,v=api.WorldFromMap(row.map,row.x,row.y)
+                if u and v then api.ShowWorld(u,v) end
+            end
+        end)
+        local success,count=pcall(drawRoute)
+        if not success then clearMap();count=0 end
+        feedback:SetText(count==0 and "Map opened without pins. Enable TomTom and reload." or
+            ("Map pins: %d/%d. Clear removes route numbers."):format(count,#rows))
+        if count==#rows then book:Hide();panel:Hide() end
+    end
     local function preview(message)
         local row=rows and rows[index]
         title:SetText(row and row.label or "No route loaded")
         coords:SetText(row and not row.checklist and ("%d/%d   Map %d   %.2f, %.2f"):format(index,#rows,row.map,row.x*100,row.y*100) or "")
         back:SetEnabled(row~=nil and index>1)
         nextStop:SetEnabled(row~=nil and index<#rows)
+        if pinLibrary then
+            for i,marker in ipairs(markers) do
+                marker.plate:SetColorTexture(i==index and 0.65 or 0.08,0.08,0.05,0.95)
+            end
+        end
+        mapButton:SetEnabled(row~=nil and not row.checklist)
         send:SetEnabled(row~=nil or plan~=nil)
         send:SetText(plan and "Check" or row and row.checklist and "Shop list" or "Point")
         progress:SetText(following and rows and ("Route %d/%d"):format(index,#rows) or "")
@@ -595,6 +653,7 @@ local function openBook(panel,button,height,launcher)
         advance(false)
     end)
     local function reset()
+        clearMap()
         closeShop()
         plan=nil
         following,turned,rows,counts,page=false,{},nil,nil,1
@@ -679,7 +738,7 @@ local function openBook(panel,button,height,launcher)
         closeShop()
         if GameTooltip then GameTooltip:Hide() end
     end)
-    local close=button(book,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
+    local close=half(-74,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
     follow=half(74,-234,"Follow","Follow a route in TomTom or watch a checklist or talent path with the book closed. Pause to stop.",function()
         following=not following
@@ -697,6 +756,7 @@ local function openBook(panel,button,height,launcher)
         page=page+1
         showStock(rows[index])
     end)
+    mapButton=half(74,44-height,"Map","Open the game map at this stop. Show numbered route pins with TomTom or HereBeDragons. Clear removes the numbers.",showMap)
     book:SetScript("OnShow",function()
         if plan then showPath() elseif rows and rows[1].stock then scan(); showStock(rows[index]) end
     end)

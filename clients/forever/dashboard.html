@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Azeroth · Player desk</title>
 <style>
 *{box-sizing:border-box}body{margin:0}main{margin:auto}
@@ -31,6 +31,7 @@ summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:3
 .tierGrid .bar{display:block;margin:4px 0 0}
 .tierGrid [data-tier-details]{margin:0;position:sticky;top:6px}
 .tools input,.tools select{font-size:13px;padding:7px}
+.atlasView{position:relative;margin:12px;border:2px solid #a97d3d}.atlasView img{display:block;width:100%}.atlasView svg{position:absolute;inset:0;width:100%;height:100%}.atlasView .pin{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:24px;height:24px;background:#3d1a10;color:#ffe59d;border:2px solid #ebbe64;border-radius:50%;font-weight:bold}.atlasView .pin.on{background:#0e4563;color:white}.atlas input{max-width:100%;margin:10px 0}
 .chart svg{width:100%;max-height:230px;display:block}.side{min-width:90px;text-align:right}.route{grid-template-columns:1.2fr 1fr}
 details p{margin:6px 0}.strip{display:flex;gap:4px;margin-top:9px}.strip i{height:6px;border-radius:8px;flex:1;background:#3c5368}.strip i.ok{background:var(--mint)}
 footer{font-size:12px;opacity:.85;padding:2px 0 12px}#message{font-size:12px;color:var(--mint)}.cap{text-transform:capitalize}
@@ -643,6 +644,62 @@ function gear(v){
 let tripIndex=0;
 const tripDone=new Set();
 function route(){return gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)}
+const localAtlas=new Map();
+function mapLayers(map,pins,sketch){
+ const key=Number(map);
+ const layer=localAtlas.get(key);
+ return `<div class="atlas" data-atlas="${key}">
+ <div class="atlasView" ${layer?'':'hidden'}><img alt="Local map ${key}" ${layer?'src="'+layer.url+'"':''}>
+ <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pins.map(p=>p.x_percent+','+p.y_percent).join(' ')}" stroke="#641c0e" stroke-width="3" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" fill="none"/></svg>
+ ${pins.map(p=>`<span class="pin ${p.on?'on':''}" style="left:${p.x_percent}%;top:${p.y_percent}%" title="${esc(p.label)}">${esc(String(p.number))}</span>`).join('')}</div>
+ <p><b>World map · #${key}</b><br>Copy the route. In Azeroth → Route book, select Load → Map to see the game map. Numbered pins need TomTom or HereBeDragons.</p>
+ <details><summary>Local map layers</summary>
+ <small>Select full, uncropped map artwork for this map ID. Each file is a separate view with the same coordinates. Files stay in this tab until refresh.</small>
+ <input type="file" aria-label="Load local map layers for ${key}" multiple accept="image/png,image/jpeg,image/webp">
+ <div class="tools" data-atlas-tabs>${atlasTabs(layer)}</div><small role="status"></small></details>
+ <details><summary>Coordinate sketch</summary>${sketch}</details></div>`
+}
+function atlasTabs(layer){
+ return layer?layer.files.map((f,i)=>`<button type="button" data-atlas-layer="${i}" aria-pressed="${i===layer.index}">${esc(f.name)}</button>`).join('')+'<button type="button" data-atlas-clear>Remove layers</button>':''
+}
+function setAtlas(map,files,index){
+ const old=localAtlas.get(map);
+ if(old)URL.revokeObjectURL(old.url);
+ const layer=files?{files,index,url:URL.createObjectURL(files[index])}:null;
+ if(layer)localAtlas.set(map,layer);else localAtlas.delete(map);
+ for(const box of document.querySelectorAll('[data-atlas="'+map+'"]')){
+  const view=box.querySelector('.atlasView'),image=view.querySelector('img');
+  view.hidden=!layer;
+  if(layer)image.src=layer.url;else image.removeAttribute('src');
+  box.querySelector('[data-atlas-tabs]').innerHTML=atlasTabs(layer);
+  box.querySelector('[role=status]').textContent=''
+ }
+}
+document.addEventListener('change',async e=>{
+ const input=e.target.closest('[data-atlas] input[type=file]');
+ if(!input)return;
+ const box=input.closest('[data-atlas]'),files=[...input.files];
+ if(!files.length)return;
+ input.value='';input.disabled=true;
+ const status=box.querySelector('[role=status]');
+ try{
+  if(files.length>12||files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>16777216))throw Error();
+  for(const f of files){
+   const bitmap=await createImageBitmap(f);
+   const valid=bitmap.width*bitmap.height<=16777216;
+   bitmap.close();
+   if(!valid)throw Error()
+  }
+  if(box.isConnected)setAtlas(+box.dataset.atlas,files,0)
+ }catch{status.textContent='Select up to 12 valid PNG, JPEG or WebP files, each at most 16 MiB and 16 megapixels.'}
+ finally{input.disabled=false}
+});
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-atlas-layer],[data-atlas-clear]');
+ if(!button)return;
+ const map=+button.closest('[data-atlas]').dataset.atlas;
+ setAtlas(map,button.hasAttribute('data-atlas-clear')?null:localAtlas.get(map).files,+button.dataset.atlasLayer)
+});
 function searchPlot(stop,spots){
  const points=[stop,...spots],xs=points.map(p=>p.x_percent),ys=points.map(p=>p.y_percent);
  const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1);
@@ -657,6 +714,8 @@ function searchPlot(stop,spots){
 function trailPanel(stops,done,stop,objectives){
  const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
  const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
+ const remaining=stops.map((p,i)=>({...p,i})).filter(p=>!done.has(p.i))
+  .map((p,i)=>({...p,number:i+1,on:p.i===stop})).filter(p=>p.ui_map_id===s.ui_map_id);
  const spots=objectives&&!done.has(stop)?s.alternatives||[]:[];
  return `<section><div class="pair"><h2>${objectives?'Objective trail':'Turn-in trail'}</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
  <p>${objectives?'One lead per mapped objective · '+(data.trip.extra?data.trip.extra+' stops beyond the route limit · ':''):R.ready_count+' ready · '+R.unresolved.length+' unresolved · '} ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
@@ -670,14 +729,14 @@ function trailPanel(stops,done,stop,objectives){
  ${btn(done.has(i)?'Undo':'Done','done'+i)}</div>`).join('')}</div></article>
  <article><div class="label">Stop ${stop+1} · ${esc(s.continent||'Zone map')}</div><h2>${esc(s.zone)}</h2><p>${esc(s.label)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</p>
  ${objectives?s.quests.filter((q,i,a)=>a.findIndex(t=>t.id===q.id)===i).map(q=>btn(q.title+' · Help','helpQuest'+q.id)).join(' '):''}
- <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
+ ${mapLayers(s.ui_map_id,remaining,`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}
-</svg></div>
+</svg></div>`)}
  ${objectives&&done.has(stop)&&s.alternatives?.length?`<p class="gold">Stop ${stop+1} is checked off. Select Undo beside it to see other search spots.</p>`:''}
  ${spots.length?`<h3>Nothing here?</h3><p>Try another listed spot for ${esc(s.label)} in ${esc(s.zone)}. Gold marks the main stop. Blue diamonds are optional. North is up. Check your quest counter after each visit.</p>
- ${searchPlot(s,spots)}<div class="tools">${spots.map((p,i)=>btn('Copy '+'ABC'[i]+' · '+fmt(p.x_percent)+', '+fmt(p.y_percent),'spot'+i)).join('')}</div>`:''}
- <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
+ ${mapLayers(s.ui_map_id,[s,...spots].map((p,i)=>({...p,number:"◆ABC"[i],on:i>0})),searchPlot(s,spots))}<div class="tools">${spots.map((p,i)=>btn('Copy '+'ABC'[i]+' · '+fmt(p.x_percent)+', '+fmt(p.y_percent),'spot'+i)).join('')}</div>`:''}
+ <p>Local map numbers match the remaining Route book stops. The sketch shows original stop numbers. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
 }
 function castSequence(priority,f,t,state=null){
  // Avoid placing an exact regeneration tick on the wrong side of a decimal boundary.
@@ -5440,14 +5499,14 @@ function zonePlanner(){
  <p>Choose quests from unchecked stops. Each zone keeps its own choices. Each route covers one zone and excludes turn-ins.</p>
  <div class="tools">${[...zone.quests].map(([id,title])=>`<label><input type="checkbox" data-zone-quest="${id}" data-quest-map="${zone.id}" ${zoneSkip.has(id)?'':'checked'}> ${esc(title)}</label>`).join('')}</div>
  ${steps.length?`<div class="grid"><div><h3>${esc(zone.name)} · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>
- <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Selected quest route, north at the top">
+ ${mapLayers(zone.id,steps.map((p,i)=>({...p,number:i+1,on:i===0})),`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Selected quest route, north at the top">
  <defs><pattern id="zoneGrid" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#142439"/><path d="M0 10V0H10" fill="none" stroke="#325473" stroke-width=".5"/></pattern></defs>
  <rect width="100" height="100" fill="url(#zoneGrid)" stroke="#84633e"/>
  <polyline fill="none" stroke="#f7ce86" stroke-dasharray="2 1" points="${points.map(xy).join(' ')}"/>
  ${origin?`<circle transform="translate(${xy(origin)})" r="3" fill="#95cacf"/>`:''}
  ${steps.map((p,i)=>`<g transform="translate(${xy(p)})"><circle r="4" fill="#f7ce86" stroke="#142439" stroke-width=".5"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${i+1}</text></g>`).join('')}
- </svg></div>
- <small>Route detail · north up · ${origin?'Blue · saved position':'Free start · no saved position in this zone'} · ${exact?'Shortest line through the listed spot choices':'Nearest stops or original order'}.
+ </svg></div>`)}
+ <small>Route detail · north up · ${origin?'From saved position':'Free start · no saved position in this zone'} · ${exact?'Shortest line through the listed spot choices':'Nearest stops or original order'}.
  ${baseline>0?'Map distance · '+fmt(baseline)+' → '+fmt(distance)+' units. ':''}Straight lines ignore terrain and travel time.</small></div>
  <div><ol>${steps.map(p=>`<li><b>${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)} ${p.alternate?tag('Alternate '+p.alternate):''}
  <p>${p.quests.map(q=>esc(q.title)+' · '+esc(q.target)+(q.remaining?' × '+q.remaining:'')).join('<br>')}</p></li>`).join('')}</ol></div></div>

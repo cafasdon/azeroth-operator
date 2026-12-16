@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.95.0-dev opens the game map from Route book, adds route numbers via HereBeDragons and requests OpenMap centring when available. Desktop route views accept local map images and keep the coordinate sketch optional.
+
 - Plan quest objectives by zone. Select quests, compare alternate spots on a numbered plot and copy the route into the add-on for TomTom.
 
 - Sim now uses the recorded mana percentage and maximum for imported fights and quick outfit searches. Test partial mana manually or carry resources through consecutive pulls.

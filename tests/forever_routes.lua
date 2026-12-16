@@ -28,6 +28,39 @@ do
     planInput:SetText(code)
     load:click()
     assert(not back.enabled and forward.enabled and point.enabled)
+    do
+        local mapButton=buttons[offset+9]
+        local oldMap,oldStub,oldOM,oldPanel=C_Map,LibStub,OpenMapAPI,panel
+        local placed,removed,opened,centred={},0
+        local library={
+            AddWorldMapIconMap=function(_,ref,marker,map,x,y,level)
+                marker.plate.SetColorTexture=function(self,r) self.red=r end
+                placed[#placed+1]={map,x,y,level,marker.number.text,marker}
+                return true
+            end,
+            RemoveAllWorldMapIcons=function() removed=removed+1 end
+        }
+        LibStub=function(key) assert(key=="HereBeDragons-Pins-2.0");return library end
+        C_Map={OpenWorldMap=function(id) opened=id end}
+        OpenMapAPI={major=1,IsStitched=function() return true end,
+            WorldFromMap=function(id,x,y) assert(id==101 and x==0 and y==1);return .2,.3 end,
+            ShowWorld=function(u,v) centred=u==.2 and v==.3 end}
+        combat=true;mapButton:click();combat=false
+        assert(not opened)
+        mapButton:click()
+        assert(opened==101 and centred and #placed==2 and placed[2][2]==.012 and placed[2][5]=="2")
+        start:click()
+        forward:click()
+        assert(placed[1][6].plate.red==0.08 and placed[2][6].plate.red==0.65)
+        clear:click()
+        assert(removed==1 and not mapButton.enabled)
+        planInput:SetText(code);load:click()
+        OpenMapAPI=nil;LibStub=nil
+        mapButton:click()
+        assert(feedback.text:find("without pins"))
+        start:click()
+        C_Map,LibStub,OpenMapAPI,panel=oldMap,oldStub,oldOM,oldPanel
+    end
     point:click()
     assert(feedback.text:find("Enable TomTom"))
     TomTom={AddWaypoint=function(_,map,x,y,opts)
