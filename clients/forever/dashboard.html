@@ -989,6 +989,44 @@ function spellOutcomes(fights,spells,saved){
  }
  return {rows,rates}
 }
+function spellBacktest(fights,spells,t,mana){
+ const previous=[],observations=[],tests=[],skipped={};
+ let damage=0,time=0;
+ // The meter is newest first. Do not learn from the test fight until after scoring it.
+ for(let i=fights.length-1;i>=0;i--){
+  const fight=fights[i];
+  const reason=fight.targets!==1?'Multiple targets':fight.ranks_match!==true?'Talents differ or unknown':
+   !fight.hits?'No hit records':fight.duration_ms<1000||fight.duration_ms>300000?'Outside 1–300 seconds':
+   !fromEncounter(fight,spells)?'Missing school power':'';
+  if(reason){skipped[reason]=(skipped[reason]||0)+1;continue}
+  const report=measuredSpells(fight,spells,t);
+  // Keep zero-damage attempts, but do not train on melee-only fights.
+  if(!report.rows.length&&!spells.some(s=>fight.failures?.[s.id]||
+    Object.values(fight.casts||{}).some(c=>c.id===s.id))){
+   skipped['No supported spell attempts']=(skipped['No supported spell attempts']||0)+1;continue
+  }
+  const seconds=fight.duration_ms/1000;
+  const priority=observedPriority(observations);
+  if(previous.length>=3&&priority.length){
+   const source=fromEncounter(fight,spells);
+   const pace=recordedPace(previous,spells,t);
+   const rankCrit=spellCriticals(previous,priority,t).rates;
+   const rankMiss=spellOutcomes(previous,priority,t).rates;
+   const setup={seconds,mana,power:source.base,schoolOffset:source.offset,mp5:0,distance:10,
+    buff:0,vulnerability:0,crit:5,miss:5,castGap:pace.ms??0,rankCrit,rankMiss};
+   const run=castSequence(priority,setup,t);
+   tests.push({i,seconds,prior:previous.length,priority,pace:pace.ms,rankCrit,rankMiss,
+    prediction:run.dps,reference:damage/time,actual:report.actual/seconds,
+    outside:Object.values(report.ignored).reduce((a,b)=>a+b,0),casts:run.events.length})
+  }
+  previous.push(fight);
+  observations.push(...report.rows);
+  damage+=report.actual;
+  time+=seconds
+ }
+ const mean=key=>tests.length?tests.reduce((sum,r)=>sum+Math.abs(r[key]-r.actual),0)/tests.length:null;
+ return {eligible:previous.length,skipped,tests,model:mean('prediction'),reference:mean('reference')}
+}
 function spellHistory(fights,spells,saved){
  const groups=new Map();
  let matched=0,excluded=0,multiple=0,older=0;
@@ -4481,6 +4519,31 @@ function recordedCasts(f){
  ${usable?`<p>Try the first supported rank of each of up to three different spells as a repeating priority. The simulation uses its own timing.</p>
  <button type="button" class="go" data-useopener>Compare my opener</button>`:''}</article>`
 }
+function spellBacktestPanel(fights){
+ if(!data.lab?.spells?.length||!data.talents.trees)return '';
+ const mana=data.lab.mana??1000;
+ const r=spellBacktest(fights,data.lab.spells,spellTalents(),mana);
+ const scale=Math.max(1,...r.tests.flatMap(x=>[x.prediction,x.reference,x.actual]));
+ const line=(label,n,colour)=>`<div class="pair"><small>${label}</small><b>${fmt(n)} DPS</b></div>${bar(100*n/scale,colour)}`;
+ return `<article id="spellBacktest"><div class="pair"><h3>Can Sim predict the next fight?</h3>${tag(r.tests.length+' tests')}</div>
+ <p>${r.eligible} of ${fights.length} fights eligible · saved talents and gear · single target</p>
+ ${Object.entries(r.skipped).map(([why,n])=>tag(why+' · '+n)).join(' ')}
+ ${r.tests.length?`<p>Mean absolute error per fight · lower is better</p>
+ <div class="grid"><article><div class="label">Spell simulation</div><div class="num gold">${fmt(r.model)} DPS</div></article>
+ <article><div class="label">Earlier damage ÷ combat time</div><div class="num sky">${fmt(r.reference)} DPS</div></article></div>
+ <p>Each test uses that fight’s duration and initial school power. Earlier fights supply the spell order and any available rates. Observed DPS counts all supported ranks, even those outside the predicted order. A supported attempt with no landed damage counts as zero DPS.</p>
+ <details><summary>Assumptions and limits</summary>
+ <p>Each pull starts at ${mana} mana (${data.lab.mana==null?'assumed':'saved maximum'}), 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
+ <p>Use the top three spell families by earlier damage, each at its strongest observed rank by total damage. Earlier direct outcomes and critical hits replace the 5% miss and crit defaults after 20 observations per rank and effect. Saved talent bonuses apply. Cast delay uses the earlier median when available.</p>
+ <small>Different targets, downtime and mana at pull can change the result. This checks saved gear only.</small></details>
+ ${[...r.tests].reverse().map((x,j)=>`<details ${j?'':'open'}><summary>Fight #${fights.length-x.i} · ${x.seconds} s · Sim minus observed ${difference(x.prediction-x.actual)} DPS</summary>
+ ${line('Observed spells',x.actual,'var(--mint)')}${line('Sim',x.prediction,'var(--gold)')}${line('Earlier fights',x.reference,'var(--sky)')}
+ <p>${x.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · ${x.casts} simulated casts</p>
+ ${x.priority.map(s=>`<div class="pair"><small>${esc(s.name)} R${s.rank}</small><small>Earlier rates · ${[x.rankMiss[s.id]!=null?'miss':'',x.rankCrit[s.id]?.direct!=null?'direct crit':'',x.rankCrit[s.id]?.periodic!=null?'tick crit':''].filter(Boolean).join(' / ')||'none'}</small></div>`).join('')}
+ <small>${x.prior} earlier fights · cast gap ${x.pace==null?'assumed 0':x.pace} ms · ${fmt(x.outside)} unsupported spell damage excluded</small>
+ <p><button type="button" data-history-fight="${x.i}">Inspect fight #${fights.length-x.i}</button></p></details>`).join('')}`:
+ '<p>Record at least four single-target fights of 1–300 seconds with matching talents, supported spell attempts, hit records and power for every supported school. Earlier fights need some supported spell damage.</p>'}</article>`
+}
 function savedSpellHistory(){
  if(!data.meter?.fights?.length||!data.lab?.spells?.length||!data.talents.trees)return null;
  return spellHistory(data.meter.fights,data.lab.spells,spellTalents())
@@ -4586,7 +4649,7 @@ function combatHistory(v){
  if(!rows?.length)return `<section><h2>Measure your fights</h2>
  <p>${m?.status==='different_character_build_or_gear'?'The local meter and saved character differ. Capture the same character and equipment.':m?.status==='unavailable'?'The local sample failed validation. Record a new encounter.':'No matching fight measurements yet.'}</p>
  <p>Choose <b>Azeroth → Start bags + fights</b> before combat (add-on 0.78+). Finish a fight with the same gear. Let inventory refresh finish, then reload or log out. Refresh this page. For separate controls, use <b>Record fights</b> and <b>Capture now</b>.</p>
- <small>Optional local meter · up to 20 fights with the same gear · no pet or group damage.</small></section>`;
+ <small>Record four or more single-target fights with the same talents to test spell DPS predictions. Optional local meter · up to 20 fights with the same gear · no pet or group damage.</small></section>`;
  const f=rows[encounter],categories=[['Main hand',f.swing_damage],['Off hand',f.offhand_damage],
   ['Direct abilities',f.ability_damage],['Periodic',f.periodic_damage],['Ranged',f.ranged_damage]];
  const spells=Object.entries(f.spells).sort((a,b)=>b[1]-a[1]);
@@ -4603,6 +4666,7 @@ ${f.failures?`<details><summary>Spell failures · ${f.ranks_match?'talents match
  ${Object.entries(f.failures).map(([id,reasons])=>`<div class="pair"><b>${esc(m.names[id]||'Spell')} #${id}</b><span>${Object.entries(reasons).map(([key,n])=>esc(key)+' '+n).join(' · ')}</span></div>`).join('')||'No spell failures recorded.'}</details>`:''}
  ${recordedCasts(f)}
  ${measuredPanel(f)}
+ ${spellBacktestPanel(rows)}
  ${historyPanel()}
  <small>Direct player events only. Includes overkill. Duration uses time in combat. Gear matches the save. Buffs, talents and targets can differ.</small></section>
  ${test?`<section><h3>How close was the estimate?</h3>

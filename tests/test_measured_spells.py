@@ -23,6 +23,45 @@ class MeasuredSpells(unittest.TestCase):
                    return {...r,source:fromEncounter(d.f,d.s,r.priority)}
                   })()''',payload)
 
+    def forecast(self,fights):
+        return js('castSequence','spellTalents',"""spellBacktest(d.fights,d.spells,{mods:{}},1000)""",
+                  dict(spells=self.spells,fights=fights))
+
+    def test_backtest_predictions_never_use_current_or_later_outcomes(self):
+        def pull(n,damage,seconds):
+            return dict(targets=1,ranks_match=True,duration_ms=seconds*1000,start=dict(power={'4':0,'8':0}),
+                        hits={'915':dict(direct=dict(count=n,critical=0,damage=damage))},failures={})
+        warm=[pull(7,400,20),pull(7,300,10),pull(6,100,10)]
+        current=pull(3,200,10)
+        alt=dict(current,hits={'403':dict(direct=dict(count=9,critical=9,damage=900))},
+                 failures={'915':dict(MISS=40)})
+        first=self.forecast([current,*warm])
+        second=self.forecast([pull(3,300,10),alt,*warm])
+        a=first['tests'][0]
+        b,c=second['tests']
+        self.assertEqual((a['prediction'],a['reference']),(b['prediction'],b['reference']))
+        self.assertEqual((a['actual'],b['actual'],c['actual']),(20,90,30))
+        self.assertEqual((a['reference'],c['reference']),(20,34))
+        self.assertEqual((a['rankMiss'],a['rankCrit']),({'915':0},{'915':{'direct':0}}))
+        self.assertEqual(c['priority'][0]['id'],403)
+        self.assertEqual(a['prediction'],simulate([915],distance=10)['dps'])
+        self.assertAlmostEqual(second['model'],(abs(b['prediction']-90)+abs(c['prediction']-30))/2)
+        self.assertEqual(second['reference'],37)
+
+    def test_backtest_keeps_failed_spells_and_skips_unrelated_fights(self):
+        f=dict(self.fight,ranks_match=True)
+        miss=dict(f,hits={},failures={'915':dict(RESIST=2)})
+        cast=dict(f,hits={},casts={'1':dict(id=915,ms=1000)})
+        skipped=[dict(f,targets=2),dict(f,ranks_match=False),self.fight,dict(f,start={}),
+                 dict(f,duration_ms=900),dict(f,hits={}),dict(f,hits={'777':f['hits']['777']})]
+        result=self.forecast([f,*skipped,cast,miss,f,f,f])
+        self.assertEqual((result['eligible'],sum(result['skipped'].values())),(6,7))
+        self.assertEqual([x['i'] for x in result['tests']],[9,8,0])
+        self.assertEqual([x['actual'] for x in result['tests'][:2]],[0,0])
+        self.assertEqual(result['tests'][-1]['outside'],100)
+        self.assertIsNone(self.forecast([miss]*5)['model'])
+        self.assertIsNone(self.forecast([f]*3)['model'])
+
     def history(self, damage):
         return js('castSequence','spellTalents',"""(()=>{
           const fights=d.damage.map(n=>({targets:1,start:{power:{8:0}},hits:{

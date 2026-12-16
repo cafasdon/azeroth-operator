@@ -126,6 +126,32 @@ and returns to one power value. The import selects saved talents and clears
 additional buffs and vulnerability. Mana, distance, hit, crit, MP5 and gear
 filters remain scenario inputs. Power at pull can already include buffs.
 
+## Test spell DPS on later fights
+
+In **Sim → Recorded fights**, open **Can Sim predict the next fight?**.
+Record at least four single-target fights of 1–300 seconds with the same
+gear and confirmed talent ranks. Each needs hit records, initial power
+for all supported schools and a supported hit, cast or failure. A pull
+with only failed spells counts as zero DPS. Melee-only pulls do not count.
+
+The desk processes fights from oldest to newest. After three eligible
+fights and some supported damage, it simulates each subsequent fight
+with that fight's duration and school power. Only earlier fights determine
+the priority, the median cast gap and eligible miss and critical rates.
+The three highest-damage families supply one rank each, chosen by total
+damage. Sim uses a zero gap until three valid gaps exist. The usual
+20-event thresholds apply to rates. Defaults are 5% miss and crit before
+talent adjustments. Each pull starts with the saved maximum mana or
+1,000 if unknown, 10 yards of range, no regeneration and no extra buffs.
+Manual Sim settings have no effect on this check.
+
+Compare mean absolute DPS error with the simple estimate from earlier
+supported damage divided by earlier combat time. Each test has equal
+weight. Observed damage covers all supported spells, including unexpected
+ranks. Inspect any test to see the original encounter. This checks how
+well the model repeats with the saved gear under known timing and power.
+It cannot establish the accuracy of an untried outfit or predict fight length.
+
 ## Check spell damage across fights
 
 In **Sim → Recorded fights**, open **How close is the spell model?**.

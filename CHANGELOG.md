@@ -1,5 +1,7 @@
 # Changelog
 
+- Test spell DPS against later recorded fights using earlier spell priorities, pace and rates. Compare prediction errors with the earlier average and inspect individual fights.
+
 - Compare crafted outfits across fight lengths. Find the bag swaps with the best average DPS or the smallest risk of a DPS loss at any selected duration.
 
 - Compare crafted spell gear sets against the best bag setup. Rank upgrades by missing materials or known cost and add the recipes to Craft without replacing existing quantities.
