@@ -1,5 +1,7 @@
 # Changelog
 
+- Today and Quests flag individual objectives that stay unchanged across saves. Check a specific target, review bag and bank options or copy its search route to the add-on.
+
 - Forever 0.91.0-dev checks every remaining gear swap before each equip request. Hover over Match plan after a successful check to see the order and bag positions.
 
 - Today can start a spell outfit search with recorded fights, power, cast pace and eligible accuracy data. Bags only excludes catalogue targets and stays active during talent comparisons.

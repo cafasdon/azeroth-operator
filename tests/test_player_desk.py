@@ -224,6 +224,54 @@ class QuestComparisonTests(unittest.TestCase):
                         objectives={'1':self.counter})
         self.snapshot=dict(captured_at='2026-01-01T00:00:00Z',sections=dict(quests={'23':self.quest}))
 
+    def test_independent_objectives_survive_sibling_progress(self):
+        sibling=dict(self.counter,required=5)
+        self.quest['objectives']['2']=sibling
+        first=desk.quest_history(self.snapshot,'a',{})
+        sibling.update(fulfilled=5,finished=True)
+        self.snapshot['captured_at']='2026-01-01T00:02:00Z'
+        second=desk.quest_history(self.snapshot,'a',first)
+        self.assertEqual(desk.quest_comparisons(second),{})
+        self.assertEqual(desk.quest_comparisons(second,'objectives'),
+                         {'23:item:3':dict(saves=2,since='2026-01-01 00:00:00 UTC')})
+        self.assertEqual(desk.quest_history(self.snapshot,'a',second),second)
+        self.assertNotIn(self.quest['title'],str(second))
+        self.assertFalse(desk.quest_comparisons(desk.quest_history(self.snapshot,'b',first),'objectives'))
+        self.quest['title']='Different'
+        self.assertFalse(desk.quest_comparisons(desk.quest_history(self.snapshot,'a',first),'objectives'))
+        sibling.update(required=3,fulfilled=3)
+        self.assertFalse(desk.quest_history(self.snapshot,'a',first)['objectives'])
+
+    def test_only_named_counter_gets_a_focused_route(self):
+        result=js('questSearchRoute','questWatch',"""(()=>{
+          const q={id:23,matched:true,readiness_known:true,
+            progress:[6,12].map(required=>({kind:'monster',required,fulfilled:0,finished:false})),
+            targets:[12,6].map(requiredCount=>({category:'monster',categoryCount:2,
+              requiredCount,remaining:requiredCount,name:'Target '+requiredCount,
+              state:'open',sources:[{pin:'a',label:'First'}]}))};
+          const find=()=>stalledTargets(q,{'23:monster:6':{saves:3}});
+          const [{t}]=find();
+          const route=questSearchRoute({...q,targets:[t]},
+            {a:{ui_map_id:1,x_percent:10,y_percent:20,spots:[[30,40]]}});
+          q.failed=true;
+          const failed=find();
+          q.failed=false;q.targets[1].requiredCount=null;
+          return [route.steps.map(s=>s.quests[0]),failed,find()]
+        })()""",{})
+        self.assertEqual(result,[[dict(id=23,category='monster',categoryCount=2,
+                                       requiredCount=6,target='Target 6')]*2,[],[]])
+
+    def test_focused_item_conflict_suppresses_route(self):
+        markup=js('objectiveHelp','questSearchPanel',"""(()=>{
+          Object.assign(globalThis,{data:{pins:{}},prof:{},esc:String,
+            questPlan:()=>({carried:2,plans:[]}),questSearchPanel:()=>'ROUTE',
+            questItemPanel:(q,id,stock)=>stock.mismatch?'CHECK ITEM':'OK'});
+          const focused=[{index:0,t:{kind:'item',ids:[1]},o:{fulfilled:1},same:{saves:2}}];
+          return objectiveHelp({id:23,title:'Quest'},focused)
+        })()""",{})
+        self.assertIn('CHECK ITEM',markup)
+        self.assertNotIn('ROUTE',markup)
+
     def test_distinct_saves_and_resets(self):
         first=desk.quest_history(self.snapshot,'a',{})
         self.assertFalse(desk.quest_comparisons(first))

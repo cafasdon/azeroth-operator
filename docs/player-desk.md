@@ -619,7 +619,16 @@ Opening the same save again does not increase the count. Elapsed time
 includes time away from the quest. A changed title or objective, or a
 save without the quest, resets the comparison.
 
-The private desktop folder keeps the latest objective hashes, quest IDs,
+**Today → Unchanged objectives** shows up to three of the oldest unchanged
+item or monster counters. **Quests → Unchanged counters** lists the rest.
+Progress on a different target no longer hides the unchanged objective.
+A focused link needs a Guide title match and an unambiguous counter.
+Select **Check objective** to review the item, bank or craft options and
+open a route for that target alone. A bag count that disagrees with the
+quest log suppresses the focused route. Check the actual credit in game.
+These counters start with the first save after the update.
+
+The private desktop folder keeps the latest objective hashes, counter types and required quantities, quest IDs,
 timestamps and counts in a separate file for each account, character,
 faction and client build. It does not store the quest text in that file.
 

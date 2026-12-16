@@ -264,6 +264,18 @@ def quest_history(snapshot, scope, previous):
             and isinstance(previous.get('rows'),dict)):
         prior=previous['rows']
         last=previous['stamp']
+    def advance(old,signature):
+        since,count=stamp,1
+        if (isinstance(old,list) and len(old)==3 and old[0]==signature
+                and type(old[1]) is int and type(old[2]) is int
+                and 0<=old[1]<=last and 1<=old[2]<=last-old[1]+1):
+            since,count=old[1],old[2]+int(stamp>last)
+        return [signature,since,count]
+
+    objectives={}
+    earlier=previous.get('objectives') if last is not None else None
+    if not isinstance(earlier,dict):
+        earlier={}
     for key,q in snapshot['sections'].get('quests',{}).items():
         if q.get('ready_for_turn_in') is not False or q.get('failed') is not False:
             continue
@@ -272,20 +284,31 @@ def quest_history(snapshot, scope, previous):
                    and o.get('fulfilled',o['required'])<o['required'] for o in counters.values()):
             continue
         signature=hashlib.sha256(json.dumps([q.get('title'),counters],sort_keys=True).encode()).hexdigest()
-        old=prior.get(key)
-        since,count=stamp,1
-        if (isinstance(old,list) and len(old)==3 and old[0]==signature
-                and type(old[1]) is int and type(old[2]) is int
-                and 0<=old[1]<=last and 1<=old[2]<=last-old[1]+1):
-            since,count=old[1],old[2]+int(stamp>last)
-        rows[key]=[signature,since,count]
-    return dict(scope=scope,stamp=stamp,rows=rows)
+        rows[key]=advance(prior.get(key),signature)
+        # A sibling's progress must not restart another target's timer.
+        # Keep the entire objective layout in the identity, excluding only progress.
+        layout={i:{k:v for k,v in o.items() if k not in ('finished','fulfilled')}
+                for i,o in counters.items()}
+        context=hashlib.sha256(json.dumps([q.get('title'),layout],sort_keys=True).encode()).hexdigest()
+        for index,o in counters.items():
+            kind,need,have=o.get('kind'),o.get('required'),o.get('fulfilled')
+            if (kind not in ('item','monster') or o.get('finished') is not False
+                    or type(need) is not int or type(have) is not int or not 0<=have<need
+                    or len(objectives)>=512):
+                continue
+            if sum(other.get('kind')==kind and other.get('required')==need
+                   for other in counters.values())!=1:
+                continue
+            ref=f'{key}:{kind}:{need}'
+            digest=hashlib.sha256(f'{context}:{index}:{have}'.encode()).hexdigest()
+            objectives[ref]=advance(earlier.get(ref),digest)
+    return dict(scope=scope,stamp=stamp,rows=rows,objectives=objectives)
 
 
-def quest_comparisons(history):
+def quest_comparisons(history,section='rows'):
     return {key:dict(since=datetime.fromtimestamp(since,timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),
                      saves=count)
-            for key,(_,since,count) in history['rows'].items() if count>1}
+            for key,(_,since,count) in history[section].items() if count>1}
 
 
 def quote_history(snapshot, scope, previous, now, visits=()):
@@ -489,6 +512,7 @@ def publish(source,sync):
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
     report['crafts']['shopPins']=shop_pins(report['crafts'],history)
     report['unchangedQuests']=quest_comparisons(quests)
+    report['unchangedObjectives']=quest_comparisons(quests,'objectives')
     page=html(report)
     if spell_gear.read_rewards(source.export)!=stores_raw:
         raise ValueError("Quest choices changed")

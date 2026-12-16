@@ -506,6 +506,7 @@ function today(v){
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  ${quickOutfitCard()}
+ ${questWatch()}
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
@@ -4137,8 +4138,8 @@ function questPlan(q,id){
  }
  return stock
 }
-function questItemPanel(q,id){
- const {bags,carried,banks,mismatch,need,left,plans,conflict}=questPlan(q,id);
+function questItemPanel(q,id,stock=questPlan(q,id)){
+ const {bags,carried,banks,mismatch,need,left,plans,conflict}=stock;
  const button=(r,count,after)=>btn((after?'After withdrawal · ':'')+'Plan '+count+(count===1?' craft':' crafts'),
    'questCraft'+q.id+'_'+id+'_'+r.id+'_'+Number(after));
  return `<article><div class="pair"><b>${esc(book['i'+id]?.name||'Item #'+id)}</b>${tag(carried==null?'Bags unknown':carried+' in bags')}</div>
@@ -4153,17 +4154,18 @@ function questItemPanel(q,id){
  <small>Check whether crafted items give credit. Sets a minimum in Craft for this quest only. Check other uses before you craft.</small>`).join('')}
  ${lookup('i'+id,'Item guide')}</article>`
 }
-function questRecovery(q){
+function questRecovery(q,focused=[]){
  if(!q.matched)return '';
  const links=book['q'+q.id]?.links||{};
  const refs=(keys=[])=>keys.map(k=>lookup(k,book[k].name+(book[k].state?' · '+book[k].state:''))).join(' ');
  const items=[...new Set([...q.targets.filter(t=>t.kind==='item'&&t.state!=='done').flatMap(t=>t.ids),
   ...[...(links['Quest item']||[]),...(links['Required items']||[])].map(k=>Number(k.slice(1)))])];
+ const panels=items.filter(id=>!focused.some(({t})=>t.kind==='item'&&t.ids.length===1&&t.ids[0]===id));
  const earlier=links['Earlier quests - group'],alternatives=links['Earlier quests - alternatives'];
  const allDone=q.progress.length&&q.progress.every(o=>o.finished);
  return `<article><div class="label">If you are stuck</div>
  ${allDone&&!q.failed?'<p>All saved objectives are complete. Check the quest log for a hand-in or an extra step.</p>'+refs(links['Return to']):''}
- ${items.length?`<small>${bankCoverage(inventory)}</small><div class="grid">${items.map(id=>questItemPanel(q,id)).join('')}</div>`:''}
+ ${items.length?`<small>${bankCoverage(inventory)}</small><div class="grid">${panels.map(id=>questItemPanel(q,id)).join('')}</div>`:''}
  ${items.length?'<p>Check whether the quest asks you to use one of these items at the target. If an item is missing, check its sources or revisit the quest giver.</p>':''}
  ${!q.failed&&q.targets.some(t=>t.kind==='item'&&t.state!=='done')?`<p>${prof.bag_capacity?.free_slots===0?'Your saved bags are full. Free a slot before you loot.':'Check the item counter after you loot. A listed source can take several attempts.'}</p>`:''}
  ${!q.failed&&q.targets.some(t=>t.state==='check')?'<p>The saved counters do not identify each target. Check the remaining objective in game before you travel.</p>':''}
@@ -4214,11 +4216,57 @@ function questSearchRoute(q,pins){
  }
  return {groups:selected,steps:selected.flat(),missing,grouped,omitted:groups.flat().length-used}
 }
-function questSearchPanel(q){
+function stalledTargets(q,history){
+ if(!history||!q.matched||q.failed||!q.readiness_known)return [];
+ const rows=[];
+ for(const [index,t] of q.targets.entries()){
+  if(t.state!=='open'||!t.remaining||!t.categoryCount)continue;
+  const counters=q.progress.filter(o=>o.kind===t.category);
+  if(counters.length!==t.categoryCount)continue;
+  const matches=counters.filter(o=>counters.length===1||t.requiredCount===o.required);
+  if(matches.length!==1)continue;
+  const o=matches[0];
+  const same=history[q.id+':'+t.category+':'+o.required];
+  if(!same||o.finished!==false||o.required-o.fulfilled!==t.remaining)continue;
+  rows.push({q,t,index,o,same})
+ }
+ return rows
+}
+function questWatch(){
+ const rows=data.quests.flatMap(q=>stalledTargets(q,data.unchangedObjectives));
+ if(!rows.length)return '';
+ rows.sort((a,b)=>a.same.since.localeCompare(b.same.since)||b.same.saves-a.same.saves);
+ return `<section id="questWatch"><div class="pair"><h3>Unchanged objectives</h3>${btn('All quests','tab5')}</div>
+ <small>Same count across saves. This includes time away from the quest.</small>
+ ${rows.slice(0,3).map(({q,t,index,o,same})=>`<div class="pair"><span><b>${esc(t.name)}</b> · ${o.fulfilled} / ${o.required}<br>
+ <small>${esc(q.title)} · ${same.saves} saves</small></span>${btn('Check objective','focusQuest'+q.id+'_'+index,'go')}</div>
+ ${bar(100*o.fulfilled/o.required,'var(--gold)')}`).join('')}</section>`
+}
+function objectiveHelp(q,focused){
+ return focused.map(({t,index,o,same})=>{
+  const item=t.kind==='item'&&t.ids.length===1?t.ids[0]:null;
+  const stock=item?questPlan(q,item):null;
+  const full=prof.bag_capacity?.free_slots===0;
+  if(stock&&stock.carried!=null&&stock.carried!==o.fulfilled)stock.mismatch=true;
+  const advice=stock?.mismatch?'':
+   item&&full?'Free a bag slot before you collect or withdraw items.':
+   stock?.need&&stock.left<stock.need?'Check the bank stacks below before you travel.':
+   stock?.plans.length?'Check whether the crafted item gives credit before you travel.':
+   'Check the target and the remaining quantity in your quest log.';
+  const route=!stock?.mismatch&&questSearchPanel({...q,targets:[t]},'Follow this objective');
+  return `<article id="focusQuest${q.id}_${index}"><div class="label gold">Unchanged · ${same.saves} saves</div>
+   <h3>${esc(t.name)} · ${o.fulfilled} / ${o.required}</h3>
+   <small>${esc(q.title)} · Since ${esc(same.since)} · Includes time away</small>
+   ${advice?'<p>'+advice+'</p>':''}${item?questItemPanel(q,item,stock):''}
+   ${route||(!stock?.mismatch?'<p>No confirmed map point. Check the quest instructions and contacts.</p>':'')}
+  </article>`
+ }).join('')
+}
+function questSearchPanel(q,label='Follow this quest'){
  const route=questSearchRoute(q,data.pins);
  if(!route)return '';
  const {groups,steps,missing,grouped,omitted}=route;
- return `<details class="questSearchRoute"><summary>Follow this quest · ${groups.length} mapped ${groups.length===1?'target':'targets'} · ${steps.length} ${steps.length===1?'spot':'spots'}</summary>
+ return `<details class="questSearchRoute"><summary>${label} · ${groups.length} mapped ${groups.length===1?'target':'targets'} · ${steps.length} ${steps.length===1?'spot':'spots'}</summary>
  <p>Check the objective names and quantities in your log. Follow skips the remaining spots when the matching counter is complete.</p>
  ${groups.some(g=>g.length>1)?'<p class="gold">Nothing here? While following, click Try next spot in Route book for another lead on the same objective. Requires add-on 0.89 or later.</p>':''}
  ${grouped?'<p>Shared counters use one lead per target. Use Next, then Follow until all counters of that type are complete.</p>':''}
@@ -4349,6 +4397,8 @@ function questList(){
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
  const rows=data.quests;
+ const focused=new Map(rows.map(q=>[q,stalledTargets(q,data.unchangedObjectives)]));
+ const unchanged=rows.filter(q=>data.unchangedQuests?.[q.id]||focused.get(q).length);
  const capture=data.lab?.rewards;
  const separate=capture&&!rows.some(q=>q.matched&&q.id===capture.id)&&!library.readyQuests?.includes('q'+capture.id);
  const trip=data.trip?.steps||[];
@@ -4358,8 +4408,8 @@ function journal(){
  ${questSatchel()}
  ${questList()}
  ${separate?`<article><h3>Saved quest #${capture.id}</h3><p>No matching Guide entry.</p>${capture.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'No supported gear choices.'}</article>`:''}
- ${rows.some(q=>data.unchangedQuests?.[q.id])?`<details><summary>Unchanged counters · ${rows.filter(q=>data.unchangedQuests?.[q.id]).length}</summary>
- <div class="tools">${rows.filter(q=>data.unchangedQuests?.[q.id]).map(q=>btn(q.title,'helpQuest'+q.id)).join('')}</div></details>`:''}
+ ${unchanged.length?`<details><summary>Unchanged counters · ${unchanged.length} ${unchanged.length===1?'quest':'quests'}</summary>
+ <div class="tools">${unchanged.map(q=>focused.get(q).length?focused.get(q).map(({t,index})=>btn(q.title+' · '+t.name,'focusQuest'+q.id+'_'+index)).join(''):btn(q.title,'helpQuest'+q.id)).join('')}</div></details>`:''}
  ${trip.length?`<p>${btn('Open objective trail · '+trip.length+' stops','tripOpen','go')}</p>`:''}
  ${(library.readyQuests||[]).map(k=>`<details><summary>Ready · ${esc(book[k].name)}</summary>${questSteps(k)}${rewardChoices(k)}</details>`).join('')}
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
@@ -4367,13 +4417,14 @@ function journal(){
  ${q.targets.some(t=>t.requiredCount)?'<small>Names matched by distinct quantities in the guide. Check your quest log before travel.</small>':''}
  ${q.progress.map(o=>`<div class="pair"><span>${esc(q.targets.find(t=>t.requiredCount&&t.category===o.kind&&t.requiredCount===o.required)?.name||o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
- ${questSearchPanel(q)}
+ ${objectiveHelp(q,focused.get(q))}
+ ${focused.get(q).length&&q.targets.filter(t=>t.state==='open').length===1?'':questSearchPanel(q)}
  ${questSearch(q,trip)}
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
  <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)} ${tag(t.state==='done'?'Done':t.state==='open'?(t.remaining?t.remaining+' left':'Open'):'Check in log')}</h3>
  ${t.ids.map(id=>lookup(({item:'i',npc:'n',object:'o'})[t.kind]+id,'Guide #'+id)).join(' ')}
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
- ${q.matched?rewardChoices('q'+q.id):''}${questRecovery(q)}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
+ ${q.matched?rewardChoices('q'+q.id):''}${questRecovery(q,focused.get(q))}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
 function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),components=null){
  const stock=new Map(),steps=[],makers=new Map();
@@ -5977,6 +6028,17 @@ document.addEventListener('click',e=>{
   $('objectiveTrail').scrollIntoView();return
  }
  if(act==='tripOpen'){$('objectiveTrail').scrollIntoView();return}
+ if(act.startsWith('focusQuest')){
+  tab=5;render();
+  const focus=$(act);
+  if(focus){
+   focus.closest('details').open=true;
+   const route=focus.querySelector('.questSearchRoute');
+   if(route)route.open=true;
+   focus.scrollIntoView()
+  }
+  return
+ }
  if(act.startsWith('helpQuest')){
   if(tab!==5){tab=5;render()}
   const el=$('quest'+n);if(el){el.open=true;el.scrollIntoView()}return
