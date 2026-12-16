@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim checks how the best spell outfit changes across a range of maximum mana values. Send the outfit with the smallest worst DPS loss to Routes.
+
 - Sim compares talent paths across item limits in one search. It can find upgrades that only help after a talent change. Pinned items stay in the outfit search even if the single swap has invalid stats.
 
 - Forever 0.90.0-dev adds named achievement objectives to the desktop with Rewards. Matched targets link to quest help, Guide records and manual TomTom routes.

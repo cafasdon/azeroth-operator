@@ -90,6 +90,51 @@ class RankForecastTests(unittest.TestCase):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_mana_limit_available_without_current_gain(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',"""(()=>{
+          function finish(job){let step;do{step=job.next()}while(!step.done);return step.value}
+          const sets=[],t=talentEffects({},{}),item={id:1,slot:1,mana:20,power:0,mp5:0,intellect:0,questIds:[]};
+          const gear=finish(armOutfits(d.s,d.f,t,[item],null,80000,sets));
+          const caps=manaLimits(sets);
+          const range=finish(manaOutfits(d.s,d.f,t,sets,caps.at(-1),manaSamples(100,140,120)));
+          return [gear.budgets.map(b=>b.cost),caps,range.stable.set.items.map(x=>x.id),range.stable.loss]
+        })()""",dict(s=[spell],f=dict(mana=120,seconds=10,distance=0,power=0,buff=0,
+                                      vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result,[[0],[0,1],[1],0])
+
+    def test_outfit_mana_range_against_individual_fights(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        base=dict(mana=0,power=0,mp5=0,intellect=0,items=[],count=1)
+        sets=[base,dict(base,mana=20,items=[dict(id=1,slot=1)]),
+              dict(base,power=18,items=[dict(id=2,slot=1)]),
+              dict(base,power=1000,items=[dict(id=3,slot=1),dict(id=4,slot=2)])]
+        report=js('castSequence','spellTalents',"""(()=>{
+          const values=manaSamples(100,140,120);
+          function run(pool){
+            const job=manaOutfits(d.s,d.f,talentEffects({},{}),pool,1,values);
+            let step;do{step=job.next()}while(!step.done);
+            return step.value
+          }
+          return [run(d.sets),run([{...d.sets[1],mana:-100}]),
+                  manaSamples(120,120,120),manaSamples(121,140,120)]
+        })()""",dict(s=[spell],sets=sets,f=dict(mana=120,seconds=10,distance=0,
+                     power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        result,invalid,exact,outside=report
+        self.assertEqual(exact,[120])
+        self.assertEqual(outside,[])
+        self.assertIn('error',invalid)
+        self.assertEqual(result['checked'],15)
+        matrix=[[simulate([915],mana=m+s['mana'],power=s['power'])['dps']
+                 for m in [100,110,120,130,140]] for s in sets[:3]]
+        peaks=list(map(max,zip(*matrix)))
+        self.assertEqual([row['best']['dps'] for row in result['samples']],peaks)
+        self.assertEqual([row['equipped']['dps'] for row in result['samples']],matrix[0])
+        self.assertGreater(len({row['best']['set']['items'][0]['id'] for row in result['samples']}),1)
+        losses=[max(a-b for a,b in zip(peaks,scores)) for scores in matrix]
+        self.assertAlmostEqual(result['stable']['loss'],min(losses))
+        self.assertEqual(result['stable']['set'],sets[losses.index(min(losses))])
+
     def outfit(self,targets,pin=None,limit=80000,**extra):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
         return js('castSequence','spellTalents',"""(()=>{

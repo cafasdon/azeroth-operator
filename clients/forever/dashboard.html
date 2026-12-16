@@ -1322,6 +1322,43 @@ function outfitStock(targets,bags,stock,sourced,heldQuests=[]){
   ...targets.filter(x=>!held.has(x.id)&&!x.questIds?.some(q=>claimed.has(q))&&
    (!sourced||x.sources.some(s=>s.kind!=='unknown')))]
 }
+function manaLimits(sets){
+ return [...new Set(sets.map(s=>s.items.filter(x=>x.bag==null).length))].sort((a,b)=>a-b)
+}
+function manaSamples(low,high,current){
+ if(![low,high,current].every(x=>Number.isFinite(x)&&x>=1&&x<=100000)||low>current||high<current)return [];
+ return [...new Set([low,(low+current)/2,current,(current+high)/2,high])].sort((a,b)=>a-b)
+}
+function* manaOutfits(priority,f,t,sets,cap,values){
+ const pool=sets.filter(s=>s.items.filter(x=>x.bag==null).length<=cap);
+ const samples=[],scores=[],total=pool.length*values.length;
+ let checked=0;
+ for(const mana of values){
+  const setup={...f,mana},cache=new Map(),points=new Float64Array(pool.length);
+  const equipped=scoreSets(priority,setup,t,combinations([]),cache).current;
+  let best=null;
+  for(const [i,set] of pool.entries()){
+   if(cache.size>=16384)cache.clear();
+   const row=scoreSets(priority,setup,t,[set],cache).rows[0];
+   points[i]=row?.dps??-Infinity;
+   if(row&&(!best||row.dps>best.dps||row.dps===best.dps&&swapOrder(set.items,best.set.items)<0))best=row;
+   if(++checked%32===0)yield {checked,total}
+  }
+  if(!best)return {error:'No valid outfit at '+mana+' mana. Check the pin or narrow the range.'};
+  scores.push(points);
+  samples.push({mana,best,equipped})
+ }
+ // Minimise the largest absolute DPS shortfall against the winner at each sample.
+ let stable=null;
+ for(const [i,set] of pool.entries()){
+  if(i%512===0)yield {checked,total};
+  const dps=scores.map(column=>column[i]);
+  const loss=Math.max(...dps.map((value,j)=>samples[j].best.dps-value));
+  if(Number.isFinite(loss)&&(!stable||loss<stable.loss||loss===stable.loss&&swapOrder(set.items,stable.set.items)<0))
+   stable={set,loss,dps}
+ }
+ return {stable,samples,checked}
+}
 function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f,compare=false){
  const state={builds:0,checked:0,limits:[]};
  const pool=[],limits=new Set([cost]);
@@ -2878,6 +2915,62 @@ function bindRankForecast(host,priority,f,t,row,label){
   advance()
  }
 }
+function bindManaOutfits(choice,priority,f,t,sets,cost){
+ const panel=document.createElement('details');
+ panel.dataset.manaRange='';
+ const limits=manaLimits(sets);
+ panel.innerHTML=`<summary>Does the best outfit change with mana?</summary>
+ <p>Test up to five equipped mana values around ${fmt(f.mana)} before gear changes. Fight and talents stay fixed.</p>
+ <small>Include limits that only help at other mana values.</small>
+ <div class="tools"><label>New item limit<select>${opts(limits.map(n=>[n,n?'Up to '+n+' new':'No new items']),cost)}</select></label><label>Low mana<input type="number" min="1" max="${f.mana}" required step="any" value="${Math.max(1,Math.floor(f.mana*.8))}"></label>
+ <label>High mana<input type="number" min="${f.mana}" max="100000" required step="any" value="${Math.min(100000,Math.ceil(f.mana*1.2))}"></label>
+ <button type="button">Compare mana range</button></div><div aria-live="polite"></div>`;
+ choice.append(panel);
+ const [low,high]=panel.querySelectorAll('input'),start=panel.querySelector('button'),out=panel.lastElementChild;
+ const limit=panel.querySelector('select');
+ let active=null;
+ function reset(){active=null;limit.disabled=low.disabled=high.disabled=false;start.textContent='Compare mana range'}
+ limit.onchange=low.oninput=high.oninput=()=>{out.textContent=''};
+ start.onclick=()=>{
+  if(active){reset();out.textContent='Comparison stopped.';return}
+  if(!low.reportValidity()||!high.reportValidity())return;
+  const values=manaSamples(low.valueAsNumber,high.valueAsNumber,f.mana);
+  if(!values.length){out.textContent='Include the current mana value in the range.';return}
+  const job=active=manaOutfits(priority,f,t,sets,+limit.value,values);
+  limit.disabled=low.disabled=high.disabled=true;start.textContent='Stop comparison';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   while(true){
+    const step=job.next();
+    if(step.done){reset();show(step.value);return}
+    if(performance.now()>=until){
+     out.textContent=fmt(step.value.checked)+' / '+fmt(step.value.total)+' profile tests';
+     setTimeout(advance,0);return
+    }
+   }
+  }
+  advance()
+ };
+ function show({error,stable,samples,checked}){
+  if(error){out.textContent=error;return}
+  if(!stable){out.textContent='No single outfit has valid stats at every sample.';return}
+  const label=set=>set.items.map(x=>names[x.slot]+' · '+esc(x.name)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':'')).join(' / ')||'Keep equipped gear';
+  const peak=Math.max(1,...samples.flatMap(s=>[s.best.dps,s.equipped.dps]));
+  out.innerHTML=`<h3>Smallest worst loss · ${fmt(stable.loss)} DPS</h3>
+   <p>${label(stable.set)}</p>
+   ${stable.set.items.length?'<button type="button" data-stable>Plan this outfit in Routes</button>':''}
+   <p>${fmt(checked)} profile tests · Gold shows this outfit. Blue shows the best at each sample. Results between samples can differ.</p>
+   <small>Routes uses the current ${fmt(f.mana)} mana estimate. Check your character sheet before you equip items.</small>
+   ${samples.map(({mana,best,equipped},i)=>`<article>
+    <div class="pair"><b>${fmt(mana)} mana${mana===f.mana?' · current':''}</b><span>Equipped · ${fmt(equipped.dps)} DPS</span></div>
+    <div class="pair"><span>One outfit · ${fmt(stable.dps[i])}</span><span>Best · ${fmt(best.dps)} DPS</span></div>
+    ${bar(100*stable.dps[i]/peak,'var(--gold)')}${bar(100*best.dps/peak,'var(--sky)')}
+    ${swapOrder(best.set.items,stable.set.items)?'<p>'+label(best.set)+'</p>':'<small>Same outfit</small>'}
+   </article>`).join('')}`;
+  trackGear(out.querySelector('[data-stable]'),stable,priority,f,t)
+ }
+}
 function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
  const tree=data.talents,rules=data.lab.modifiers;
  if(!tree.trees||!Object.keys(rules).length)return;
@@ -3034,6 +3127,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
   }).join('')}</div>`;
    trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
+   bindManaOutfits(choice,priority,f,t,sets,cost);
    bindRankForecast(choice,priority,f,t,best,'selected outfit');
    bindOutfitTalents(choice,priority,f,sets,cost,source.checked,!!pin?.checked)
   }
@@ -5786,7 +5880,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-mana-range],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

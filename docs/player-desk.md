@@ -162,6 +162,19 @@ The search groups partial outfits with equal mana, intellect, power, MP5, trinke
 It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
+### Check the mana estimate
+
+Select an item limit under **Find best outfit**. Open **Does the best outfit change with mana?**
+The separate **New item limit** starts at the selected limit and includes options
+that give no gain at the current mana value. Choose low and high values for equipped maximum mana before gear changes.
+They must include the current Sim input. The defaults span 80% to 120% within the input limits.
+**Compare mana range** checks both endpoints, the current value and the midpoint on each side.
+It skips duplicate values. The gold bars show the outfit with the smallest maximum DPS loss
+against the best valid outfit at each sample. Blue bars show each sample's winner.
+The comparison keeps the talent setup, spell priority, fight settings, filters and pinned item.
+The best gear can change between samples. This check does not measure actual mana.
+**Plan this outfit in Routes** uses the current Sim input for the acquisition order.
+
 ### Keep and compare talent paths
 
 Character stores four paths per character in this browser. Select Solo, Dungeon, Raid or PvP before you add points.
