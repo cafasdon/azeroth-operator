@@ -320,8 +320,7 @@ the page reloads. A single counter supplies the remaining count directly.
 For several counters of one type, the desk checks for distinct required
 quantities immediately before each target name in the guide text. It
 needs a full match for that type. Confirm these labels in the quest log.
-Without a match, mixed completion needs a manual check. This does not
-expand eligibility for automatic quest shopping. The Journal ranks mapped sources before
+Without a match, mixed completion needs a manual check. The shopping list also checks actual bag counts before it uses a match. The Journal ranks mapped sources before
 the six-source display limit. It prefers the saved map, then the same
 continent. On the saved map it uses the closest listed point in the
 selected group by map coordinates. Elsewhere it uses a listed point
@@ -334,7 +333,14 @@ supplies in your saved bags and banks. Each stack shows its container
 and slot. An uncaptured bank has unknown stock. Account bank items appear
 separately because access and quest credit can vary.
 
-For a single item objective, the desk checks that the saved bag count
+Open **Quests → Quest items in your bags** to check bag and slot numbers
+for items linked to your quest log, including ready hand-ins. Select a
+quest to check its objectives or return contact. The list uses matched
+Guide links for objectives, required items and quest supplies. It can miss
+other uses. Craft and gear material lists flag these items before you use
+them, but do not reserve quantities.
+
+For an open item objective, the desk checks that the saved bag count
 matches the quest counter. It uses the remaining quantity directly.
 When the counts differ, check the item and your progress in game.
 The desk does not assign quantities to ambiguous targets.
@@ -349,8 +355,11 @@ or move items in game.
 ### Combine quest supplies
 
 In **Quests → Quest shopping list**, open **Choose quests** to exclude
-quests you want to leave for later. Only open, matched quests with a
-single item counter that agrees with saved bag stock enter the sums.
+quests you want to leave for later. The list accepts a single item counter or a
+complete group of distinct named counters. Each open counter must agree
+with saved bag stock. A completed item in the group still counts towards
+the hand-in. You must carry at least that amount. One uncertain item
+excludes the entire quest from the totals.
 Other unfinished item counters have links for manual checks. The list
 does not reserve stock for ready quests, excluded quests or ingredients.
 
@@ -364,8 +373,9 @@ Select **Include character bank** for optional withdrawals in saved
 container order. The desk excludes shared bank items. **Copy quest list**
 gives quantities to withdraw, craft and collect. **Plan materials**
 takes unambiguous learned recipes with a minimum yield into Craft.
-Recipes that could spend another selected quest item, directly or through
-a known component, stay on the collection list. Craft keeps larger
+Recipes that could spend another quest item, directly or through a known
+learned component, stay on the collection list. This includes linked items
+for ready or excluded quests. Craft keeps larger
 existing orders. Review those orders if you change
 your quest selection. The quest controls reset when the page reloads.
 

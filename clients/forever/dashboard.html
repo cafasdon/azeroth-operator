@@ -327,6 +327,7 @@ function trailMaterials(groups,hunt){
  const title=unknown?'Stock unknown':missing?'Materials still needed':'All materials covered';
  return `<section id="gearMaterials"><div class="pair"><h2>Materials for this set</h2>${tag(selected.length+' / '+orders.length+' selected')}</div>
  <p>One craft per selected piece. Shared ingredients use the same bag stock. This list stays separate from Craft.</p>
+ ${questUseWarning(stock)}
  ${orders.some(o=>!o.saved)||steps.some(s=>!s.recipe.learned)?'<p class="gold">AtlasLoot Classic v1.3.5 · Forever reference. Check materials and recipe access with your crafter before you buy.</p>':''}
  ${unresolved.length?'<p>Outside this estimate · '+unresolved.map(m=>esc(m.name)).join(' · ')+'</p>':''}
  ${orders.map(({item,recipe:r,saved})=>`<div class="pair"><div><b>${esc(item.name)}</b>
@@ -2818,14 +2819,51 @@ function questStock(q,id,inv,recipes){
  for(const kind of ['character_bank','account_bank']){
   for(const row of inv[kind]||[])if(row.id===id)banks.push({...row,kind})
  }
- const target=q.targets.find(t=>t.kind==='item'&&t.ids.includes(id));
- const counters=q.progress.filter(o=>o.kind==='item');
- const counter=counters[0];
- const exact=q.matched&&q.readiness_known&&!q.failed&&target?.state==='open'&&target.ids.length===1&&
-  counters.length===1&&counter.finished===false&&target.remaining>0&&counter.required-counter.fulfilled===target.remaining;
- const mismatch=!!exact&&carried!=null&&carried!==counter.fulfilled;
- const need=exact&&!mismatch&&carried!=null?target.remaining:null;
+ const demands=questDemands(q,inv),item=demands?.get(id);
+ const mismatch=!!item?.mismatch;
+ const need=item&&item.required>carried&&![...demands.values()].some(m=>m.mismatch)?item.required-carried:null;
  return {bags,carried,banks,mismatch,need,...questAllocation(id,need,banks,recipes)}
+}
+// Resolve all the item counters together. A single ambiguous row blocks the batch.
+function questDemands(q,inv){
+ if(!q.matched||!q.readiness_known||q.failed||!inv.bags)return null;
+ const targets=q.targets.filter(t=>t.kind==='item'),counters=q.progress.filter(o=>o.kind==='item');
+ if(!targets.length||targets.length!==counters.length)return null;
+ const demands=new Map(),remaining=new Set(counters);
+ for(const target of targets){
+  const id=target.ids[0];
+  if(!id||target.ids.length!==1||demands.has(id))return null;
+  const matches=counters.filter(o=>targets.length===1||o.required===target.requiredCount);
+  const o=matches[0];
+  if(matches.length!==1||!remaining.delete(o)||!Number.isSafeInteger(o.required)||o.required<=0||
+     !Number.isSafeInteger(o.fulfilled)||o.fulfilled<0||o.fulfilled>o.required)return null;
+  if(o.finished===true){
+   if(target.state!=='done'||o.fulfilled!==o.required)return null
+  }else if(o.finished!==false||target.state!=='open'||!(target.remaining>0)||target.remaining!==o.required-o.fulfilled)return null;
+  const stacks=inv.bags.filter(x=>x.id===id);
+  if(!stacks.every(x=>Number.isSafeInteger(x.count)&&x.count>0))return null;
+  const carried=stacks.reduce((sum,x)=>sum+x.count,0);
+  demands.set(id,{id,name:target.name,required:o.required,carried,
+   mismatch:o.finished?carried<o.required:carried!==o.fulfilled})
+ }
+ return demands
+}
+function questLinks(book,quests,ready){
+ const links=new Map();
+ const keys=[...ready,...quests.filter(q=>q.matched).map(q=>'q'+q.id)];
+ for(const key of new Set(keys)){
+  const quest=book[key];
+  if(!quest?.state)continue;
+  for(const rel of ['Objectives','Required items','Quest item']){
+   for(const k of quest.links?.[rel]||[]){
+    if(!/^i[1-9]\d*$/.test(k))continue;
+    const id=Number(k.slice(1));
+    if(!links.has(id))links.set(id,new Map());
+    links.get(id).set(key,quest)
+   }
+  }
+ }
+ return links
 }
 function questAllocation(id,need,banks,recipes){
  let left=need;
@@ -2844,22 +2882,7 @@ function questAllocation(id,need,banks,recipes){
  }
  return {left,plans}
 }
-function questBatch(quests,inv,recipes,skip,reuse,bank,components=[]){
- const groups=new Map(),eligible=[],uncertain=[];
- for(const q of quests){
-  if(q.failed||!q.progress.some(o=>o.kind==='item'&&!o.finished))continue;
-  const targets=q.targets.filter(t=>t.kind==='item');
-  const id=targets.length===1?targets[0].ids[0]:null;
-  const stock=id&&questStock(q,id,inv,[]);
-  if(!stock?.need){uncertain.push(q);continue}
-  eligible.push(q);
-  if(skip.has(q.id))continue;
-  const item=groups.get(id)||{id,name:targets[0].name,carried:stock.carried,required:0,quests:[],banks:[]};
-  item.quests.push(q);
-  const required=stock.need+stock.carried;
-  item.required=reuse.has(id)?Math.max(item.required,required):item.required+required;
-  groups.set(id,item)
- }
+function questConflicts(recipes,components,groups,protectedItems){
  // Craft has its own stock ledger. Never give it a recipe that could
  // spend items already counted here, including through learned parts.
  const dependencies=new Map();
@@ -2869,19 +2892,37 @@ function questBatch(quests,inv,recipes,skip,reuse,bank,components=[]){
   for(const m of r.materials||[])inputs.add(m.id);
   dependencies.set(r.output_item_id,inputs)
  }
- function conflicts(id){
+ return id=>{
   const pending=new Set(dependencies.get(id));
   for(const input of pending){
-   if(groups.has(input))return true;
+   if(groups.has(input)||protectedItems.has(input))return true;
    for(const other of dependencies.get(input)||[])pending.add(other)
   }
   return false
  }
+}
+function questBatch(quests,inv,recipes,skip,reuse,bank,components=[],protectedItems=new Map()){
+ const groups=new Map(),eligible=[],uncertain=[];
+ for(const q of quests){
+  if(q.failed||!q.progress.some(o=>o.kind==='item'&&!o.finished))continue;
+  const demands=questDemands(q,inv);
+  if(!demands||[...demands.values()].some(m=>m.mismatch)){uncertain.push(q);continue}
+  eligible.push(q);
+  if(skip.has(q.id))continue;
+  for(const {id,name,carried,required} of demands.values()){
+   const item=groups.get(id)||{id,name,carried,required:0,quests:[],banks:[]};
+   item.quests.push(q);
+   item.required=reuse.has(id)?Math.max(item.required,required):item.required+required;
+   groups.set(id,item)
+  }
+ }
+ const conflicts=questConflicts(recipes,components,groups,protectedItems);
  const orders=[],lines=[];
  for(const item of groups.values()){
   const {id,name,required,carried}=item;
+  item.otherQuests=[...(protectedItems.get(id)||[])].filter(([key])=>!item.quests.some(q=>'q'+q.id===key));
   if(bank)item.banks=(inv.character_bank||[]).filter(x=>x.id===id).map(x=>({...x,kind:'character_bank'}));
-  const {left,plans}=questAllocation(id,required-carried,item.banks,recipes);
+  const {left,plans}=questAllocation(id,Math.max(0,required-carried),item.banks,recipes);
   item.left=left;
   for(const row of item.banks)if(row.take)lines.push('Withdraw '+row.take+' × '+name+' (#'+id+') · '+bankLocation(row));
   if(!left)continue;
@@ -2895,14 +2936,24 @@ function questBatch(quests,inv,recipes,skip,reuse,bank,components=[]){
  }
  return {items:[...groups.values()],orders,lines,eligible,uncertain}
 }
+function questPlan(q,id){
+ const {recipes,components=[]}=data.crafts;
+ const stock=questStock(q,id,inventory,recipes);
+ if(stock.plans.length&&questConflicts(recipes,components,new Set([id]),activeQuestItems())(id)){
+  stock.conflict=true;
+  stock.plans=[]
+ }
+ return stock
+}
 function questItemPanel(q,id){
- const {bags,carried,banks,mismatch,need,left,plans}=questStock(q,id,inventory,data.crafts.recipes);
+ const {bags,carried,banks,mismatch,need,left,plans,conflict}=questPlan(q,id);
  const button=(r,count,after)=>btn((after?'After withdrawal · ':'')+'Plan '+count+(count===1?' craft':' crafts'),
    'questCraft'+q.id+'_'+id+'_'+r.id+'_'+Number(after));
  return `<article><div class="pair"><b>${esc(book['i'+id]?.name||'Item #'+id)}</b>${tag(carried==null?'Bags unknown':carried+' in bags')}</div>
  ${(bags||[]).map(x=>`<div>Bag ${x.bag} · slot ${x.slot} · × ${fmt(x.count)}</div>`).join('')}
  ${banks.map(x=>`<div class="pair"><span>${bankLocation(x)} · × ${fmt(x.count)}</span>
  ${x.take?tag('Check withdrawal · '+x.take):x.kind==='account_bank'?tag('Shared · check access'):''}</div>`).join('')}
+ ${conflict?'<p class="gold">A recipe could spend a quest item. Check the ingredients before you craft.</p>':''}
  ${mismatch?'<p class="gold">The bag count differs from quest credit. Check the item and log in game before you collect more.</p>':''}
  ${need&&left<need?`<p class="gold">If bank items count, withdraw ${need-left} and check the counter. ${left?left+' still needed.':'This could cover the shortfall.'}</p>`:''}
  ${plans.map(({r,count,afterBank})=>`<p>${esc(r.name)} · minimum ${r.yield_min} per craft · ${r.ready===true?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>
@@ -2949,8 +3000,39 @@ function questSearch(q,trip){
 }
 const skippedQuests=new Set(),reusableItems=new Set();
 let questBank=false;
+function activeQuestItems(){
+ return questLinks(book,data.quests,library.readyQuests||[])
+}
+function questUseWarning(stock){
+ const links=activeQuestItems();
+ const conflicts=[...stock.values()].filter(m=>links.has(m.id));
+ if(!conflicts.length)return '';
+ return `<article><b class="gold">Check quest items before you craft</b>
+ <p>These ingredients have quest uses. The list counts your stock without a reserve.</p>
+ ${conflicts.map(m=>`<div class="pair"><span>${esc(m.name)} · ${m.total} needed</span>
+ <div>${[...links.get(m.id)].map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}</div></div>`).join('')}</article>`
+}
+function questSatchel(){
+ if(!inventory.bags)return '';
+ const links=activeQuestItems(),items=new Map();
+ for(const row of inventory.bags){
+  if(!links.has(row.id))continue;
+  if(!items.has(row.id))items.set(row.id,[]);
+  items.get(row.id).push(row)
+ }
+ if(!items.size)return '';
+ const materials=currentMaterials().stock;
+ return `<details id="questSatchel"><summary>Quest items in your bags · ${items.size}</summary>
+ <p>Check these items before you sell, discard or craft. The Guide can miss other uses.</p>
+ <div class="grid">${[...items].map(([id,stacks])=>`<article>
+ <div class="pair"><b class="gold">${esc(book['i'+id]?.name||'Item #'+id)}</b>${tag(stacks.reduce((sum,x)=>sum+x.count,0)+' carried')}</div>
+ ${stacks.map(x=>`<small>Bag ${x.bag} · slot ${x.slot} · × ${x.count}</small>`).join('<br>')}
+ ${materials.has(id)?'<p class="gold">Also on your Craft list. Check the quest first.</p>':''}
+ ${[...links.get(id)].map(([key,q])=>`<div class="pair">${q.state==='Ready'?lookup(key,q.name):btn(q.name,'helpQuest'+key.slice(1))}${tag(q.state)}</div>`).join('')}
+ ${lookup('i'+id,'Item guide')}</article>`).join('')}</div></details>`
+}
 function currentQuestBatch(){
- return questBatch(data.quests,inventory,data.crafts.recipes,skippedQuests,reusableItems,questBank,data.crafts.components)
+ return questBatch(data.quests,inventory,data.crafts.recipes,skippedQuests,reusableItems,questBank,data.crafts.components,activeQuestItems())
 }
 const questRun={avoid:new Set(),done:new Set(),vendors:false,craft:true};
 function resetQuestRun(){
@@ -2992,6 +3074,7 @@ function questList(){
  if(!eligible.length&&!uncertain.length)return '';
  const selected=eligible.filter(q=>!skippedQuests.has(q.id)).length;
  return `<details id="questList"><summary>Quest shopping list · ${selected} ${selected===1?'quest':'quests'} · ${items.length} ${items.length===1?'item':'items'}</summary>
+ ${eligible.some(q=>q.targets.filter(t=>t.kind==='item').length>1)?'<p class="gold">Multiple items matched by quantities in the guide. Confirm each name and counter in game. Completed items still count towards the hand-in.</p>':''}
  <p>Each hand-in spends its items unless you mark an item reusable. Bags count once. Check other uses, including ready quests and crafting ingredients.</p>
  <div class="tools">${inventory.character_bank?btn(questBank?'Use bags only':'Include character bank','questBank'):tag('Character bank not captured')}
  ${skippedQuests.size?btn('Include all quests','questAll'):''}</div>
@@ -3000,12 +3083,14 @@ function questList(){
  ${eligible.map(q=>`<div class="pair">${esc(q.title)} ${btn(skippedQuests.has(q.id)?'Include':'Exclude','questSkip'+q.id)}</div>`).join('')}</details>`:''}
  ${uncertain.length?`<p>Check these counters in game. No quantities included.</p>
  ${uncertain.map(q=>btn(q.title,'helpQuest'+q.id)).join(' ')}`:''}
- <div class="grid">${items.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.left?m.left+' to source':'Covered after withdrawal')}</div>
+ <div class="grid">${items.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.left?m.left+' to source':m.carried>=m.required?'In bags':'Covered after withdrawal')}</div>
  <p>${m.carried} in bags · ${m.required} needed</p>${bar(100*m.carried/m.required,'var(--sky)')}
  ${m.banks.filter(r=>r.take).map(r=>`<p>Withdraw ${r.take} · ${bankLocation(r)}</p>`).join('')}
+ ${m.otherQuests.length?`<p class="gold">Also linked to quests outside this total. Check how many to keep.</p>
+ ${m.otherQuests.map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}`:''}
  ${m.quests.length>1?`<p>${reusableItems.has(m.id)?'Reusable · largest requirement':'Consumed · combined requirements'}</p>
  ${btn(reusableItems.has(m.id)?'Count each hand-in':'Treat as reusable','questReuse'+m.id)}`:''}
- ${m.conflict?'<p class="gold">A recipe or component can spend another quest supply. Collect this item separately or review the ingredients first.</p>':''}
+ ${m.conflict?'<p class="gold">A recipe or component can spend an item linked to a quest in your log. Collect this item separately or review the ingredients first.</p>':''}
  ${m.order?`<p class="gold">${m.order.count} crafts · ${esc(m.order.recipe.name)} · minimum yield ${m.order.recipe.yield_min}</p>`:''}
  <div class="tools">${m.quests.map(q=>btn(q.title,'helpQuest'+q.id)).join(' ')} ${lookup('i'+m.id,'Sources')}</div></article>`).join('')}</div>
  ${lines.length?`<p>Check quest credit before you withdraw or craft. Account bank stock is excluded.</p>
@@ -3023,6 +3108,7 @@ function journal(){
  return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ ${questSatchel()}
  ${questList()}
  ${separate?`<article><h3>Saved quest #${capture.id}</h3><p>No matching Guide entry.</p>${capture.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'No supported gear choices.'}</article>`:''}
  ${rows.some(q=>data.unchangedQuests?.[q.id])?`<details><summary>Unchanged counters · ${rows.filter(q=>data.unchangedQuests?.[q.id]).length}</summary>
@@ -3593,6 +3679,7 @@ function workshop(){
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  <p>${esc(c.limits.join(' '))}</p>
  ${bankControls()}
+ ${questUseWarning(stock)}
  ${materialPrices(c,stock)}
  ${skillPanel(c)}
  ${data.lab?.crafted?.length?`<article><h3>Craft or keep?</h3><p>${data.lab.crafted.flatMap(g=>g.options).map(x=>esc(x.name)).join(' · ')}</p>${btn('Compare crafted gear','simCraft','go')}</article>`:''}
@@ -4015,7 +4102,7 @@ document.addEventListener('click',e=>{
  if(act.startsWith('questCraft')){
   const [quest,item,recipe,after]=act.slice('questCraft'.length).split('_').map(Number);
   const q=data.quests.find(q=>q.id===quest);
-  const plan=questStock(q,item,inventory,data.crafts.recipes).plans.find(p=>p.r.id===recipe);
+  const plan=questPlan(q,item).plans.find(p=>p.r.id===recipe);
   if(!plan)return;
   const count=after?plan.afterBank:plan.count;
   if(!count)return;

@@ -321,6 +321,52 @@ class QuestStockTests(unittest.TestCase):
                 return questBatch(d.q,d.inv,d.recipes,new Set(d.skip),new Set(d.reuse),d.bank)
             })()""",dict(q=[first,second],inv=self.inv,recipes=self.recipes,skip=skip,reuse=reuse,bank=bank))
 
+    def multi(self, patch='', reuse=()):
+        return js('questStock','questItemPanel',"""(()=>{
+          globalThis.bankLocation=()=> 'bank';
+          const q=d.q;
+          const second={...q,id:2,targets:[{kind:'item',ids:[42],name:'Hide',remaining:3,state:'open'}],
+            progress:[{kind:'item',finished:false,fulfilled:5,required:8}]};
+          """+patch+"""
+          return questBatch([q,second],d.inv,d.recipes,new Set(),new Set(d.reuse),true)
+        })()""",dict(q=dict(self.q,id=1,targets=[
+            dict(kind='item',name='Hide',ids=[42],state='done',remaining=0,requiredCount=4),
+            dict(self.q['targets'][0],name='Cloth',requiredCount=10)],
+            progress=self.q['progress']+[dict(kind='item',finished=True,fulfilled=4,required=4)]),
+            inv=self.inv,recipes=self.recipes,reuse=reuse))
+
+    def test_named_items_reserve_completed_hand_ins_before_shared_orders(self):
+        result=self.multi()
+        hide,cloth=result['items']
+        self.assertEqual([q['id'] for q in result['eligible']],[1,2])
+        self.assertEqual((hide['required'],hide['carried'],hide['left']),(12,5,7))
+        self.assertEqual((cloth['required'],cloth['left']),(10,4))
+        self.assertEqual(result['orders'][0]['count'],2)
+        self.assertEqual(self.multi(reuse=[42])['items'][0]['left'],3)
+
+    def test_ambiguous_or_inconsistent_item_rejects_whole_quest(self):
+        for patch in ['delete q.targets[0].requiredCount;', 'q.targets[0].ids=[43];',
+                      'q.progress[1].fulfilled=3;', 'q.progress[0].required=4;',
+                      'q.targets[1].ids.push(99);','q.progress[0].fulfilled=4;']:
+            result=self.multi(patch)
+            self.assertEqual([q['id'] for q in result['uncertain']],[1],patch)
+            self.assertEqual([x['id'] for x in result['items']],[42])
+            self.assertFalse(result['orders'])
+
+    def test_ready_quest_item_blocks_nested_recipe_but_not_unrelated_ingredients(self):
+        result=js('questStock','questItemPanel',"""(()=>{
+          const links=questLinks({q9:{state:'Ready',links:{'Quest item':['i44'],
+              Objectives:['n7','i44'],'Required items':['i45']}},q2:{titleMismatch:true}},
+              [{id:2,matched:false}],['q9']);
+          const part={learned:true,output_item_id:50,materials:[{id:44}]};
+          d.r[0].materials=[{id:50}];
+          const run=()=>questBatch([d.q],d.inv,d.r,new Set(),new Set(),false,[part],links);
+          const blocked=run();
+          part.materials=[{id:46}];
+          return [[...links.keys()],blocked.items[0].conflict,blocked.orders.length,run().orders.length]
+        })()""",dict(q=self.q,inv=self.inv,r=self.recipes))
+        self.assertEqual(result,[[44,45],True,0,1])
+
     def test_consumed_items_reserve_each_stack_once(self):
         result=self.batch()
         item,=result['items']
