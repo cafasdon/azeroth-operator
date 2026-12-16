@@ -1452,9 +1452,35 @@ function encounterSamples(f,fights,spells,durations){
  return scenarios
 }
 function* manaOutfits(priority,f,t,sets,cap,values){
- return yield* scenarioOutfits(priority,t,sets,cap,values.map(mana=>({setup:{...f,mana},label:mana+' mana'})))
+ return yield* scenarioOutfits(priority,t,sets,cap,values.map(mana=>({setup:{...f,mana},label:mana+' mana'})),false)
 }
-function* scenarioOutfits(priority,t,sets,cap,scenarios){
+function routineWinner(pool,scores,scenarios,samples,repeats){
+ if(repeats.length!==scenarios.length||!repeats.every(n=>Number.isInteger(n)&&n>=0&&n<=100))return null;
+ const routine=[];
+ let seconds=0,baseline=0;
+ for(const [index,count] of repeats.entries()){
+  if(!count)continue;
+  const {setup,label}=scenarios[index];
+  const duration=setup.mix?.length?setup.mix.reduce((sum,m)=>sum+m.count*m.seconds,0):setup.seconds;
+  const time=duration*count;
+  if(!Number.isFinite(time)||time<=0)return null;
+  seconds+=time;
+  baseline+=samples[index].equipped.dps*time;
+  routine.push({index,setup,label,count,time})
+ }
+ if(!seconds)return null;
+ let best=null;
+ for(const [i,set] of pool.entries()){
+  let damage=0;
+  for(const {index,time} of routine)damage+=scores[index][i]*time;
+  if(!Number.isFinite(damage))continue;
+  if(!best||damage>best.damage||damage===best.damage&&swapOrder(set.items,best.set.items)<0)
+   best={set,damage,dps:damage/seconds,baseline:baseline/seconds,seconds,routine,index:i}
+ }
+ if(best)best.fights=routine.map(r=>scores[r.index][best.index]);
+ return best
+}
+function* scenarioOutfits(priority,t,sets,cap,scenarios,allowSkip=true){
  const pool=sets.filter(s=>s.items.filter(x=>x.bag==null).length<=cap);
  const samples=[],scores=[],total=pool.length*scenarios.length;
  let checked=0;
@@ -1469,10 +1495,12 @@ function* scenarioOutfits(priority,t,sets,cap,scenarios){
    if(row&&(!best||row.dps>best.dps||row.dps===best.dps&&swapOrder(set.items,best.set.items)<0))best=row;
    if(++checked%32===0)yield {checked,total}
   }
-  if(!best)return {error:'No valid outfit at '+label+'. Check the pin or narrow the range.'};
+  if(!best&&!allowSkip)return {error:'No valid outfit at '+label+'. Check the pin or narrow the range.'};
   scores.push(points);
   samples.push({mana:setup.mana,label,best,equipped})
  }
+ const rank=repeats=>routineWinner(pool,scores,scenarios,samples,repeats);
+ if(samples.some(s=>!s.best))return {stable:null,samples,checked,rank};
  // Minimise the largest absolute DPS shortfall against the winner at each sample.
  let stable=null;
  for(const [i,set] of pool.entries()){
@@ -1482,7 +1510,7 @@ function* scenarioOutfits(priority,t,sets,cap,scenarios){
   if(Number.isFinite(loss)&&(!stable||loss<stable.loss||loss===stable.loss&&swapOrder(set.items,stable.set.items)<0))
    stable={set,loss,dps}
  }
- return {stable,samples,checked}
+ return {stable,samples,checked,rank}
 }
 function outfitTalentSearch(tree,prefix,depth,rules,sets,cost,priority,f,compare=false){
  const state={builds:0,checked:0,limits:[]};
@@ -1631,7 +1659,9 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  // Armour plus both rings and trinkets. Quest rewards remain single choices.
  if(!items.length||items.length>14||new Set(items.map(x=>x.slot)).size!==items.length)return null;
  if(items.some(x=>x.choice)&&items.filter(x=>x.bag==null).length>1)return null;
- const paths=[],cache=new Map(),full=(1<<items.length)-1;
+ const paths=[],full=(1<<items.length)-1;
+ const fights=(f.routine||[{setup:f,time:1}]).map(r=>({...r,cache:new Map()}));
+ const seconds=fights.reduce((sum,r)=>sum+r.time,0);
  let start=0;
  for(const i of checked)start|=1<<i;
  for(let mask=start;mask<=full;mask++){
@@ -1653,9 +1683,14 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
    }
   }
   if(mask!==start&&!previous)continue;
-  const row=scoreSets(priority,f,t,[set],cache).rows[0];
-  if(!row)continue;
-  const dps=row.dps;
+  let damage=0;
+  for(const {setup,time,cache} of fights){
+   const row=scoreSets(priority,setup,t,[set],cache).rows[0];
+   if(!row){damage=NaN;break}
+   damage+=row.dps*time
+  }
+  if(!Number.isFinite(damage))continue;
+  const dps=damage/seconds;
   paths[mask]={dps,sum:(previous?.sum??0)+dps,total:previous?.total??0,steps:previous?
    [...previous.steps,{item:previous.item,index:previous.index,dps,gain:dps-previous.dps}]:[]}
  }
@@ -2713,6 +2748,7 @@ function gearChecklist(){
  return `<section id="gearTrail"><div class="pair"><h2>Gear trail · level ${L}</h2>${tag(checked.size+' / '+steps.length+' collected')}</div>
  <p class="gold">${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
  <p>Talent setup · ${esc(gearTrail.build)}</p>
+ ${gearTrail.f?.routine?`<p class="gold">DPS across your routine · ${gearTrail.f.routine.map(r=>r.count+' × '+esc(r.label)).join(' / ')}</p>`:''}
  ${plan?`<h3>${fmt(plan.baseline)}${remaining.length?' → '+fmt(remaining.at(-1).dps):''} estimated DPS · ${remaining.length?checked.size?'with collected gear → target':'equipped → target':'all collected'}</h3>
  ${remaining.length?`<p class="mint">Next · ${esc(remaining[0].item.name)} · ${difference(remaining[0].gain)} DPS</p>`:''}`:
  '<p class="neg">No valid one-slot path from this selection. Check baseline stats or undo a collection. Estimates are hidden.</p>'}
@@ -3050,6 +3086,35 @@ function bindRankForecast(host,priority,f,t,row,label){
   advance()
  }
 }
+function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts){
+ box.innerHTML=`<h3>Best for my routine</h3>
+ <p>How often do you play each fight? Zero skips it. Each repeat starts fresh. One repeat of your Sim setup includes the entire fight plan.</p>
+ <div class="tools">${samples.map((s,i)=>`<label>${esc(s.label)}${s.best?'':' · Invalid stats, set to 0'}<input type="number" min="0" max="100" required value="${counts.get(s.label)??(!i&&recorded?0:1)}"></label>`).join('')}</div>
+ <div aria-live="polite"></div>`;
+ const output=box.lastElementChild;
+ function update(){
+  const repeats=[...box.querySelectorAll('input')].map(el=>el.valueAsNumber);
+  if(repeats.some(n=>!Number.isInteger(n)||n<0||n>100)||!repeats.some(Boolean)){
+   output.textContent='Enter 0–100 whole repeats per fight and include at least one fight.';return
+  }
+  counts.clear();
+  samples.forEach((s,i)=>counts.set(s.label,repeats[i]));
+  const best=rank(repeats);
+  if(!best||!best.damage){output.textContent='No valid outfit deals damage for this routine.';return}
+  const peak=Math.max(1,best.dps,best.baseline);
+  output.innerHTML=`<div class="pair"><b class="gold">${fmt(best.dps)} DPS · ${difference(best.dps-best.baseline)}</b><span>${fmt(best.seconds)} s in combat</span></div>
+  ${bar(100*best.dps/peak,'var(--gold)')}
+  <small>Equipped · ${fmt(best.baseline)} DPS</small>${bar(100*best.baseline/peak,'var(--sky)')}
+  <p>${label(best.set)}</p>
+  ${best.set.items.length?'<button type="button" data-routine-route>Plan my routine outfit in Routes</button>':''}
+  <p>Total damage divided by combat time. Rest time affects recovery within a chain but adds no combat seconds.</p>
+  ${best.routine.map(({label,index,time},i)=>`<div class="pair"><span>${esc(label)} · ${fmt(100*time/best.seconds)}% of combat</span>
+  <b>${fmt(best.fights[i])} DPS (${difference(best.fights[i]-samples[index].equipped.dps)})</b></div>`).join('')}`;
+  trackGear(output.querySelector('[data-routine-route]'),best,priority,{...f,routine:best.routine},t)
+ }
+ box.oninput=e=>{e.stopPropagation();update()};
+ update()
+}
 function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
  const panel=document.createElement('details');
  if(encounters)panel.dataset.encounters='';
@@ -3073,6 +3138,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
  choice.append(panel);
  const inputs=[...panel.querySelectorAll('input')],start=panel.querySelector('button'),out=panel.lastElementChild;
  const limit=panel.querySelector('select'),mode=panel.querySelector('[data-mode]');
+ const repeatCounts={manual:new Map(),history:new Map()};
  let active=null;
  function controls(){
   limit.disabled=!!active;
@@ -3114,13 +3180,22 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
   }
   advance()
  };
- function show({error,stable,samples,checked}){
+ function show({error,stable,samples,checked,rank}){
   if(error){out.textContent=error;return}
-  if(!stable){out.textContent='No single outfit has valid stats at every sample.';return}
-  if(encounters&&!stable.dps.some(dps=>dps>0)){out.textContent='No damage from the compromise outfit. Check spell priority and fight length.';return}
   const label=set=>set.items.map(x=>names[x.slot]+' · '+esc(x.name)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':'')).join(' / ')||'Keep equipped gear';
+
+  const result=document.createElement('div');
+  out.replaceChildren(result);
+  if(encounters){
+   const box=document.createElement('section');
+   box.dataset.routine='';
+   out.prepend(box);
+   bindRoutine(box,rank,samples,priority,f,t,label,mode.value==='history',repeatCounts[mode.value])
+  }
+  if(!stable){result.textContent='No single outfit has valid stats at every sample.';return}
+  if(encounters&&!stable.dps.some(dps=>dps>0)){result.textContent='No damage from the compromise outfit. Check spell priority and fight length.';return}
   const peak=Math.max(1,...samples.flatMap(s=>[s.best.dps,s.equipped.dps]));
-  out.innerHTML=`<h3>Worst gap for this outfit · ${fmt(stable.loss)} DPS</h3>
+  result.innerHTML=`<h3>Worst gap for this outfit · ${fmt(stable.loss)} DPS</h3>
    <p>${label(stable.set)}</p>
    ${stable.set.items.length?'<button type="button" data-stable>Plan this outfit in Routes</button>':''}
    <p>${fmt(checked)} profile tests · Gold minimises the largest DPS gap across these samples. Blue shows each winner. Other fights can give different results.</p>
@@ -3131,7 +3206,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
     ${bar(100*stable.dps[i]/peak,'var(--gold)')}${bar(100*best.dps/peak,'var(--sky)')}
     ${swapOrder(best.set.items,stable.set.items)?'<p>'+label(best.set)+'</p>':'<small>Same outfit</small>'}
    </article>`).join('')}`;
-  trackGear(out.querySelector('[data-stable]'),stable,priority,f,t)
+  trackGear(result.querySelector('[data-stable]'),stable,priority,f,t);
  }
 }
 function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned,bagsOnly){

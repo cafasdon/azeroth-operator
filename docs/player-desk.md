@@ -197,7 +197,17 @@ Each additional fight starts fresh. The submitted setup retains its original
 pull sequence, cooldowns between pulls and rest settings. The same gear filters,
 new item limit, spell priority, buffs and talent choice apply across all samples.
 Gold shows the outfit with the smallest worst DPS gap from each fight's winner.
-Blue shows each winner. Routes evaluates swaps with the submitted setup.
+Blue shows each winner. Routes evaluates swaps for this compromise outfit
+with the submitted setup.
+
+**Best for my routine** uses the same profile tests. Enter 0–100 repeats
+for each fight. Zero excludes that sample. The initial counts include one
+of each custom fight and the submitted setup. For recorded fights the
+submitted setup starts at zero to avoid counting a recorded chain twice.
+One repeat of a sequence includes all its pulls and internal rests. Repeats
+start fresh. The winner maximises total damage divided by combat seconds,
+excluding rest time. Its Routes button uses the same routine for each swap
+and after each change to collection progress or acquisition effort.
 
 ### Check the mana estimate
 

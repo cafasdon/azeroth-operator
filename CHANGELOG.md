@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim finds the best outfit for a routine of custom or recorded fights. Repeat counts update the recommendation and Routes uses the same mix for each gear swap.
+
 - Sim compares outfits across custom durations or recent compatible encounters. It shows the winner for each fight and one outfit that minimises the largest DPS gap.
 
 - The Forever add-on installer retries brief Windows rename locks on first install. It checks staged files again and stops if the destination appears.

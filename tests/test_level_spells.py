@@ -90,6 +90,59 @@ class RankForecastTests(unittest.TestCase):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_routine_counts_use_combat_time_and_ignore_skipped_fights(self):
+        rows=js('castSequence','spellTalents',"""(()=>{
+          const pool=[{items:[]},{items:[{id:2,slot:1}]},{items:[{id:3,slot:1}]}];
+          const cases=[{setup:{mix:[{seconds:3,count:2,gap:500},{seconds:4,count:1}]}},
+                       {setup:{seconds:60}}];
+          const samples=[{equipped:{dps:10}},{equipped:{dps:15}}];
+          const scores=[[10,30,-Infinity],[15,10,25]];
+          return [[1,1],[2,1],[0,1],[0,0],[101,1],[-1,1],[1.5,1],[1]].map(counts=>
+           routineWinner(pool,scores,cases,samples,counts))
+        })()""",{})
+        self.assertEqual([r['index'] for r in rows[:3]],[0,1,2])
+        self.assertEqual(rows[1]['seconds'],80)
+        self.assertEqual(rows[1]['baseline'],1100/80)
+        self.assertEqual(rows[1]['dps'],1200/80)
+        self.assertEqual(rows[3:],[None]*5)
+
+    def test_routine_can_skip_fight_without_valid_pinned_gear(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const pinned={items:[{id:1,slot:1}],mana:0,power:-15,mp5:0,intellect:0,count:1};
+          const cases=[{setup:d.f},{setup:{...d.f,power:0}}];
+          const job=scenarioOutfits(d.spells,talentEffects({},{}),[pinned],1,cases);
+          let step;do{step=job.next()}while(!step.done);
+          const r=step.value;
+          return [r.stable,r.samples[1].best,r.rank([1,1]),r.rank([1,0]).dps]
+        })()""",dict(spells=level_spells.profile(save(915))['spells'],
+                     f=dict(mana=120,seconds=10,distance=0,power=40,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result[:3],[None]*3)
+        self.assertAlmostEqual(result[3],simulate([915],power=25,mana=120)['dps'])
+
+    def test_routine_route_uses_each_fights_power_and_repeats(self):
+        spells=level_spells.profile(save(915))['spells']
+        items=[dict(id=1,slot=1,mana=100,power=0,mp5=0,intellect=0),
+               dict(id=2,slot=2,mana=0,power=35,mp5=0,intellect=0)]
+        result=js('castSequence','spellTalents',"""(()=>{
+          const sets=combinations(d.items.map(x=>[x]));
+          const cases=[{setup:d.f},{setup:{...d.f,power:25,seconds:4}}];
+          const t=talentEffects({},{}),job=scenarioOutfits(d.spells,t,sets,2,cases);
+          let step;do{step=job.next()}while(!step.done);
+          const best=step.value.rank([1,7]),f={...d.f,routine:best.routine};
+          const plan=acquisitionOrder(best.set.items,d.spells,f,t);
+          const after=acquisitionOrder(best.set.items,d.spells,f,t,new Set([plan.steps[0].index]));
+          return [best,plan,after]
+        })()""",dict(spells=spells,items=items,f=dict(mana=120,seconds=30,distance=0,
+                         power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        best,plan,after=result
+        def average(mana,power):
+            return (simulate([915],seconds=30,mana=mana,power=power)['total']+
+                    7*simulate([915],seconds=4,mana=mana,power=25+power)['total'])/58
+        self.assertAlmostEqual(plan['baseline'],average(120,0))
+        self.assertAlmostEqual(plan['steps'][-1]['dps'],average(220,35))
+        self.assertEqual(plan['steps'][-1]['dps'],best['dps'])
+        self.assertEqual(plan['steps'][0]['dps'],after['baseline'])
+
     def test_encounter_outfit_matches_independent_fights(self):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
         base=dict(mana=0,power=0,mp5=0,intellect=0,items=[],count=1)
