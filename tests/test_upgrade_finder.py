@@ -8,6 +8,17 @@ SCENARIO=dict(duration_seconds=60,attack_power=0,miss_percent=5,crit_percent=5,m
 
 class FinderTests(unittest.TestCase):
     @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_spent_reward_is_not_a_new_upgrade_but_owned_copy_remains(self):
+        snapshot=dict(sections=dict(stats={'class':'MAGE','level':60,'faction':'Alliance'},equipment={}))
+        def missing(done):
+            return u.find(snapshot,PATH,dict(item_ids=[6789]),u.PRESETS['caster'],
+                          completed=done)['unmatched_items']
+        self.assertFalse(missing(set()))
+        self.assertEqual(missing({1381}),{'6789':'source'})
+        snapshot['sections']['bags']={'0':{'1':dict(item_id=6789)}}
+        self.assertFalse(missing({1381}))
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
     def test_desktop_keeps_later_dungeon_sources_without_expanding_public_response(self):
         snapshot=dict(sections=dict(stats={'class':'DRUID','level':60,'faction':'Alliance'},
                                     equipment={'1':dict(item_id=252514,native_stats={})}))

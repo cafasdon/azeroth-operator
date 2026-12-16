@@ -68,7 +68,7 @@ def _quest_ids(item):
     return [source['quest'].get('id') for source in item.get('sources', []) if 'quest' in source]
 
 
-def choices(snapshot, views, *, armoury=None, held_quests=None):
+def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
     """Use fixed base variants only. Leave rating, school bonuses and procs unmodelled."""
     sections = snapshot['sections']
     level = sections['stats']['level']
@@ -133,7 +133,7 @@ def choices(snapshot, views, *, armoury=None, held_quests=None):
                          mana=base.get('30', 0) + 15 * base.get('3', 0) - mana,
                          power=base.get('5', 0) - power, mp5=base.get('31', 0) - mp5)
             swap = dict(id=item['id'], slot=slot, name=item['name'], **delta)
-            singles.append(dict(swap, questIds=_quest_ids(item), sources=candidate.get('sources', []),
+            singles.append(dict(swap, questIds=[q for q in _quest_ids(item) if q not in completed], sources=candidate.get('sources', []),
                                 replaces=current.get('item_id'), level=item['reqLvl']))
             if any(delta.values()) and item['id'] in caster_ids:
                 options.append(swap)
@@ -280,7 +280,7 @@ def trinket_uses(snapshot, rewards, candidates=None):
     return dict(worn=worn, effects=effects) if effects else None
 
 
-def jewellery(snapshot, rewards):
+def jewellery(snapshot, rewards, *, completed=()):
     """Independent placements with conflicts for the desk's pair search."""
     sections = snapshot['sections']
     if 'equipment' not in sections:
@@ -300,7 +300,7 @@ def jewellery(snapshot, rewards):
         base = item['scalingOptions']['0'].get('stats', {})
         if str(key) in effects or any(base.get(k) for k in ('3','5','30','31')):
             eligible[key] = base
-    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, list(eligible)) if eligible else {}
+    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, list(eligible), completed=completed) if eligible else {}
     groups = []
     for row in view.get('slots', []):
         slot = row['slot']
@@ -316,7 +316,7 @@ def jewellery(snapshot, rewards):
             key = choice['item_id']
             base = eligible[key]
             options.append(dict(id=key, name=choice['name'], level=choice['level'], slot=slot, sources=choice['sources'],
-                                category=choice['limit_category'], questIds=_quest_ids(items[key]),
+                                category=choice['limit_category'], questIds=[q for q in _quest_ids(items[key]) if q not in completed],
                                 replaces=old['item_id'] if old else None,
                                 intellect=base.get('3',0)-stats.get('ITEM_MOD_INTELLECT_SHORT',0),
                                 mana=base.get('30',0)+15*base.get('3',0)-mana,
@@ -331,14 +331,14 @@ def jewellery(snapshot, rewards):
     return groups, uses if uses and uses['effects'] else None
 
 
-def crafted_choices(snapshot, recipes):
+def crafted_choices(snapshot, recipes, *, completed=()):
     """Find saved recipe outputs independently of the regular per-slot shortlist."""
     level = snapshot['sections']['stats']['level']
     ids = sorted({r['output_item_id'] for r in recipes if r.get('learned') is True
                   and type(r.get('output_item_id')) is int and 0 < r['output_item_id'] <= 2147483647})
     if not ids:
         return []
-    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, ids)
+    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, ids, completed=completed)
     return choices(snapshot, {'caster': {'levels': {level: view}}})
 
 

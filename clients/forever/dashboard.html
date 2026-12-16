@@ -4495,9 +4495,10 @@ function questPath(key,records){
   if(!q)return {path,warning:'An earlier quest is missing from the Guide.'};
   seen.add(key);path.unshift(key);
   if(q.titleMismatch)return {path,warning:'The saved quest title differs. Check the quest ID and title before you travel.'};
-  if(q.state)break;
+  if(q.state||q.completed)break;
+  if(q.completedConflict)return {path,warning:'Completion of quest #'+q.completedConflict+' may block this quest. Check availability in game.'};
   if(q.incompleteEarlier)return {path,warning:'Some earlier links are missing or ambiguous. Check the quest requirements.'};
-  const group=q.links?.['Earlier quests - group']||[],options=q.links?.['Earlier quests - alternatives']||[];
+  const {group,options}=q.pendingEarlier||{group:q.links?.['Earlier quests - group']||[],options:q.links?.['Earlier quests - alternatives']||[]};
   if(group.length+options.length>1)return {path,group,options};
   key=group[0]||options[0]
  }
@@ -4513,6 +4514,7 @@ function questSteps(key){
  const ready=q.state==='Ready',failed=q.state==='Failed';
  let action='';
  if(warning)action='<p>'+warning+'</p>';
+ else if(q.completed)action='<p>Completed in this save. Check repeatable quests in game.</p>';
  else if(group||options)action=branch('Check this group of earlier quests',group)+branch('Check these alternatives',options);
  else if(q.state==='In log'){
   const target=row?.targets.find(t=>t.state==='open'&&t.sources.some(s=>data.pins[s.pin]));
@@ -4529,7 +4531,7 @@ function questSteps(key){
    return `<p>${lookup(k,r.name)} ${s?esc(s[0])+' '+fmt(s[2])+', '+fmt(s[3])+' '+btn('Copy pin','vendorRef'+k):k.startsWith('i')?'Check this item in the Guide.':'No mapped contact.'}</p>`
   }).join('')||'<p>No contact listed. Check the quest log.</p>'
  }
- return `<article><h3>${esc(q.name)} ${tag(q.state||'Completion unknown')}</h3>
+ return `<article><h3>${esc(q.name)} ${tag(q.state||(q.completed?'Completed':'Completion unknown'))}</h3>
  ${action} ${row?btn('Open quest help','helpQuest'+row.id,'go'):''}
  ${path.length>1?'<p>Quest order</p>'+sequence:tab===7&&reading===key?'':lookup(key,'Quest details #'+key.slice(1))}
  </article>`
@@ -4543,6 +4545,10 @@ function rewardPaths(record){
 }
 function rewardChoices(key){
  const items=book[key]?.links?.['Possible rewards'];
+ if(book[key]?.completedConflict)return '<p>Check quest availability before you plan rewards.</p>';
+ if(book[key]?.completed)return items?.length?`<details><summary>Past rewards · ${items.length} in Guide</summary>
+ <p>Quest completed. The Guide does not know which reward you chose.</p>
+ ${items.map(k=>lookup(k,book[k].name+' #'+k.slice(1))).join(' ')}</details>`:'';
  const captured=data.lab?.rewards;
  const saved=captured&&'q'+captured.id===key;
  const action=saved&&captured.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'';
@@ -4704,7 +4710,7 @@ function questItemPanel(q,id,stock=questPlan(q,id)){
 function questRecovery(q,focused=[]){
  if(!q.matched)return '';
  const links=book['q'+q.id]?.links||{};
- const refs=(keys=[])=>keys.map(k=>lookup(k,book[k].name+(book[k].state?' · '+book[k].state:''))).join(' ');
+ const refs=(keys=[])=>keys.map(k=>lookup(k,book[k].name+(book[k].completed?' · Completed':book[k].state?' · '+book[k].state:''))).join(' ');
  const items=[...new Set([...q.targets.filter(t=>t.kind==='item'&&t.state!=='done').flatMap(t=>t.ids),
   ...[...(links['Quest item']||[]),...(links['Required items']||[])].map(k=>Number(k.slice(1)))])];
  const panels=items.filter(id=>!focused.some(({t})=>t.kind==='item'&&t.ids.length===1&&t.ids[0]===id));
@@ -4717,7 +4723,7 @@ function questRecovery(q,focused=[]){
  ${!q.failed&&q.targets.some(t=>t.kind==='item'&&t.state!=='done')?`<p>${prof.bag_capacity?.free_slots===0?'Your saved bags are full. Free a slot before you loot.':'Check the item counter after you loot. A listed source can take several attempts.'}</p>`:''}
  ${!q.failed&&q.targets.some(t=>t.state==='check')?'<p>The saved counters do not identify each target. Check the remaining objective in game before you travel.</p>':''}
  ${links['Start at']?`<p>Quest giver · ${refs(links['Start at'])}</p>`:''}
- ${earlier||alternatives?`<details><summary>Earlier quests · completion unknown</summary>
+ ${earlier||alternatives?`<details><summary>Earlier quests · check unmarked steps in game</summary>
  ${earlier?'<p>Group listed by the guide</p>'+refs(earlier):''}
  ${alternatives?'<p>Possible alternatives</p>'+refs(alternatives):''}</details>`:''}
  </article>`
@@ -4953,11 +4959,13 @@ function instancePrep(guide,area,chosen){
  const records=guide.records,rows=[],stops=new Map();
  for(const key of guide.instanceQuests?.[area]||[]){
   const q=records[key];
-  if(!q||q.titleMismatch)continue;
+  if(!q||q.titleMismatch||q.completed)continue;
   const links=q.links||{},contacts=links['Start at']||[];
-  const earlier=q.incompleteEarlier||links['Earlier quests - group']?.length||links['Earlier quests - alternatives']?.length;
+  const pending=q.pendingEarlier;
+  const earlier=q.incompleteEarlier||(pending?pending.group.length||pending.options.length:
+   links['Earlier quests - group']?.length||links['Earlier quests - alternatives']?.length);
   const contact=contacts.length===1?records[contacts[0]]:null;
-  const reason=q.state|| (q.introduction?'Optional introduction · check first':earlier?'Check earlier quests':q.checkRequirements?'Check requirements':
+  const reason=q.state|| (q.completedConflict?'Check completed quest #'+q.completedConflict:q.introduction?'Optional introduction · check first':earlier?'Check earlier quests':q.checkRequirements?'Check requirements':
    contact?.skipContact?'Check faction':!contact?.spot?.[4]?'Check start in Guide':'Possible pickup');
   const pickup=reason==='Possible pickup';
   rows.push({key,q,reason,pickup,contact});
@@ -4997,7 +5005,7 @@ function instanceJournal(area,gates){
 function instanceDirectory(){
  const groups=new Map();
  for(const gate of Object.values(library.entrances||{})){
-  if(!library.instanceQuests?.[gate.area]?.length)continue;
+  if(!library.instanceQuests?.[gate.area]?.some(k=>!book[k]?.completed))continue;
   if(!groups.has(gate.area))groups.set(gate.area,[]);
   groups.get(gate.area).push(gate)
  }
@@ -5017,6 +5025,7 @@ function journal(){
  return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ <p class="gold">${library.completedCount==null?'No saved completion flags. Check earlier quests in game.':fmt(library.completedCount)+' completed quests matched in the Guide. Unmarked quests may also be complete.'}</p>
  ${instanceDirectory()}
  ${questSatchel()}
  ${questList()}
@@ -6238,7 +6247,7 @@ function milestones(){
 }
 function recordButton(key){
  const r=book[key];
- return `<div class="pair divider">${btn(r.name,'openRef'+key)}<small>${types[key[0]]} #${key.slice(1)}${r.count?' · '+r.count+' in bags':''}${r.state?' · '+r.state:''}${r.level?' · Min '+r.level:''}${r.spot?' · '+esc(r.spot[0]):''}</small></div>`;
+ return `<div class="pair divider">${btn(r.name,'openRef'+key)}<small>${types[key[0]]} #${key.slice(1)}${r.count?' · '+r.count+' in bags':''}${r.completed?' · Completed':r.state?' · '+r.state:''}${r.level?' · Min '+r.level:''}${r.spot?' · '+esc(r.spot[0]):''}</small></div>`;
 }
 function matches(){
  const term=searchText.trim().toLowerCase().replace(/^#/,'');
@@ -6282,7 +6291,7 @@ function detail(){
  const pin=spot?btn('Copy TomTom pin','vendorRef'+reading):'';
  return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
  <h2 class="gold">${esc(r.name)}</h2>
- ${r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
+ ${r.completed?tag('Completed'):r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
  ${r.text?'<p>'+esc(r.text)+'</p>':''}
  ${reading[0]==='i'?rewardPaths(r):reading[0]==='q'?questSteps(reading):''}
  ${reading[0]==='i'?bankDetail(allBanks.get(Number(reading.slice(1)))):''}

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.93.0-dev saves completed quest IDs in the optional Rewards store. Guide and dungeon routes recognise completed steps and conflicts. Desktop gear searches skip spent quest sources.
+
 - Dungeon and raid quests now appear in Quests and Sim. Choose possible pickups, group shared contacts and copy a Route book itinerary to the entrance.
 
 - Desktop comparisons retain eligible sources beyond the first three for each shortlisted item.

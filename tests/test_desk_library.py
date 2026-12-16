@@ -112,6 +112,38 @@ class GuideTests(unittest.TestCase):
         })()""",guide)
         self.assertEqual(result,[11,3,1,[1,10],[]])
 
+    def test_quest_history_resolves_groups_and_alternatives_without_overriding_log(self):
+        from tools.desk_library import attach_history
+        self.add('quest',6,'Alternative')
+        self.add('quest',7,'First')
+        self.add('quest',8,'Second')
+        self.add('quest',9,'Target',preQuestSingle={'1':5,'2':6},preQuestGroup={'1':7,'2':8},
+                 startedBy={'1':{'1':3}},zoneOrSort=1581,requiredRaces=0,requiredLevel=1)
+        self.sections['stats'].update(level=22)
+        self.sections['quests']['6']={'title':'Different'}
+        def check(done):
+            guide=self.read()
+            attach_history(guide,done)
+            path=js('questPath','questSteps',"questPath('q9',d.records)",guide)
+            pickup=js('instancePrep','instanceTrip',
+                      "instancePrep(d,1581,new Set(['q9'])).steps.length",guide)
+            return guide,path['path'],pickup
+        guide,path,pickup=check({2,5,6,7,999})
+        self.assertEqual(guide['completedCount'],2)
+        self.assertNotIn('completed',guide['records']['q2'])
+        self.assertNotIn('completed',guide['records']['q6'])
+        self.assertEqual((path,pickup),(['q8','q9'],0))
+        self.assertEqual(check({5,7,8})[1:],(['q9'],1))
+        self.assertEqual(check({9})[1:],(['q9'],0))
+
+    def test_completed_later_quest_blocks_intro_even_when_prerequisite_is_done(self):
+        from tools.desk_library import attach_history
+        self.add('quest',960,'Intro',availableUntilCompleted=949,preQuestSingle={'1':5})
+        guide=self.read()
+        attach_history(guide,{5,949})
+        path=js('questPath','questSteps',"questPath('q960',d)",guide['records'])
+        self.assertIn('#949',path['warning'])
+
     def test_quest_path_preserves_saved_state_and_branches(self):
         def path():
             return js('questPath','questSteps',"questPath('q2',d)",self.read()['records'])

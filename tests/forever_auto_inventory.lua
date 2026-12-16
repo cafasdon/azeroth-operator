@@ -304,6 +304,33 @@ do
         rejected()
     end
     UnitPowerType,UnitPowerMax=nil,nil
+    do
+        local oldApi,oldLegacy=C_QuestLog,GetQuestsCompleted
+        local done={155}
+        C_QuestLog={GetAllCompletedQuestIDs=function() return done end}
+        toggle("on")
+        local before=assert(AzerothOperatorRewardsData)
+        done={155,167,4294967295}
+        fire("QUEST_TURNED_IN");tick()
+        assert(AzerothOperatorRewardsData and AzerothOperatorRewardsData~=before)
+        local out=assert(io.open("history.lua","wb"))
+        out:write('AzerothOperatorRewardsData = "'..AzerothOperatorRewardsData..'"')
+        out:close()
+        toggle("off")
+        for _,bad in ipairs({{1,1},{0},{1.5},{false},{"155"},{4294967296},{}}) do
+            done=bad
+            rejected()
+        end
+        done={155}
+        issecretvalue=function(v) return v==155 end
+        rejected()
+        issecretvalue=nil
+        C_QuestLog={}
+        GetQuestsCompleted=function(target) target[155]=true end
+        AO.Capture(false)
+        assert(AzerothOperatorRewardsData==before)
+        C_QuestLog,GetQuestsCompleted=oldApi,oldLegacy
+    end
     toggle("on")
     local shopExport=AzerothOperatorExport
     MerchantFrame={IsVisible=function() return true end,selectedTab=1}
@@ -394,6 +421,23 @@ fire("BAG_UPDATE_DELAYED"); fire("BANKFRAME_OPENED"); tick()
 assert(AzerothOperatorExport==bothBanks)
 fire("BAG_UPDATE_DELAYED"); tick()
 assert(AzerothOperatorExport==bothBanks)
+-- A turn-in changes the quest log even when carried items stay the same.
+do
+    local oldApi=C_QuestLog
+    toggle("off")
+    AzerothOperatorRewardsReady=true
+    local done={}
+    C_QuestLog={GetAllCompletedQuestIDs=function() return done end}
+    bankShown=true;toggle("on");bankShown=false
+    assert(labels[2].text:find("Banks: Both"))
+    done={155}
+    fire("QUEST_TURNED_IN");tick()
+    assert(AzerothOperatorRewardsData and labels[2].text:find("Banks: None"))
+    toggle("off")
+    C_QuestLog=oldApi
+    AzerothOperatorRewardsReady,AzerothOperatorRewardsData=nil,nil
+    bankShown=true;toggle("on");bankShown=false
+end
 -- A bank that closes during a mixed burst must not discard real bag changes.
 fire("BANKFRAME_OPENED"); bankShown=false; quantity=7; fire("BAG_UPDATE_DELAYED"); tick()
 assert(labels[2].text:find("Banks: None"))

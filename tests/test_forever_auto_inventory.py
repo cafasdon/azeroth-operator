@@ -113,6 +113,12 @@ class InventoryRefresh(unittest.TestCase):
                 self.assertEqual(split_store(raw,owner,1735689600,resources=values),(b'',[]))
                 return values
             self.assertEqual(resource(mana),{'mana':1472})
+            history=(stage/'history.lua').read_bytes()
+            self.assertEqual(resource(history),{'completed':{155,167,4294967295}})
+            self.assertFalse(resource(history,dict(snapshot,captured_at='stale')))
+            self.assertFalse(resource(history,dict(snapshot,character={})))
+            for invalid in ('0','0001','4294967296','-1','167','a','1,'):
+                self.assertFalse(resource(history.replace(b'155'.hex().encode(),invalid.encode().hex().encode())))
             tracked=(stage/'achievement.lua').read_bytes()
             self.assertEqual(resource(tracked),{'mana':1472,'labels':{
                 '101:1':dict(name='Wolf',id=77,kind=0,asset=99)}})

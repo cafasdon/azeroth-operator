@@ -278,8 +278,17 @@ copy an outdoor entrance to TomTom or send its drops to **Route book**.
 Open **Quests → Dungeon and raid quests**, or expand **Dungeon quests**
 under a Sim result. The Guide matches the quest area to a mapped entrance.
 It checks minimum level, class and race against the saved character.
-Matched quests already in the log stay visible. Completed quest history
-is unknown. Area tags do not prove that every objective is inside.
+Matched quests already in the log stay visible. Area tags do not prove
+that every objective is inside.
+
+With the Rewards store and add-on 0.93.0-dev or later, a fresh save can
+include completion flags. Quests shows the number matched in the Guide.
+Completed quests leave the pickup list. A completed alternative or a full
+set of completed group prerequisites can reveal a follow-up. The Guide
+flags known conflicts. Active log entries take precedence. Unmarked quests
+and repeatability still need an in-game check. Desktop gear searches skip
+spent quest sources for items outside equipped gear, bags and personal
+bank stock. Other sources and saved copies remain eligible.
 
 Check earlier quests and requirements in **Guide**. Tick possible starts
 or choose **Select all pickups**. Only a single mapped start with no known

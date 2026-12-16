@@ -49,6 +49,32 @@ def achievements(sections):
                 points=sections.get('achievements',{}).get('total_points'))
 
 
+def attach_history(library, completed):
+    """Positive quest IDs only. A matching active log entry takes precedence."""
+    records=library['records']
+    done=set()
+    for identity in completed:
+        key='q'+str(identity)
+        q=records.get(key)
+        if q and not q.get('state') and not q.get('titleMismatch'):
+            done.add(key)
+            q['completed']=True
+    library['completedCount']=len(done)
+    for key,q in records.items():
+        if not key.startswith('q') or key in done or q.get('incompleteEarlier'):
+            continue
+        if not q.get('state'):
+            blocker=next((n for n in q.get('conflicts',[]) if n in completed),None)
+            if blocker:
+                q['completedConflict']=blocker
+        links=q.get('links',{})
+        group=links.get('Earlier quests - group',[])
+        options=links.get('Earlier quests - alternatives',[])
+        if done.intersection(group) or done.intersection(options):
+            q['pendingEarlier']=dict(group=[k for k in group if k not in done],
+                                     options=[] if done.intersection(options) else options)
+
+
 def attach_criteria(library, labels):
     """Require the same achievement, criterion index and ID as the decoded save."""
     if type(labels) is not dict or len(labels)>128:
@@ -145,6 +171,11 @@ def build(snapshot,world,areas,continents=None):
                     report.setdefault('readyQuests',[]).append(key)
             elif saved is not None:
                 entry['titleMismatch']=True
+            conflicts=[fields.get('availableUntilCompleted'),fields.get('disabledByQuest'),
+                       *(fields.get('exclusiveTo') or {}).values()]
+            conflicts=[n for n in conflicts if type(n) is int and n>0 and n!=identity]
+            if conflicts:
+                entry['conflicts']=conflicts
             area=fields.get('zoneOrSort')
             if type(area) is int and area in INSTANCE_AREAS and not entry.get('titleMismatch'):
                 if entry.get('state') or _instance_candidate(fields, sections.get('stats',{})):

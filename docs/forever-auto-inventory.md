@@ -1,6 +1,18 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.92.0-dev · interface 16001
+16 December 2026 · 0.93.0-dev · interface 16001
+
+With **Azeroth Operator Rewards** enabled, the add-on reads the game's
+completed quest IDs outside combat. It saves positive flags alongside the
+character and capture time in the local Rewards file. The main export stays
+unchanged. Inventory refresh also listens for quest turn-ins. A turn-in can
+replace a previous bank capture even when bags stay the same. Open the bank
+again to refresh its contents.
+
+The optional history is omitted for unavailable, restricted or malformed
+data, over 16,000 IDs or insufficient space in the 160,000-byte side store.
+Reload the interface or log out to write a new save. A missing flag does
+not establish that a quest is available.
 
 **Try next spot** appears in **Route book** while Follow has another
 location for the same identifiable quest objective. Click it outside combat

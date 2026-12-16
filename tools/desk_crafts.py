@@ -16,7 +16,7 @@ def shop_place(place):
 
 
 def split_store(raw, snapshot, now, *, resources=None):
-    """Read the optional merchant, achievement and mana suffix without interpreting SavedVariables as code."""
+    """Read the optional character resource suffix without interpreting SavedVariables as code."""
     from tools.fight_meter import check, integer, mapping
     if b':' not in raw:
         return raw, []
@@ -29,13 +29,13 @@ def split_store(raw, snapshot, now, *, resources=None):
         if match[1]:
             rewards=f'AzerothOperatorRewardsData = "{match[1]}"'.encode()
         data=json.loads(bytes.fromhex(match[2]),object_pairs_hook=mapping)
-        check(type(data) is dict and set(data)-{'mana','labels'}=={'client','character','captured','visits'})
+        check(type(data) is dict and set(data)-{'mana','labels','completed'}=={'client','character','captured','visits'})
         client=snapshot['client']
         check((client['family'],client['variant'],client['interface'])==('forever','live',16001))
         check(data['client']==client and data['character']==snapshot['character']
               and data['captured']==snapshot['captured_at'])
         visits=data['visits']
-        check(type(visits) is dict and len(visits)<=4 and (visits or 'mana' in data or 'labels' in data))
+        check(type(visits) is dict and len(visits)<=4 and (visits or 'mana' in data or 'labels' in data or 'completed' in data))
         result=[]
         for index in range(1,len(visits)+1):
             visit=visits[str(index)]
@@ -55,6 +55,12 @@ def split_store(raw, snapshot, now, *, resources=None):
             for group in offers.values():
                 group.sort(key=lambda offer:offer['slot'])
             result.append((at,dict(offers),shop_place(visit.get('place'))))
+        completed=data.get('completed')
+        if resources is not None and type(completed) is str and completed.count(',')<16000:
+            ids=completed.split(',')
+            if (len(set(ids))==len(ids) and all(re.fullmatch(r'[1-9][0-9]{0,9}',key)
+                                               and int(key)<=4294967295 for key in ids)):
+                resources['completed']={int(key) for key in ids}
         if resources is not None and 'labels' in data:
             resources['labels']=data['labels']
         mana=data.get('mana')

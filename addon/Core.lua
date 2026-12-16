@@ -56,14 +56,61 @@ local function manaLimit()
     return maximum
 end
 
+-- Keep positive completion flags separate from the active quest log.
+-- Missing or partial history must never establish that a quest is available.
+local function questHistory()
+    assert(not InCombatLockdown())
+    local modern = C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs
+    local rows
+    if modern then
+        rows = modern()
+    elseif GetQuestsCompleted then
+        local target = {}
+        rows = GetQuestsCompleted(target) or target
+    else
+        return
+    end
+    local function public(v)
+        assert(not issecretvalue or not issecretvalue(v))
+        return v
+    end
+    assert(type(public(rows))=="table")
+    local ids,seen = {},{}
+    for key,value in pairs(rows) do
+        assert(#ids < 16000)
+        public(key)
+        public(value)
+        local id = key
+        if modern then
+            assert(type(key)=="number" and key>=1 and key<=16000 and key%1==0)
+            id = value
+        else
+            assert(value==true)
+        end
+        assert(type(id)=="number" and id%1==0 and id>=1 and id<=4294967295 and not seen[id])
+        seen[id]=true
+        ids[#ids+1]=string.format("%.0f",id)
+    end
+    if #ids>0 and not InCombatLockdown() then return table.concat(ids,",") end
+end
+
 local function publishStores()
     local value = rewardHex
-    if shopVisits and (#shopVisits > 0 or shopOwner.mana or shopOwner.labels) then
+    if shopVisits and (#shopVisits > 0 or shopOwner.mana or shopOwner.labels or shopOwner.completed) then
         local visits = {}
         for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
         local store = {character=shopOwner.character,client=shopOwner.client,
-            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana,labels=shopOwner.labels}
+            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana,labels=shopOwner.labels,
+            completed=shopOwner.completed}
         local payload = json(store)
+        if #payload>160000 and store.completed then
+            store.completed=nil
+            if #shopVisits==0 and not store.mana and not store.labels then
+                AzerothOperatorRewardsData=value
+                return
+            end
+            payload=json(store)
+        end
         if #payload>160000 and store.labels then
             store.labels=nil
             payload=json(store)
@@ -201,6 +248,8 @@ local function capture(includeWallet, beforePublish)
         end
         local readable,labels=pcall(AO.AchievementLabels,sections.tracked_achievements)
         if readable then shopOwner.labels=labels end
+        local historyOK,completed=pcall(questHistory)
+        if historyOK then shopOwner.completed=completed end
         shopCapture=AzerothOperatorExport
         if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt) end
         if not pcall(publishStores) then AzerothOperatorRewardsData=rewardHex end
@@ -304,11 +353,12 @@ if AO.family == "forever" then
             assert(not bankOnly, "No readable bank tabs")
             -- Closing a bank can coincide with a bag notification. Preserve the
             -- whole prior export if all three carried sections are identical.
-            if previous and previous.bags == signature.bags and previous.gear == signature.gear
+            if previous and not state.turnedIn and previous.bags == signature.bags and previous.gear == signature.gear
                 and previous.capacity == signature.capacity then return false end
             signature = nil
         end)
         if not result then return end
+        state.turnedIn = false
         state.banked = signature
         state.previous, state.last, state.failed = AzerothOperatorExport, result.captured_at, false
     end
@@ -368,6 +418,7 @@ if AO.family == "forever" then
                 updatePanel()
                 return
             end
+            if event == "QUEST_TURNED_IN" then session.turnedIn=true end
             if event ~= "PLAYER_REGEN_ENABLED" then
                 -- A real bag or equipment change takes priority in a mixed burst.
                 if not session.dirty then
@@ -382,6 +433,9 @@ if AO.family == "forever" then
         end)
         assert(frame:RegisterEvent("BANKFRAME_OPENED") ~= false)
         if AO.variant=="live" and AO.interface==16001 and AzerothOperatorRewardsReady==true then
+            if C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs or GetQuestsCompleted then
+                pcall(frame.RegisterEvent,frame,"QUEST_TURNED_IN")
+            end
             assert(frame:RegisterEvent("MERCHANT_SHOW") ~= false)
             assert(frame:RegisterEvent("MERCHANT_UPDATE") ~= false)
         end

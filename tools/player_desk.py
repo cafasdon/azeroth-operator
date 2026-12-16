@@ -161,7 +161,7 @@ def owned_review(raw,views,swaps,snapshot=None):
     return review
 
 
-async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None,display_mana=None):
+async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None,display_mana=None,completed=()):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -170,6 +170,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         raise ValueError('Saved character changed or incomplete')
     level=result['character_level']
     raw,_=locations(snapshot)
+    completed=set(completed).difference(int(key) for key in snapshot['sections'].get('quests',{}))
     meter=fight_meter.report(meter_raw,snapshot)
     fights=meter.get('fights',[])
     if fights:
@@ -186,7 +187,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
                            levels={})
         for target in sorted({level,min(60,level+5)}):
             view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights,
-                             replay_pool=bool(fights and target==level),full_sources=True)
+                             replay_pool=bool(fights and target==level),full_sources=True,completed=completed)
             if fights and target==level:
                 view['replay']=fight_meter.replay(fights,view.get('simulation'))
                 view['backtest']=fight_meter.backtest(fights,view.get('simulation'))
@@ -203,7 +204,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         if lab.get('mana') is None and display_mana is not None:
             lab.update(mana=display_mana,manaSource='display')
         lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
-        lab['jewellery'],lab['trinkets']=spell_gear.jewellery(snapshot,lab['rewards'])
+        lab['jewellery'],lab['trinkets']=spell_gear.jewellery(snapshot,lab['rewards'],completed=completed)
         pin_views.append(dict(slots=[dict(choices=[dict(item_id=x['id'],name=x['name'],sources=x['sources'])
             for x in g['options']]) for g in lab['jewellery']]))
     pins=companion_routes.gear_pins(pin_views,
@@ -221,7 +222,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     quests,points=quest_guide.guide(snapshot,world,areas,continents)
     trip=quest_guide.itinerary(snapshot,quests,points,continents)
     pins.update(points)
-    compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes)) if lab.get('spells') else None
+    compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes,completed=completed)) if lab.get('spells') else None
     crafts=desk_crafts.guide(snapshot,world,compare=compare)
     if atlas is None:
         atlas=atlas_materials.reference(source.export.parents[4]/'Interface/AddOns')
@@ -236,7 +237,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['armoury']=[]
         held_quests=set()
-        lab['gear']=spell_gear.choices(snapshot,views,armoury=lab['armoury'],held_quests=held_quests)
+        lab['gear']=spell_gear.choices(snapshot,views,armoury=lab['armoury'],held_quests=held_quests,completed=completed)
         lab['heldQuests']=sorted(held_quests)
         lab['crafted']=crafts.pop('crafted')
         lab['bags']=spell_gear.bag_choices(snapshot,raw,lab['trinkets'])
@@ -506,7 +507,10 @@ def publish(source,sync):
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas,resources.get('mana')))
+    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas,resources.get('mana'),resources.get('completed',())))
+    if 'completed' in resources:
+        from tools import desk_library
+        desk_library.attach_history(report['library'],resources['completed'])
     if 'labels' in resources:
         from tools import desk_library
         desk_library.attach_criteria(report['library'],resources['labels'])

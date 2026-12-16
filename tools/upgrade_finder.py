@@ -51,24 +51,24 @@ def weapon(item):
         return dict(item_id=item['id'],speed=item['weaponSpeed'],low=base['weaponDamageMin'],high=base['weaponDamageMax'])
 
 
-def find(snapshot, path, options, weights, *, replay_pool=False, full_sources=False):
+def find(snapshot, path, options, weights, *, replay_pool=False, full_sources=False, completed=()):
     from jsonschema import validate
     validate(options,options_schema())
     if 'scenario' in options:
         scenario=options['scenario']
         if any(type(v) is not int for v in scenario.values()) or scenario['miss_percent']+scenario['crit_percent']>100:
             raise ValueError('Invalid scenario')
-    return _rank(snapshot,path,options,weights,replay_pool=replay_pool,full_sources=full_sources)
+    return _rank(snapshot,path,options,weights,replay_pool=replay_pool,full_sources=full_sources,completed=completed)
 
 
-def caster_candidates(snapshot,path,ids):
+def caster_candidates(snapshot,path,ids,*,completed=()):
     """Local recipe and jewellery comparisons without the public shortlist or outfit optimiser."""
     if not ids or len(ids)>4096 or any(type(i) is not int or not 1<=i<=2147483647 for i in ids):
         raise ValueError('Invalid saved outputs')
-    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True,full_sources=True)
+    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True,full_sources=True,completed=completed)
 
 
-def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False,full_sources=False):
+def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False,full_sources=False,completed=()):
     data,rules=load(path)
     sections=snapshot['sections']
     stats=sections['stats']
@@ -106,11 +106,17 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
         if row.get('equip_location')=='INVTYPE_2HWEAPON': flags['two_hand']=True
         return dict(item_id=row['item_id'],name=worn[slot].get('name'),empty=False,**flags,
                     score=score(row['native_stats']) if 'native_stats' in row else None)
+    owned={r['item_id'] for r in equipped.values()}
+    if completed:
+        owned.update(r['item_id'] for kind in ('bags','character_bank')
+                     for slots in sections.get(kind,{}).values() for r in slots.values())
     def sources(item):
         rows=[]
         vendors=[s['soldBy'] for s in item.get('sources',[]) if 'soldBy' in s]
         for entry in item.get('sources',[]):
             kind,info=next(iter(entry.items()))
+            if kind=='quest' and info.get('id') in completed and item['id'] not in owned:
+                continue
             if kind=='pvp' and vendors and all(v.get('faction') and v['faction']!=faction for v in vendors):
                 continue
             if info.get('faction') and info['faction']!=faction:
