@@ -120,6 +120,19 @@ class SupplyRouteTests(unittest.TestCase):
         })()""",{})
         self.assertEqual(result,[[7,7,1],[8,8,0]])
 
+    def test_gear_order_prefers_saved_recipe_and_omits_ambiguous_outputs(self):
+        result=js('gearOrderRecipes','trailMaterials',"""(()=>{
+          const items=[1,2,3,4,5].map(id=>({id,name:'Item '+id,ids:[100+id]}));
+          const referenceRecipes=items.map(i=>({id:i.ids[0],name:i.name,output_item_id:i.id,materials:[{need:5}]}));
+          referenceRecipes[3].name='Mismatch';
+          referenceRecipes[4].output_item_id=77;
+          const recipes=[{...referenceRecipes[0],learned:true,materials:[{need:7}]},
+                         {...referenceRecipes[1],learned:true,ambiguous_output:true}];
+          const {orders,unresolved}=gearOrderRecipes(new Map([['Tailoring',items]]),{recipes,referenceRecipes});
+          return [orders.map(o=>[o.item.id,o.saved,o.recipe.materials[0].need]),unresolved.map(i=>i.id)]
+        })()""",{})
+        self.assertEqual(result,[[[1,True,7],[3,False,5]],[2,4,5]])
+
     def test_trail_craft_sources_match_exact_item_and_slot(self):
         result=js('trailCraftGroups','trailCraftPanel',"""(()=>{
           globalThis.craftJobs={11:'Tailoring'};

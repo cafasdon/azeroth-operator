@@ -293,6 +293,51 @@ function trailCraftGroups(items,view,recipes){
  }
  return groups
 }
+function gearOrderRecipes(groups,crafts){
+ const orders=[],unresolved=[];
+ for(const items of groups.values())for(const item of items){
+  const same=r=>r.output_item_id===item.id&&item.ids.includes(r.id);
+  const learned=crafts.recipes.filter(r=>same(r)&&r.learned===true);
+  const reference=(crafts.referenceRecipes||[]).filter(r=>same(r)&&r.name===item.name);
+  const choices=learned.length?learned:reference;
+  if(choices.length!==1||choices[0].ambiguous_output||!choices[0].materials?.length){
+   unresolved.push(item);continue
+  }
+  orders.push({item,recipe:choices[0],saved:!!learned.length})
+ }
+ return {orders,unresolved}
+}
+function trailMaterials(groups,hunt){
+ const {orders,unresolved}=gearOrderRecipes(groups,data.crafts);
+ if(!orders.length)return '';
+ const state=hunt.supplies;
+ const selected=orders.filter(o=>!state.skip.has(o.item.id)).map(o=>o.recipe);
+ const key=JSON.stringify([state.bank,selected.map(r=>r.id).sort()]);
+ if(state.key!==key){state.key=key;state.done.clear();state.avoid.clear()}
+ const banks=state.bank?bankRows(inventory,new Set(['character_bank'])):new Map();
+ const {stock}=materialPlan(selected,new Map(selected.map(r=>[r.id,1])),false,banks);
+ const rows=[...stock.values()];
+ const missing=rows.filter(m=>m.have!=null&&m.have<m.total)
+  .map(m=>(m.total-m.have)+' × '+m.name+' (#'+m.id+')').join('\n');
+ const unknown=rows.some(m=>m.have==null);
+ const title=unknown?'Stock unknown':missing?'Materials still needed':'All materials covered';
+ return `<section id="gearMaterials"><div class="pair"><h2>Materials for this set</h2>${tag(selected.length+' / '+orders.length+' selected')}</div>
+ <p>One craft per selected piece. Shared ingredients use the same bag stock. This list stays separate from Craft.</p>
+ ${orders.some(o=>!o.saved)?'<p class="gold">AtlasLoot Classic v1.3.5 · Forever reference. Check materials and recipe access with your crafter before you buy.</p>':''}
+ ${unresolved.length?'<p>Outside this estimate · '+unresolved.map(m=>esc(m.name)).join(' · ')+'</p>':''}
+ ${orders.map(({item,recipe:r,saved})=>`<div class="pair"><div><b>${esc(item.name)}</b>
+ <small> · ${saved?'Saved recipe':esc(craftJobs[r.profession]||'Reference')+' · skill '+r.rank} #${r.id}</small>
+ <details><summary>Ingredients</summary>${r.materials.map(m=>esc(m.need+' × '+m.name)).join(' · ')}</details></div>
+ ${btn(state.skip.has(item.id)?'Include':'Exclude','gearMaterial'+item.id)}</div>`).join('')}
+ ${inventory.character_bank?.length?btn(state.bank?'Use bags only':'Include character bank','gearBank'):''}
+ ${rows.length?`<h3>${title}</h3>${bankPlan(stock)}
+ ${missing?`<div class="craftList">${btn('Copy missing materials','copyTrailCraft')} ${btn('Open supply route','supplyOpen')}
+ <textarea rows="4" readonly aria-label="Gear materials to collect">${esc(missing)}</textarea><small role="status"></small></div>`:''}
+ <div class="grid">${rows.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Unknown':m.have>=m.total?'Covered':'Need '+(m.total-m.have))}</div>
+ ${bar(100*(m.have||0)/m.total)}<small>${m.have==null?'Stock unknown':m.carried+' in bags'+(m.have>m.carried?' + '+(m.have-m.carried)+' from bank':'')} · ${m.total} required</small>
+ ${lookup('i'+m.id,'Sources')}</article>`).join('')}</div>
+ ${missing?supplyPanel(stock,pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)).shops,state):''}`:'<p>Include a piece to see its materials.</p>'}</section>`
+}
 function trailCraftPanel(groups,controls){
  return [...groups].map(([job,items])=>{
   const line=m=>m.name+' #'+m.id+' · recipe '+m.ids.join(' or ');
@@ -330,7 +375,7 @@ function trackedRoute(items,hunt=null){
  ${routeBook(steps,'hunt')}
  ${lines&&!hunt?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
  <textarea id="huntPins" aria-label="Item hunt waypoints" readonly rows="3">${esc(lines)}</textarea><small role="status"></small>`:''}
- ${crafts.size?`<h3>Crafted pieces</h3><p>Check recipe access and materials. Only learned recipes in the save have a materials button. These pieces have no selected stop.</p>${trailCraftPanel(crafts,controls)}`:''}
+ ${crafts.size?`<h3>Crafted pieces</h3><p>Check recipe access and materials. Plan materials opens a learned recipe in Craft. These pieces have no selected stop.</p>${trailCraftPanel(crafts,controls)}${trailMaterials(crafts,hunt)}`:''}
  ${missing.length?`<details><summary>No selected stop · ${missing.length}</summary>
  <p>Check the Guide, recipes, skipped stops or the 64-stop limit.</p>
  ${missing.map(m=>`<p>${esc(m.name||'Item')} #${m.id} · ${m.reason||'No matching mapped source'}</p>${controls(m.id)}`).join('')}</details>`:''}</article>`
@@ -1876,7 +1921,8 @@ function trackGear(button,row,priority,f,t){
   }
   const move=f.trial>=0?talentChanges()[f.trial]:null;
   const build=move?changeLabel(move):f.trial===-2?'Character plan':'Saved build';
-  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set(),hunt:{skip:new Set(),vendors:false,nearby:false}};
+  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set(),hunt:{skip:new Set(),vendors:false,nearby:false,
+   supplies:{gear:true,bank:false,skip:new Set(),done:new Set(),avoid:new Set(),vendors:false}}};
   tab=2;render();$('gearTrail').scrollIntoView()
  }
 }
@@ -2997,16 +3043,18 @@ function routeBook(steps,mode){
 }
 function supplyPanel(stock,shops,quest=null){
  const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;
+ const scope=quest?.gear?'Gear':quest?'Quest':'';
  const {steps,unmapped,unknown}=supplyRoute(stock,library,L,quest?quest.avoid:avoidSources,checked,vendors,shops);
  const lines=steps.map(s=>s.spot[4]).join('\n');
  const supplyRow=m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}
  ${quest?`<br><small>${stock.get(m.id).quests?.map(q=>esc(q.title)).join(' · ')||'Crafting material'}</small>`:''}${m.reason?`<br><small class="gold">${esc(m.reason)}</small>`:''}</span><div>${lookup('i'+m.id,'Sources')} ${btn('Collected','gotSupply'+m.id)}</div></div>`;
- return `<section id="supplyPath"><div class="pair"><h2>${quest?'Quest supply':'Supply'} route · ${steps.length} stops</h2>${tag(checked.size+' checked off')}</div>
+ return `<section id="supplyPath"><div class="pair"><h2>${scope?scope+' supply':'Supply'} route · ${steps.length} stops</h2>${tag(checked.size+' checked off')}</div>
  <p>Saved shop visits first, then Guide sources near your map. Shop pins mark where you stood. Merchants can move. Avoid a stop to see alternatives. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
  <div class="tools">${btn(vendors?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
+ ${steps.length?`<p class="gold">Mapped items · ${steps.reduce((n,s)=>n+s.items.length,0)}${unmapped.length?' · No selected stop for '+unmapped.length+' more. Check the list below.':''}${unknown.length?' · Unknown stock for '+unknown.length+'.':''}</p>`:''}
  ${routeBook(steps,'supply')}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
  <small>Open TomTom Paste in the addon. Each line is a separate waypoint. TomTom can change the order.</small>
@@ -3014,7 +3062,7 @@ function supplyPanel(stock,shops,quest=null){
  ${unmapped.length?`<h3>Still needed · no selected stop</h3>${unmapped.map(supplyRow).join('')}`:''}
  ${unknown.length?`<p>Bag stock unknown · ${unknown.map(m=>esc(m.name)).join(' · ')}</p>`:''}
  ${!steps.length&&!unmapped.length&&!unknown.length?'<p>No outstanding stops. Checkmarks only affect this route.</p>':''}
- <small>Changing the ${quest?'quest list':'craft list'} resets this route. Checkmarks leave saved bag counts and the shopping list unchanged.</small></section>`
+ <small>Changing the ${scope?scope.toLowerCase()+' list':'craft list'} resets this route. Checkmarks leave saved bag counts and the shopping list unchanged.</small></section>`
 }
 function bankPlan(stock,quest=false){
  const rows=[...stock.values()].flatMap(m=>m.withdrawals||[]);
@@ -3546,6 +3594,12 @@ document.addEventListener('click',e=>{
  if(act==='resetTalents')talentSteps=[];
  if(!talentSteps.length&&lastSpellRun?.get('trial')==='-2')lastSpellRun.set('trial','-1');
  if(act==='defaultfight')customFight=null;
+ if(act==='gearBank'||act.startsWith('gearMaterial')){
+  const state=gearTrail.hunt.supplies;
+  if(act==='gearBank')state.bank=!state.bank;
+  else if(!state.skip.delete(n))state.skip.add(n);
+  render();$('gearMaterials').scrollIntoView();return
+ }
  if(act==='supplyOpen'){$('supplyPath').scrollIntoView();return}
  if(act==='include_character_bank'||act==='include_account_bank'){
   const kind=act.slice(8);
@@ -3571,6 +3625,14 @@ document.addEventListener('click',e=>{
  }
  if(act==='questRouteOpen'){$('questRun').scrollIntoView();return}
  if(act==='questRouteCraft'||act==='supplyMode'||act==='supplyReset'||act.startsWith('gotSupply')||act.startsWith('avoidSupply')){
+  if(e.target.closest('#gearMaterials')){
+   const state=gearTrail.hunt.supplies;
+   if(act==='supplyMode')state.vendors=!state.vendors;
+   if(act==='supplyReset'){state.done.clear();state.avoid.clear();state.vendors=false}
+   if(act.startsWith('gotSupply'))state.done.add(n);
+   if(act.startsWith('avoidSupply'))state.avoid.add(act.slice('avoidSupply'.length));
+   render();$('supplyPath').scrollIntoView();return
+  }
   if(tab===5){
    if(act==='questRouteCraft'){questRun.craft=!questRun.craft;resetQuestRun()}
    if(act==='supplyMode')questRun.vendors=!questRun.vendors;

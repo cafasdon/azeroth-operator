@@ -936,6 +936,22 @@ list to keep the exact item and recipe IDs together. Catalogue entries
 do not confirm recipe access. For learned recipes, use **Plan materials**.
 Check **No selected stop** for other unresolved pieces.
 
+**Materials for this set** combines one craft per selected piece. Exclude
+pieces you intend to buy. The desk uses saved learned recipes first. For
+other current-level caster gear it can read the local AtlasLoot Classic
+Forever v1.3.5 profession table. The reader checks the file hash, recipe
+ID, output and profession. A different or missing file disables this
+reference. The desk never runs the Lua file or adds these recipes to
+the character's learned list. Check recipe access and costs in game.
+
+The shopping list uses direct ingredients, including prepared materials
+such as bolts and cured hides. Bag quantities apply once to the whole
+list. **Include character bank** adds a withdrawal list. **Copy missing
+materials** includes unmapped items. **Copy supply route** only includes
+selected stops. The add-on checks full quantities after withdrawals.
+Changing the selected recipes or bank option resets supply checkmarks
+and skipped stops. This estimate leaves the Craft list unchanged.
+
 Each step shows the bag position or acquisition leads. **Copy pin** uses
 the same cross-checked NPC waypoints as Gear. The item guide can list
 additional possible sources even when the catalogue has none.

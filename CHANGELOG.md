@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear trails combine direct ingredients from saved recipes and matched local AtlasLoot Forever recipes into a shopping list and TomTom supply route.
+
 - Simulated gear trails now prepare a separate TomTom hunt in upgrade or nearby order and group unmapped crafting options by profession.
 
 - Forever 0.77.0-dev follows tracked items, quest supplies and crafting materials in Route book. Live item counts determine when to request the next TomTom stop.

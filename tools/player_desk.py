@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from tools import level_spells, spell_gear, desk_crafts
+from tools import atlas_materials, level_spells, spell_gear, desk_crafts
 from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
@@ -145,7 +145,7 @@ def owned_review(raw,views,swaps,snapshot=None):
     return review
 
 
-async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b''):
+async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -204,6 +204,9 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     pins.update(points)
     compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes)) if lab.get('spells') else None
     crafts=desk_crafts.guide(snapshot,world,compare=compare)
+    if atlas is None:
+        atlas=atlas_materials.reference(source.export.parents[4]/'Interface/AddOns')
+    crafts['referenceRecipes']=atlas_materials.recipes(atlas,views['caster']['levels'][str(level)],snapshot,world)
     if lab.get('spells'):
         if modifiers is None:
             modifiers=level_spells.modifiers()
@@ -417,7 +420,7 @@ def publish(source,sync):
     key.update(encoded.encode())
     key.update(quest_json.encode())
     key.update(source.config['account_key'].encode())
-    for name in ('player_desk','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
+    for name in ('player_desk','atlas_materials','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
@@ -436,6 +439,8 @@ def publish(source,sync):
     except (ValueError,OSError):
         auras={}
     addons=source.export.parents[4]/'Interface/AddOns'
+    atlas=atlas_materials.reference(addons)
+    key.update(hashlib.sha256(atlas).digest())
     references=reference_state(addons)
     key.update(references)
     marker='<!-- saved:'+key.hexdigest()+' -->'
@@ -448,7 +453,7 @@ def publish(source,sync):
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw))
+    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas))
     stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
@@ -459,7 +464,8 @@ def publish(source,sync):
         raise ValueError("Quest choices changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
-    if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:
+    if (reference_state(addons)!=references or atlas_materials.reference(addons)!=atlas
+            or source.select()['snapshot_id']!=selected['snapshot_id']):
         raise ValueError('Capture changed')
     if save_history:
         write(encoded,path)
