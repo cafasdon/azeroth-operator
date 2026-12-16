@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare crafted outfits across fight lengths. Find the bag swaps with the best average DPS or the smallest risk of a DPS loss at any selected duration.
+
 - Compare crafted spell gear sets against the best bag setup. Rank upgrades by missing materials or known cost and add the recipes to Craft without replacing existing quantities.
 
 - Compare dungeon drops with potential quest rewards under one item limit. Toggle rewards to see how they change the rankings. Hunt routes still track drops only.

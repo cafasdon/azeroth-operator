@@ -1803,7 +1803,9 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
  const state={checked:0,stage:'Bags',progress:0},cache=new Map();
  const order=(a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items);
  const record=()=>({rows:[],count:0,skipped:0,byTime:[]});
- const owned=record(),report=record(),crafts=new Map();
+ const owned=record(),report=record(),crafts=new Map(),steady=new Map();
+ const compareTimes=mode==='workshop'&&f.multi===1&&f.mix.length>1;
+ let bagsDone=false;
  const top=(rows,row,n)=>{
   if(rows.length===n&&order(row,rows[n-1])>=0)return;
   rows.push(row);rows.sort(order);
@@ -1829,6 +1831,7 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
     return
    }
    state.progress=++position/sizes[0];
+   if(bagsDone&&set.items.every(x=>x.bag!=null)){yield;return}
    state.checked++;
    if(cache.size>=4096)cache.clear();
    const trial=scoreSets(priority,f,t,[set],cache,required);
@@ -1847,10 +1850,17 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
     }else if(mode==='workshop'){
      // Equal stats can have very different material costs. Keep each recipe set.
      const key=row.set.items.filter(x=>x.recipe).map(x=>x.recipe).join('/');
-     const prior=crafts.get(key);
-     if(!prior||order(row,prior)<0){
+     const prior=crafts.get(key),safe=steady.get(key);
+     const floor=compareTimes?Math.min(...row.samples.map((s,i)=>s.dps-owned.byTime[i].samples[i].dps)):null;
+     const fastest=!prior||order(row,prior)<0;
+     const consistent=compareTimes&&(!safe||floor>safe.floor||floor===safe.floor&&order(row,safe)<0);
+     if(fastest||consistent){
       const plan=prior?.plan||planCraft?.(row.set.items);
-      if(!plan||!plan.conflicts(row.set.items))crafts.set(key,{...row,plan})
+      if(!plan||!plan.conflicts(row.set.items)){
+       const candidate={...row,plan,floor};
+       if(fastest)crafts.set(key,candidate);
+       if(consistent)steady.set(key,candidate)
+      }
      }
     }else top(report.rows,row,3)
    }
@@ -1860,6 +1870,11 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
   return winner
  }
  function* trials(){
+  // Fix each duration's bag baseline before comparing the worst gain of a single outfit.
+  if(compareTimes){
+   yield* scan(poolGroups(bags,[]));
+   bagsDone=true
+  }
   const combined=mode==='all'||mode==='workshop';
   if(combined)state.stage='Bags and targets';
   yield* scan(poolGroups(bags,combined?gear:[]));
@@ -1902,6 +1917,7 @@ function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
    report.rows.push(...report.pairs)
   }
   if(mode==='workshop')report.crafts=[...crafts.values()].sort(order);
+  if(compareTimes)report.steady=[...steady.values()].sort((a,b)=>b.floor-a.floor||order(a,b));
   report.rows.push(...owned.rows);
   report.rows.sort(order);
   return {owned,report:mode==='bags'?owned:report}
@@ -3877,6 +3893,17 @@ function bindArmPairs(panel,priority,f,t,current,rows,focus){
   for(const button of output.querySelectorAll('[data-route-pair]'))trackGear(button,top[+button.dataset.routePair],priority,f,t)
  }
 }
+function craftDurationChart(row,owned,mix){
+ const peak=Math.max(1,...row.samples.map((s,i)=>Math.max(s.dps,owned.byTime[i].samples[i].dps)));
+ return `<div class="grid" data-craft-times>${mix.map(({seconds,count},i)=>{
+  const s=row.samples[i],base=owned.byTime[i].samples[i],gain=s.dps-base.dps;
+  return `<article><div class="pair"><b>${count} × ${seconds} s</b><b>${difference(gain)} DPS</b></div>
+   <small>Best bags · ${fmt(base.dps)} DPS</small>${bar(100*base.dps/peak,'#c4a8ff')}
+   <small>Crafted set · ${fmt(s.dps)} DPS</small>${bar(100*s.dps/peak,'var(--gold)')}
+   <small>Per fight · ${s.casts} casts · ${fmt(s.mana)} mana left</small>
+   <p><button type="button" data-duration="${seconds}">Test ${seconds} s alone</button></p></article>`
+ }).join('')}</div>`
+}
 function compareWorkshop(box,lab,priority,f,t){
  const held=new Set([...(inventory.bags||[]),...(inventory.equipped||[]),...(inventory.character_bank||[])].map(x=>x.id));
  const gear=craftSetTargets(lab.crafted,data.crafts.recipes,held,armSkipped);
@@ -3897,7 +3924,10 @@ function compareWorkshop(box,lab,priority,f,t){
    <p>Equipped · ${fmt(owned.current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
    <p class="gold">${best?'Ready in saved bags · '+esc(best.row.set.items.filter(x=>x.recipe).map(x=>x.name).join(' + '))+' · '+difference(best.row.dps-base.dps)+' DPS':'No confirmed upgrade ready in the saved bags.'}</p>
    <small>One craft per new piece. Bag swaps exclude copies needed as ingredients. Each list includes your existing Craft orders, preserves larger quantities and uses the same bank, component, quest reserve and price settings. Check tools, skill and cooldowns in game.</small>
+   ${report.steady?'<p>Highest DPS uses total damage divided by combat time. Most consistent ranks outfits by their smallest DPS gain or largest loss against the best bag setup for each duration.</p>':f.multi===1?'<p class="gold">Only one distinct fight length. Choose two different lengths with a count of at least one each, then select Compare sets.</p>':''}
    <div class="tools"><button type="button" data-craft-rank="dps">Highest DPS</button>
+   ${report.steady?'<button type="button" data-craft-rank="steady">Most consistent</button>':''}
+   ${f.multi===1?'<button type="button" data-edit-lengths>Edit fight lengths</button>':!f.multi?'<button type="button" data-craft-mix>Compare fight lengths</button>':''}
    <button type="button" data-craft-rank="ready">Ready in bags</button>
    <button type="button" data-craft-rank="units">Fewest missing materials</button>
    <button type="button" data-craft-rank="price">Lowest known cost</button>
@@ -3907,6 +3937,7 @@ function compareWorkshop(box,lab,priority,f,t){
   function draw(mode,count=8){
    buttons.forEach(b=>{b.classList.toggle('on',b.dataset.craftRank===mode);b.setAttribute('aria-pressed',String(b.dataset.craftRank===mode))});
    let rows=plans;
+   if(mode==='steady')rows=report.steady.map(row=>({row,plan:row.plan}));
    if(mode==='ready')rows=plans.filter(p=>p.plan.state==='Ready in bags');
    if(mode==='units'||mode==='price'){
     const value=p=>mode==='price'?p.plan.price:p.plan.units;
@@ -3918,9 +3949,10 @@ function compareWorkshop(box,lab,priority,f,t){
     rows.slice(0,count).map(({row,plan},i)=>{
      const crafts=row.set.items.filter(x=>x.recipe),bags=row.set.items.filter(x=>x.bag!=null);
      const delta=row.dps-base.dps;
-     return `<details ${i?'':'open'}><summary>${esc(crafts.map(x=>x.name).join(' + '))} · ${difference(delta)} DPS · ${plan.state}</summary>
+     return `<details ${i?'':'open'}><summary>${esc(crafts.map(x=>x.name).join(' + '))} · ${difference(delta)} DPS${report.steady?' average · '+difference(row.floor)+' DPS worst case':''} · ${plan.state}</summary>
       ${bar(100*row.dps/peak,'var(--gold)')}
       <p>${fmt(row.dps)} DPS · ${difference(row.mana-base.mana)} mana · ${difference(row.power-base.power)} spell power · ${difference(row.mp5-base.mp5)} MP5</p>
+      ${report.steady?craftDurationChart(row,owned,f.mix):''}
       ${crafts.map(x=>`<p>${esc(names[x.slot])} · ${esc(x.name)} · Recipe #${x.recipe} ${lookup('i'+x.id,'Guide')}</p>`).join('')}
       ${bags.map(x=>`<p>From bags · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
       ${[...plan.blocked,...plan.unknown].map(s=>`<p class="gold">${esc(s)}</p>`).join('')}
@@ -3938,6 +3970,20 @@ function compareWorkshop(box,lab,priority,f,t){
    const more=list.querySelector('[data-more-sets]');
    if(more)more.onclick=()=>draw(mode,count+8)
   }
+  const edit=box.querySelector('[data-edit-lengths]');
+  if(edit)edit.onclick=()=>{
+   $('mixFields').scrollIntoView({block:'center'});
+   const fields=$('spellForm').elements;
+   fields.namedItem(fields.namedItem('shortTime').disabled?'shortCount':'shortTime').focus()
+  };
+  const mix=box.querySelector('[data-craft-mix]');
+  if(mix)mix.onclick=()=>{
+   const form=$('spellForm');
+   const mode=form.elements.namedItem('multi');
+   mode.value='1';
+   mode.dispatchEvent(new Event('input',{bubbles:true}));
+   form.requestSubmit()
+  };
   buttons.forEach(b=>b.onclick=()=>draw(b.dataset.craftRank));draw('dps')
  })
 }

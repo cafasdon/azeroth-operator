@@ -325,6 +325,28 @@ class ArmourySimTests(unittest.TestCase):
                                         vulnerability=0,crit=0,miss=0,mp5=0)))
         self.assertEqual(result,[[[3]],[[1,2,4]],[[1,2]],[[2,3]],[]])
 
+    def test_workshop_reoptimises_bag_swaps_for_the_weakest_duration(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',"""(()=>{
+         const bag={id:1,slot:1,bag:0,index:1,power:15,mana:0,intellect:0,mp5:0};
+         const other={...bag,id:2,index:2,power:0,mana:250};
+         const gear=[{slot:3,options:[{id:3,slot:3,recipe:3,power:20,mana:0,intellect:0,mp5:0}]}];
+         const job=wideSearch([d.spell],d.f,talentEffects({},{}),[bag,other],gear,'workshop');
+         let step;do{step=job.trials.next()}while(!step.done);
+         const {report,owned}=step.value;
+         return [owned.count,report.count,...[...owned.byTime,...report.crafts,...report.steady].map(r=>[r.set.items.map(x=>x.id),r.samples.map(x=>x.dps),r.dps,r.floor])]
+        })()""",dict(spell=spell,f=dict(mana=500,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0,multi=1,mix=[dict(seconds=10,count=10),dict(seconds=90,count=1)])))
+        owned_count,total,short,long,fast,steady=result
+        self.assertEqual((owned_count,total),(3,6))
+        self.assertEqual((short[0],long[0]),([1],[2]))
+        self.assertEqual((fast[0],steady[0]),([1,3],[2,3]))
+        self.assertGreater(fast[2],steady[2])
+        self.assertLess(fast[3],0)
+        self.assertGreater(steady[3],0)
+        for row in (fast,steady):
+            self.assertAlmostEqual(row[3],min(row[1][0]-short[1][0],row[1][1]-long[1][1]))
+            self.assertAlmostEqual(row[2],(100*row[1][0]+90*row[1][1])/190)
+
     def test_workshop_keeps_equal_stat_recipes_and_best_bag_swap_per_set(self):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
         result=js('castSequence','spellTalents',"""(()=>{

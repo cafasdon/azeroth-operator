@@ -985,6 +985,15 @@ if the search exceeds 1,024 recipe combinations. The search skips owned
 pieces and needs a single learned recipe with materials and a known minimum
 yield. A bag swap cannot consume a copy needed for the shopping list.
 
+Select **Compare fight lengths** to test the same outfit in independent
+fights. **Highest DPS** weights damage by total combat time, including
+repetitions. **Most consistent** tries every compatible bag swap for each
+recipe set and maximises its smallest DPS difference against the best
+owned outfit for each length. A negative worst case means the set loses
+at least one comparison. A positive value means it wins at every selected
+length. Use **Edit fight lengths** to change the counts and durations.
+Consecutive pulls share resources and use a separate simulation.
+
 **Ready in bags** checks the combined order against saved materials,
 recipe limits and cooldowns. **Fewest missing materials** counts individual
 units. **Lowest known cost** needs a price for every missing ingredient.
