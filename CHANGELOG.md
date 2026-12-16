@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear, Armoury, Owned gear and Tracked item cards separate items ready to equip from bags from those needing a bank trip, and Owned gear, Tracked items and Adventurer’s bags show storage capture status and age by location.
+
 - World atlas adds a Rares layer for Rare and Rare Elite catalogue spawns, and Routes and Objective trail suggest nearby rare detours (prioritising tracked item drops) with TomTom pins and explicit non-live-spawn labels.
 
 - Craft and crafted gear comparisons show per-material bundle quotes, spare units, quote ages and named unpriced ingredients before ranking by cost.

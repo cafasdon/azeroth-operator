@@ -598,6 +598,142 @@ class TrackedItemsTests(unittest.TestCase):
         self.assertEqual(result,['Equipped bag 2','Equipped · Head','Bag 0 · slot 4','Inventory incomplete',
                                  [dict(slot=1,options=[dict(id=3),dict(id=5)])]])
 
+    def test_item_storage_badges_and_capture_age_by_location(self):
+        inv=dict(
+            equipped=[dict(id=1,slot=1)],
+            containers=[dict(id=7,bag=2)],
+            bags=[dict(id=1,bag=0,slot=6),dict(id=2,bag=0,slot=4,gear=True),dict(id=5,bag=1,slot=2,gear=True),
+                  dict(id=6,bag=0,slot=1),dict(id=6,bag=0,slot=2),dict(id=6,bag=0,slot=3),dict(id=8,bag=0,slot=5,gear=True)],
+            character_bank=[dict(id=1,container=7,slot=1),dict(id=3,container=7,slot=2),
+                            dict(id=5,container=7,slot=3),dict(id=7,container=7,slot=4),dict(id=9,container=7,slot=5)],
+            account_bank=[dict(id=4,container=13,slot=1)],
+        )
+        now=1797422400
+        captured='2026-12-16T09:00:00Z'
+        result=js('storageAvailability','ownedPanel',"""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                bar:()=>'',
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                opts:(rows,cur)=>rows.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join(''),
+                lookup:(k,l)=>`<button>${esc(l)}</button>`,
+                src:()=>'Drop',mappedLead:()=>null,mappedSource:()=>'',targetButton:()=>'',pinButtons:()=>'',
+                recipeActions:()=>'',trackedRoute:()=>'',targetSummary:()=>'0/0',rewardPaths:()=>'',
+                bankDetail:()=>'',ownedMatch:()=>({items:[],manual:[]}),bagHandoff:()=>'',
+                trackedOptions:()=>[],
+                outfit:()=>'',controls:()=>'',nice:s=>s,
+                names:{1:'Head'},L:22,preset:'caster',slot:0,method:'',query:'',ownedPick:'',
+                canSave:true,trackedIds:[8,9,3],allBanks:new Map(),book:{i8:{name:'Crafted Cap',level:20},i9:{name:'Future Cap',level:25},i3:{name:'Herb'}},
+                inventory:d.inv,
+                data:{
+                    captured_at:d.captured,
+                    lab:{crafted:[{slot:1,options:[{id:8,name:'Crafted Cap'}]}],bags:{options:[]},jewellery:[]},
+                    views:{caster:{
+                        owned:{status:'ranked',baseline_score:10,gain:5,changes:[1],locked_slots:[]},
+                        levels:{
+                            22:{slots:[{slot:1,equipped:{item_id:1,name:'Worn',score:10},eligible_count:1,choices:[
+                                {item_id:2,name:'Now Helm',level:20,future:false,score:20,delta:10,stats:{},displaced:[],sources:[]},
+                                {item_id:9,name:'Future Cap',level:25,future:true,score:30,delta:20,stats:{},displaced:[],sources:[]}
+                            ]}],weights:{},catalogue_size:10},
+                            27:{slots:[{slot:1,equipped:{item_id:1,name:'Worn',score:10},eligible_count:1,choices:[
+                                {item_id:9,name:'Future Cap',level:25,future:true,score:30,delta:20,stats:{},displaced:[],sources:[]}
+                            ]}],weights:{},catalogue_size:10}
+                        }
+                    }},
+                    ownedReview:{
+                        plans:{caster:{rows:[
+                            {slot:1,before:{id:1},after:{id:2,storage:'bags',container:0,slot:4}},
+                            {slot:1,before:{id:1},after:{id:3,storage:'character_bank',container:7,slot:2}},
+                            {slot:1,before:{id:1},after:{id:1,storage:'equipment',container:0,slot:1}}
+                        ],gains:{caster:5},stats:{}}},
+                        swaps:[],carried:{},marks:null
+                    }
+                }
+            });
+            const gearHtml=gear(data.views.caster.levels[22]);
+            const ownedHtml=ownedPanel();
+            const trackedHtml=targetPanel();
+            const prevBags=inventory.bags;
+            inventory.bags=undefined;
+            const noBagsHtml=bagReviewPanel();
+            inventory.bags=prevBags;
+            return {
+                avail:[1,2,3,4,5,7,99].map(id=>storageAvailability(id,d.inv)),
+                gearBadges:[1,2,3,4,5,6,7,99].map(id=>itemStorageBadges(id,d.inv,true)),
+                nonGearBag:itemStorageBadges(2,d.inv,false),
+                nonGearBank:itemStorageBadges(3,d.inv,false),
+                statusFull:storageCaptureStatus(d.inv,d.captured,d.now),
+                statusPartial:storageCaptureStatus({equipped:[],bags:[{id:2,bag:0,slot:1}]},d.captured,d.now),
+                statusUnderHour:storageCaptureStatus({equipped:[]},'2026-12-16T11:45:00Z',d.now),
+                statusDays:storageCaptureStatus({equipped:[]},'2026-12-14T09:00:00Z',d.now),
+                statusFuture:storageCaptureStatus({equipped:[]},'2026-12-16T15:00:00Z',d.now),
+                statusBad:[null,'','not-a-date','1969-12-31T23:59:59Z'].map(x=>storageCaptureStatus({equipped:[]},x,d.now)[0].text),
+                statusNullInv:storageCaptureStatus(null,d.captured,d.now)[0].text,
+                line:storageCaptureLine(d.inv,d.captured,d.now),
+                gearHtml,ownedHtml,trackedHtml,noBagsHtml
+            }
+        })()""",dict(inv=inv,captured=captured,now=now),extra=[
+            ('bankLabel','gearHuntItems'),('targetPanel','quickMana'),('ownedPanel','route('),
+            ('quoteAge','formatQuoteDate'),('bagReviewPanel','redrawBags')
+        ])
+        self.assertEqual((result['avail'][0]['worn'],result['avail'][0]['ready'],result['avail'][0]['bankTrip']),(True,False,False))
+        self.assertEqual((result['avail'][1]['ready'],result['avail'][1]['bankTrip']),(True,False))
+        self.assertEqual((result['avail'][2]['ready'],result['avail'][2]['bankTrip']),(False,True))
+        self.assertEqual((result['avail'][4]['ready'],result['avail'][4]['bankTrip']),(True,False))
+        self.assertEqual((result['avail'][5]['worn'],result['avail'][5]['bankTrip']),(True,False))
+        self.assertIn('Equipped · Head',result['gearBadges'][0])
+        self.assertIn('Spare in bags · Bag 0, slot 6',result['gearBadges'][0])
+        self.assertIn('Spare in bank · Container 7, slot 1',result['gearBadges'][0])
+        self.assertNotIn('Equip now',result['gearBadges'][0])
+        self.assertNotIn('Needs bank trip',result['gearBadges'][0])
+        self.assertIn('Equip now · Bag 0, slot 4',result['gearBadges'][1])
+        self.assertIn('Needs bank trip · Container 7, slot 2',result['gearBadges'][2])
+        self.assertIn('Shared bank · check access',result['gearBadges'][3])
+        self.assertIn('Equip now · Bag 1, slot 2',result['gearBadges'][4])
+        self.assertIn('Also in bank · Container 7, slot 3',result['gearBadges'][4])
+        self.assertIn('+1 more',result['gearBadges'][5])
+        self.assertIn('Equipped bag 2',result['gearBadges'][6])
+        self.assertIn('Spare in bank · Container 7, slot 4',result['gearBadges'][6])
+        self.assertNotIn('Needs bank trip',result['gearBadges'][6])
+        self.assertEqual(result['gearBadges'][7],'')
+        self.assertIn('In bags · Bag 0, slot 4',result['nonGearBag'])
+        self.assertNotIn('Equip now',result['nonGearBag'])
+        self.assertIn('In bank · Container 7, slot 2',result['nonGearBank'])
+        self.assertNotIn('Needs bank trip',result['nonGearBank'])
+        self.assertEqual([s['text'] for s in result['statusFull']],[
+            'Equipment · 1 equipped · 2026-12-16 09:00 UTC (3h old)',
+            'Bags · 7 stacks · 2026-12-16 09:00 UTC (3h old)',
+            'Character bank · 5 stacks · 2026-12-16 09:00 UTC (3h old)',
+            'Account bank · 1 stack · 2026-12-16 09:00 UTC (3h old)',
+        ])
+        self.assertEqual([s['text'] for s in result['statusPartial']],[
+            'Equipment · 0 equipped · 2026-12-16 09:00 UTC (3h old)',
+            'Bags · 1 stack · 2026-12-16 09:00 UTC (3h old)',
+            'Character bank · not captured in this save',
+            'Account bank · not captured in this save',
+        ])
+        self.assertIn('(under 1h old)',result['statusUnderHour'][0]['text'])
+        self.assertIn('(2d old)',result['statusDays'][0]['text'])
+        self.assertEqual(result['statusFuture'][0]['text'],'Equipment · 0 equipped · 2026-12-16 15:00 UTC')
+        self.assertEqual(result['statusBad'],['Equipment · 0 equipped · captured']*4)
+        self.assertEqual(result['statusNullInv'],'Equipment · not captured in this save')
+        self.assertIn('data-storage-age',result['line'])
+        self.assertIn('Equip now · Bag 0, slot 4',result['gearHtml'])
+        self.assertIn('In bank · Container 7, slot 5',result['gearHtml'])
+        self.assertNotIn('Needs bank trip · Container 7, slot 5',result['gearHtml'])
+        self.assertIn('<span class="tag mint">Equip now</span>',result['ownedHtml'])
+        self.assertIn('<span class="tag gold">Needs bank trip</span>',result['ownedHtml'])
+        self.assertIn('<span class="tag">Move equipped</span>',result['ownedHtml'])
+        self.assertIn('Equip now · Bag 0, slot 5',result['trackedHtml'])
+        self.assertIn('In bank · Container 7, slot 5',result['trackedHtml'])
+        self.assertIn('In bank · Container 7, slot 2',result['trackedHtml'])
+        self.assertNotIn('Needs bank trip',result['trackedHtml'])
+        self.assertIn('data-storage-age',result['noBagsHtml'])
+        self.assertIn('Bags · not captured in this save',result['noBagsHtml'])
+
 
 class PlayerDeskTests(unittest.TestCase):
     def test_reference_change_invalidates_report(self):

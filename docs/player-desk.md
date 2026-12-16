@@ -555,8 +555,14 @@ contribute zero. A goal without any observed matching stat has no score.
 Single swaps include lower-scoring copies, eligible ring and trinket
 positions, and the loss of an off-hand item for a two-handed replacement.
 A change that needs another item first can appear in a combined plan only.
-The menu shows saved bag or character bank locations. The shared bank is
-excluded. Confirm class, training, binding and unique restrictions in game.
+The menu shows saved bag or character bank locations. On **Owned gear**,
+**Gear** shortlist cards, **Armoury** comparisons and **Tracked items**,
+saved copies separate what can be equipped now from bags (**Equip now**)
+from what needs a character bank withdrawal (**Needs bank trip**), and
+**Owned gear**, **Tracked items** and **Adventurer’s bags** show capture
+status and age for each storage location (Equipment, Bags, Character bank
+and Account bank). The shared bank is excluded from automatic ownership.
+Confirm class, training, binding and unique restrictions in game.
 Use **Sim** for modelled damage. Weighted points do not predict DPS.
 
 ### Use a bag plan in the add-on

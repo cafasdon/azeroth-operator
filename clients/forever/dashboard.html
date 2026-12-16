@@ -52,7 +52,7 @@ select option{background:#211a16;color:#ffdf98}select{color-scheme:dark;color:#f
 section,article,.chart{border:1px solid var(--edge);box-shadow:var(--rim);background:radial-gradient(ellipse at top left,#48372866,transparent 77%),repeating-linear-gradient(39deg,#241e18 0 1px,#211c18 1px 4px);padding:19px}
 article,.chart{background:linear-gradient(110deg,#211c18,#171516);border-radius:3px}fieldset{min-width:0;border:1px solid #84633e;margin:10px 0;padding:10px}
 summary{font-weight:bold;padding:5px 0}summary::marker{color:#dca044}summary:hover{color:#fff2bb}details[open]>summary{color:#fff0b0}
-.tag,.pin{background:#16120e;color:#e7c997;border:1px solid #755b3b;border-radius:2px}.bar,.strip i,.track i{background:#100e0c;border-radius:1px}.bar{height:9px;border:1px solid #5f4d35}.bar i{border-radius:0;box-shadow:inset 0 2px 2px #ffffff52,inset 0 -2px 2px #0005}
+.tag,.pin{background:#16120e;color:#e7c997;border:1px solid #755b3b;border-radius:2px}.tag.mint{color:var(--mint);border-color:#4b7d53}.tag.gold{color:var(--gold);border-color:#9e7b3c}.tag.neg{color:#ffa39b}.bar,.strip i,.track i{background:#100e0c;border-radius:1px}.bar{height:9px;border:1px solid #5f4d35}.bar i{border-radius:0;box-shadow:inset 0 2px 2px #ffffff52,inset 0 -2px 2px #0005}
 .hero{background:linear-gradient(95deg,#f2d8a0,#dbb573 70%,#b68745);border:2px ridge #dbb05e;box-shadow:inset 0 0 0 4px #58320e,inset 0 0 0 5px #dbb16c,inset 0 0 42px #5f300ec2;padding:26px}
 .hero h2,.hero p,.hero .label,.hero #message{color:#3c230e;text-shadow:none}.hero h2{font-size:30px;font-weight:bold}.hero .label{color:#773814;font-size:12px}.hero svg{color:#3f2309;right:2%;width:29%;transform:rotate(-12deg)}
 footer{color:#d4bd8f;padding:4px;text-align:center}
@@ -452,13 +452,20 @@ function targetPanel(){
  });
  return `<section id="tracked"><div class="pair"><h2>Tracked items</h2>${tag(targetSummary())}</div>
  <p>${canSave?'This browser remembers item IDs for this character.':'Browser storage unavailable. These targets last for this tab only.'} Reload after a new export. Matches use item IDs only. Check variants, quantities and eligibility in game. Shared items do not count as owned.</p>
- <p>${bankCoverage(inventory)} · Capture with the bank open for updated locations.</p>
+ <p>Capture with the bank open for updated locations.</p>
+ ${storageCaptureLine(inventory,data.captured_at)}
  <div class="tools">${eligible.length?btn('Compare tracked gear · '+eligible.length,'watchSim','go'):''} ${trackedJewels.length?btn('Compare tracked jewellery','watchJewels','go'):''} ${btn('Find an item','findItem')}</div>
  ${trackedRoute(missing)}
  <div class="list">${trackedIds.map(id=>{
   const status=targetStatus(id,inventory),record=book['i'+id],entry=choices.find(c=>c.item_id===id);
   const name=entry?.name||record?.name||eligible.find(x=>x.id===id)?.name;
-  return `<div><div class="pair"><h3>${esc(name||'Item')} #${id}</h3><b class="${status.found?'mint':'gold'}">${esc(status.label)}</b></div>
+  const level=entry?.level??record?.level??(data.lab?.crafted||[]).flatMap(g=>g.options).find(x=>x.id===id)?.level??0;
+  const knownGear=Boolean((entry&&!entry.future)||inventory.bags?.some(x=>x.id===id&&x.gear)||
+   (data.lab?.crafted||[]).some(g=>g.options.some(x=>x.id===id))||
+   (data.lab?.bags?.options||[]).some(x=>x.id===id));
+  const badges=itemStorageBadges(id,inventory,knownGear&&!entry?.future&&!(level>L));
+  return `<div><div class="pair"><h3>${esc(name||'Item')} #${id}</h3>${badges?'':`<b class="${status.found?'mint':'gold'}">${esc(status.label)}</b>`}</div>
+   ${badges}
    ${bankDetail(allBanks.get(id)?.filter(row=>row.kind==='account_bank'))}
    <p>${entry?.sources?.map(s=>esc(src(s))).join(' / ')||''}</p>
    ${entry?pinButtons(entry):''} ${record&&record.name===name?lookup('i'+id,'Item guide'):''}
@@ -563,6 +570,57 @@ function pinButtons(c){
   return pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+key):'';
  }).join('');
 }
+function storageAvailability(id,inventory){
+ const equipped=(inventory?.equipped||[]).filter(x=>x.id===id);
+ const containers=(inventory?.containers||[]).filter(x=>x.id===id);
+ const bags=(inventory?.bags||[]).filter(x=>x.id===id);
+ const bank=(inventory?.character_bank||[]).filter(x=>x.id===id);
+ const shared=(inventory?.account_bank||[]).filter(x=>x.id===id);
+ const worn=equipped.length>0||containers.length>0;
+ return {equipped,containers,bags,bank,shared,worn,ready:!worn&&bags.length>0,bankTrip:!worn&&!bags.length&&bank.length>0}
+}
+function itemStorageBadges(id,inventory,equippable=true){
+ const {equipped,containers,bags,bank,shared,worn}=storageAvailability(id,inventory);
+ const parts=[];
+ if(equipped.length)parts.push(tag('Equipped · '+equipped.map(x=>names[x.slot]||'slot '+x.slot).join(', ')));
+ if(containers.length)parts.push(tag('Equipped bag '+containers.map(x=>x.bag).join(', ')));
+ if(bags.length){
+  const label=worn?'Spare in bags':equippable?'Equip now':'In bags';
+  const cls=!worn&&equippable?'tag mint':'tag';
+  parts.push(`<span class="${cls}">${label} · ${esc(bags.slice(0,2).map(x=>'Bag '+x.bag+', slot '+x.slot).join(' / '))}${bags.length>2?' +'+(bags.length-2)+' more':''}</span>`);
+ }
+ if(bank.length){
+  const label=worn?'Spare in bank':bags.length?'Also in bank':equippable?'Needs bank trip':'In bank';
+  const cls=!worn&&!bags.length&&equippable?'tag gold':'tag';
+  parts.push(`<span class="${cls}">${label} · ${esc(bank.slice(0,2).map(x=>'Container '+x.container+', slot '+x.slot).join(' / '))}${bank.length>2?' +'+(bank.length-2)+' more':''}</span>`);
+ }
+ if(shared.length)parts.push(tag('Shared bank · check access'));
+ return parts.length?`<div class="row" data-item-storage>${parts.join('')}</div>`:''
+}
+function storageCaptureStatus(inventory,capturedAt,now=Math.floor(Date.now()/1000)){
+ const ms=typeof capturedAt==='string'&&capturedAt.trim()?Date.parse(capturedAt):NaN;
+ const stamp=Number.isFinite(ms)&&ms>=0?Math.floor(ms/1000):null;
+ const utc=stamp!=null?new Date(stamp*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':null;
+ const age=stamp!=null&&stamp<=now?quoteAge(now-stamp):'';
+ const captured=utc?(age?utc+' ('+age+')':utc):'captured';
+ const locations=[
+  ['equipment','Equipment',inventory?.equipped,'equipped'],
+  ['bags','Bags',inventory?.bags,'stacks'],
+  ['character_bank','Character bank',inventory?.character_bank,'stacks'],
+  ['account_bank','Account bank',inventory?.account_bank,'stacks']
+ ];
+ return locations.map(([key,label,rows,unit])=>{
+  const present=Array.isArray(rows);
+  const count=present?rows.length:null;
+  const suffix=unit==='equipped'?'equipped':count===1?'stack':'stacks';
+  return {key,label,present,count,captured:present?captured:null,
+   text:present?`${label} · ${count} ${suffix} · ${captured}`:`${label} · not captured in this save`}
+ })
+}
+function storageCaptureLine(inventory,capturedAt,now=Math.floor(Date.now()/1000)){
+ return `<div class="row" data-storage-age>${storageCaptureStatus(inventory,capturedAt,now)
+  .map(s=>`<span class="tag">${esc(s.text)}</span>`).join('')}</div>`
+}
 let ownedPick='';
 function ownedPanel(){
  const review=data.ownedReview,owned=data.views[preset].owned;
@@ -597,13 +655,13 @@ function ownedPanel(){
  const status=owned.status!=='ranked'?'No matching stats for this goal.':
   owned.changes.length?'Best '+preset+' plan · '+owned.changes.length+' changes.':'Keep the scored gear for '+preset+'. Preview alternatives below.';
  return `<article id="ownedPanel"><div class="pair"><h3>Owned gear · level ${L}</h3>${tag(swaps.length+' direct swaps')}</div>
- <p>${status} ${inventory.bags?'Bags saved.':'Bags not captured.'} ${inventory.character_bank?'Character bank saved.':'Character bank not captured.'}</p>
+ <p>${status}</p>${storageCaptureLine(inventory,data.captured_at)}
  ${plan?`<label>Inspect a plan or a single swap<select id="ownedPick" style="width:100%;min-width:0;max-width:100%">
  ${bagPlans.length?`<optgroup label="Bag plans for Match plan">${opts(bagPlans,selected)}</optgroup>`:''}
  <optgroup label="Best owned plans">${opts(options,selected)}</optgroup>
  ${singles.length?`<optgroup label="Single swaps · ${title(preset)} points">${opts(singles,selected)}</optgroup>`:''}</select></label>
  ${!plan.rows.length?'<p>No changes from equipped gear.</p>':`<div class="list">${plan.rows.map(({slot,before,after})=>`<div class="pair"><span><small>${names[slot]}</small><br>${esc(item(before))} → <b class="gold">${after?esc(item(after)):'Clear slot'}</b>
- ${after?`<br><small>${esc(place(after))}</small>`:''}</span>${after?lookup('i'+after.id,'Guide'):''}</div>`).join('')}</div>
+ ${after?`<br>${after.storage==='bags'?'<span class="tag mint">Equip now</span> ':after.storage==='character_bank'?'<span class="tag gold">Needs bank trip</span> ':after.storage==='equipment'?'<span class="tag">Move equipped</span> ':''}<small>${esc(place(after))}</small>`:''}</span>${after?lookup('i'+after.id,'Guide'):''}</div>`).join('')}</div>
  <div class="grid">${Object.entries(plan.gains).map(([k,n])=>{
   if(data.views[k].owned.status!=='ranked')return `<div><b>${title(k)}</b><p>No matching stats</p></div>`;
   const base=data.views[k].owned.baseline_score,peak=Math.max(1,base,base+n);
@@ -629,6 +687,7 @@ function gear(v){
  <p>Equipped · ${fmt(old.score)} points · ${r.eligible_count} catalogue matches</p>${bar(100*old.score/max,'var(--gold)')}
  ${choices.map(c=>`<div class="pair"><b>${esc(c.name)}</b><strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${signed(c.delta)} pts</strong></div>
  ${bar(100*c.score/max,'var(--sky)')}<small>#${c.item_id} · Level ${c.level}${c.future?' · future':''} · ${fmt(c.score)} pts${c.displaced.length>1?' · removes off hand':''}</small>
+ ${itemStorageBadges(c.item_id,inventory,!c.future&&!(c.level>L))}
  <div>${Object.entries(c.stats).map(([k,n])=>tag(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase()+' '+fmt(n))).join('')}</div>
  <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${mappedSource(c.lead)} ${targetButton(c.item_id)} ${pinButtons(c)}${recipeActions(c.item_id)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`).join('')}</details>`;
  }).join('');
@@ -7491,7 +7550,7 @@ function bagReview(bags,records,quests,uses,materials,tracked,possible=new Set()
 const vendorChecks=new Set();
 let bagFilter='All',bagSearch='',bagPick='';
 function bagReviewPanel(){
- if(!inventory.bags)return '<section id="pack"><h2>Bags</h2><p>No bag snapshot. Capture inventory in game.</p></section>';
+ if(!inventory.bags)return `<section id="pack"><h2>Adventurer’s bags</h2>${storageCaptureLine(inventory,data.captured_at)}<p>No bag snapshot. Capture inventory in game.</p></section>`;
  const quests=activeQuestItems(),uses=new Set(data.crafts.uses.map(x=>x.id));
  const materials=new Set(currentMaterials().stock.keys()),possible=new Set();
  for(const recipe of [...data.crafts.recipes,...(data.crafts.components||[])]){
@@ -7534,6 +7593,7 @@ function bagReviewPanel(){
  }).join('');
  const entry=r=>`${location(r.key)} · ${r.count} × ${r.name} (#${r.id}) · ${coins(r.value)}`;
  return `<section id="pack"><div class="pair"><h2>Adventurer’s bags</h2>${tag(fmt(prof.bag_capacity?.free_slots)+' free slots')}</div>
+ ${storageCaptureLine(inventory,data.captured_at)}
  <div class="tools">${Object.keys(filters).map(key=>btn(key+' · '+rows.filter(filters[key]).length,'bagFilter'+key,key===bagFilter?'on':'')).join(' ')}</div>
  <div class="tools"><input id="bagFind" aria-label="Find in bags" placeholder="Item name or ID" value="${esc(bagSearch)}">
  <label class="grow">Matching stacks <select id="bagPick" style="width:100%">${opts(visible.map(r=>[r.key,r.name+' × '+r.count+' · '+location(r.key)]),pick?.key)}</select></label></div>
@@ -7615,6 +7675,7 @@ function armouryPanel(){
  <article id="armCompare"><div class="pair"><h3>${names[armSlot]} · ${label(active)}</h3>${active.worn?lookup('i'+active.worn.id,'Worn item'):''}</div>
  ${c?`<label>Compare with <select id="armPick">${opts(active.choices.map(x=>[x.item_id,x.name+' · '+signed(x.delta)+' pts']),c.item_id)}</select></label>
  <p>${removed.map(r=>names[r.id]+' · '+label(r)).join(' + ')} → <b class="sky">${esc(c.name)}</b> · Level ${fmt(c.level)}</p>
+ ${itemStorageBadges(c.item_id,inventory)}
  <strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${c.delta==null?'Score unavailable':signed(c.delta)+' weighted points'}</strong>
  <p>${changes===null?'Missing equipped stats.':changes.map(([k,n])=>`<span class="tag ${n>0?'mint':'neg'}">${esc(stat(k))} ${signed(n)}</span>`).join(' ')||'No reported stat changes.'}</p>
  <small>Reported stats only. Check usability in game. Points do not predict DPS.${c.effects_unscored?' Effects or set bonuses excluded.':''}</small>
