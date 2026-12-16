@@ -1,5 +1,6 @@
 """Saved turn-in leads from two pinned Forever references. Never drives the game."""
 from collections import defaultdict
+import math
 from pathlib import Path
 import re
 
@@ -15,9 +16,10 @@ MAX_QUESTS = 32
 
 # QuestieDB Forever uses the Era entrance table before expansion overrides.
 DUNGEON_SHA = 'e2291c9f55d366957ca47cc4e7e744a7d1ab84ce421bc116417848b14039b5c9'
-# Classic dungeon and raid area IDs from the pinned world zone enumeration.
+# Classic and Forever dungeon and raid area IDs from the pinned world zone enumeration.
 INSTANCE_AREAS = {209,491,717,718,719,721,722,796,1176,1337,1477,1581,1583,1584,
-                  1977,2017,2057,2100,2159,2437,2557,2677,2717,3428,3429,3456}
+                  1977,2017,2057,2100,2159,2437,2557,2677,2717,3428,3429,3456,
+                  16544,16611,16732,16919}
 
 
 def _dungeon_table(addons):
@@ -139,12 +141,24 @@ def _continents(world_path, areas):
         return {}
     if digest(data) != PIN['source_files'][rel]:
         return {}
+    text = data.decode()
     continents = {}
-    for name in ('Eastern Kingdoms', 'Kalimdor'):
-        block = data.decode().split('-- ' + name + ': outdoor zones', 1)[1].split('--', 1)[0]
-        for area in re.findall(r'= (\d+),', block):
-            if int(area) in areas:
-                continents[areas[int(area)][0]] = name
+    sections = (
+        ('-- Eastern Kingdoms: outdoor zones', 'Eastern Kingdoms'),
+        ('-- Kalimdor: outdoor zones', 'Kalimdor'),
+        ('-- Forever: Riverglades', 'Eastern Kingdoms'),
+        ('-- Forever: Zephras Isle', 'Zephras Isle'),
+        ("-- Forever: Darkspear Islands and Shen'dralas", 'Kalimdor'),
+        ('-- Forever: Mount Hyjal subareas', 'Kalimdor'),
+    )
+    for marker, name in sections:
+        if marker in text:
+            block = text.split(marker, 1)[1].split('--', 1)[0]
+            for area in re.findall(r'= (\d+),', block):
+                if int(area) in areas:
+                    continents[areas[int(area)][0]] = name
+    if 616 in areas:
+        continents[areas[616][0]] = 'Kalimdor'
     return continents
 
 
@@ -153,12 +167,20 @@ def _order(stops, position, continents):
     for stop in stops:
         stop['continent'] = continents.get(stop['ui_map_id'])
         zones[stop['ui_map_id']].append(stop)
-    here = position.get('map_id')
+    pos = position if isinstance(position, dict) else {}
+    here = pos.get('map_id')
+    home = continents.get(here)
+    x, y = pos.get('x'), pos.get('y')
+    origin = (x * 100, y * 100) if all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        for v in (x, y)
+    ) else None
     def zone_priority(z):
         region = continents.get(z)
-        return z != here, region != continents.get(here), region or '', -sum(len(s['quests']) for s in zones[z]), z
+        return (z != here, not (home and region == home), region is None,
+                region or '', -sum(len(s['quests']) for s in zones[z]), z)
     for zone in sorted(zones, key=zone_priority):
-        point = (position['x'] * 100, position['y'] * 100) if zone == here else None
+        point = origin if zone == here else None
         remaining = zones[zone]
         while remaining:
             def priority(s):
@@ -210,7 +232,7 @@ def routes(snapshot, world_path, addon_root=None):
             continue
         key = contact['kind'], contact['entity_id']
         grouped.setdefault(key, contact)['quests'].append(dict(id=quest_id, title=world.records['quest', quest_id][0]['fields']['name']))
-    stops = list(_order(grouped.values(), sections.get('player_map_position', {}), _continents(world_path, areas)))
+    stops = list(_order(grouped.values(), sections.get('player_map_position') or {}, _continents(world_path, areas)))
     if not stops:
         return dict(result, status='no_verified_reference')
     pins = [{key: s[key] for key in ('label', 'ui_map_id', 'x_percent', 'y_percent')} for s in stops]

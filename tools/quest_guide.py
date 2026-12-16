@@ -94,7 +94,16 @@ def named_counters(entry, category, saved, total):
 
 
 def classify(entry, categories):
-    for category in ('item', 'monster'):
+    obj_count = categories.count('object')
+    npc_count = categories.count('monster')
+    obj_saved = [o for o in entry['progress'] if o.get('kind') == 'object']
+    monster_saved = [o for o in entry['progress'] if o.get('kind') == 'monster']
+    if obj_count and not obj_saved and len(monster_saved) == npc_count + obj_count:
+        categories = ['monster' if c == 'object' else c for c in categories]
+        for target in entry['targets']:
+            if target['category'] == 'object':
+                target['category'] = 'monster'
+    for category in ('item', 'monster', 'object'):
         saved = [o for o in entry['progress'] if o.get('kind') == category]
         named = named_counters(entry, category, saved, categories.count(category))
         for target in entry['targets']:
@@ -125,7 +134,7 @@ def itinerary(snapshot, entries, pins, continents=None):
     # Select one candidate per unfinished objective.
     from tools.companion_routes import _order
     from tools.tomtom_route import MAX_STEPS
-    position = snapshot['sections'].get('player_map_position', {})
+    position = snapshot['sections'].get('player_map_position') or {}
     here = position.get('map_id')
     origin = _origin(position)
     grouped = {}
@@ -151,7 +160,7 @@ def itinerary(snapshot, entries, pins, continents=None):
             step['quests'].append(dict(id=q['id'],title=q['title'],target=target['name'],
                                        category=target.get('category'),categoryCount=target.get('categoryCount'),
                                        remaining=target.get('remaining'), requiredCount=target.get('requiredCount')))
-    steps = list(_order(grouped.values(), position if origin else {}, continents or {}))
+    steps = list(_order(grouped.values(), position, continents or {}))
     route = steps[:MAX_STEPS]
     while route:
         points = [{k:s[k] for k in ('label','ui_map_id','x_percent','y_percent')} for s in route]
@@ -180,7 +189,7 @@ def itinerary(snapshot, entries, pins, continents=None):
 def guide(snapshot, world, areas, continents=None):
     sections = snapshot['sections']
     opposite = {'Horde':'A','Alliance':'H'}.get(sections.get('stats',{}).get('faction'))
-    position = sections.get('player_map_position', {})
+    position = sections.get('player_map_position') or {}
     here = position.get('map_id')
     origin = _origin(position)
     regions = continents or {}
@@ -229,7 +238,7 @@ def guide(snapshot, world, areas, continents=None):
                  for r in _values(objectives,k)]
         for group in _values(objectives,'5'):
             tasks.append(('npc',list(_values(group,'1'))))
-        categories = ['item' if kind=='item' else 'monster' for kind,_ in tasks]
+        categories = ['item' if kind=='item' else 'object' if kind=='object' else 'monster' for kind,_ in tasks]
         for index,(kind,entities) in enumerate(tasks[:12]):
             targets = [(key,fields(kind,key)) for key in entities if fields(kind,key)]
             if not targets:

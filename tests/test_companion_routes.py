@@ -134,3 +134,69 @@ dungeons[209][4] = {{130, 1, 2}}'''
         self.assertEqual(self.plan(s,records())['unresolved'],[dict(id=1,reason='saved_finisher_conflict')])
         group['entries']={'20':True}
         self.assertEqual(self.plan(s,records())['unresolved'],[])
+
+    def test_forever_custom_instances_in_instance_areas(self):
+        self.assertTrue({16732, 16611, 16544, 16919}.issubset(planner.INSTANCE_AREAS))
+        raw = b'''local dungeons = {
+    [16732] = {"Excavation Site",nil,11,{{11, 45.2, 60.1}}},
+    [16611] = {"Ruins of Lordaeron",nil,85,{{85, 61.8, 65.4}}},
+}'''
+        areas = {11: (1437, 'Wetlands'), 85: (1420, 'Tirisfal Glades')}
+        with patch.object(planner, 'bounded_read', return_value=raw), \
+             patch.object(planner, 'DUNGEON_SHA', planner.digest(raw)):
+            points = planner.dungeon_entrances(Path('addons'), areas)
+        self.assertEqual(set(points), {'d16732_0', 'd16611_0'})
+
+    def test_partial_or_nonfinite_player_position_preserves_zone_and_continent_order(self):
+        for bad_pos in (
+            dict(map_id=100),
+            dict(map_id=100, x=0.8),
+            dict(map_id=100, x=None, y=0.4),
+            dict(map_id=100, x=True, y=0.4),
+            dict(map_id=100, x=float('nan'), y=0.4),
+            dict(map_id=100, x=float('inf'), y=0.4),
+        ):
+            s = saved()
+            s['sections']['player_map_position'] = bad_pos
+            result = self.plan(s, records())
+            self.assertEqual(result['status'], 'draft', bad_pos)
+            self.assertEqual([x['entity_id'] for x in result['steps']], [20, 30, 50, 40], bad_pos)
+        s = saved()
+        s['sections']['player_map_position'] = None
+        result = self.plan(s, records())
+        self.assertEqual(result['status'], 'draft')
+
+    def test_unknown_home_continent_does_not_invert_sorting(self):
+        def stop(ui_map_id, entity_id):
+            return dict(ui_map_id=ui_map_id, x_percent=50, y_percent=50,
+                        kind='npc', entity_id=entity_id, quests=[dict(id=entity_id, title='Q')])
+        continents = {200: 'Eastern Kingdoms', 300: 'Kalimdor'}
+        for position in ({}, dict(map_id=999)):
+            ordered = list(planner._order([stop(400, 1), stop(300, 2), stop(200, 3)], position, continents))
+            self.assertEqual([s['ui_map_id'] for s in ordered], [200, 300, 400], position)
+        at_unknown = list(planner._order([stop(400, 1), stop(300, 2), stop(200, 3)], dict(map_id=400), continents))
+        self.assertEqual([s['ui_map_id'] for s in at_unknown], [400, 200, 300])
+
+    def test_continents_maps_forever_outdoor_zones(self):
+        world_path = Path(__file__).resolve().parents[1] / 'local-data/world-reference/forever-world.jsonl'
+        if not (world_path.parent / 'pinned-source/src/corrections/enum/zones.lua').is_file():
+            self.skipTest('pinned-source zones.lua unavailable')
+        areas = {
+            12: (1429, 'Elwynn Forest'),
+            14: (1411, 'Durotar'),
+            16593: (2521, 'Zephras Isle'),
+            16591: (2548, 'Riverglades'),
+            16651: (2652, "Shen'dralas"),
+            16606: (2524, 'Darkspear Islands'),
+            616: (2482, 'Mount Hyjal'),
+        }
+        continents = planner._continents(world_path, areas)
+        self.assertEqual(continents, {
+            1429: 'Eastern Kingdoms',
+            1411: 'Kalimdor',
+            2521: 'Zephras Isle',
+            2548: 'Eastern Kingdoms',
+            2652: 'Kalimdor',
+            2524: 'Kalimdor',
+            2482: 'Kalimdor',
+        })

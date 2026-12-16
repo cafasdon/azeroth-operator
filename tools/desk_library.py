@@ -5,12 +5,31 @@ from tools.companion_routes import INSTANCE_AREAS
 
 KINDS = {'item':'i','quest':'q','npc':'n','object':'o'}
 
+SUB_INSTANCE_AREAS = {
+    1585: 1584,
+    10000: 2100,
+    10001: 2017,
+    10003: 1583, 10004: 1583, 10005: 1583, 10006: 1583, 10007: 1583,
+    10008: 796, 10009: 796, 10010: 796,
+    10011: 2057, 10012: 2057, 10013: 2057,
+    10014: 209, 10015: 209, 10016: 209, 10017: 209, 10018: 209, 10019: 209,
+    10020: 719, 10021: 719,
+    10022: 2557, 10023: 2557, 10024: 2557, 10025: 2557, 10026: 2557, 10027: 2557,
+    10029: 1581,
+    10030: 721, 10031: 721, 10032: 721,
+    10033: 1337,
+    10040: 3428, 10041: 3428,
+    10062: 3456, 10063: 3456, 10064: 3456, 10065: 3456, 10066: 3456,
+}
+
 
 # QuestieDB Forever src/corrections/enum/expansions.lua. Skyborne uses
 # bits 32/33, so evaluate race masks before exporting the browser view.
 _FACTIONS = {'Alliance': 4294967373, 'Horde': 8589934770}
-_RACES = {'HUMAN':1, 'ORC':2, 'DWARF':4, 'NIGHTELF':8, 'SCOURGE':16,
-          'UNDEAD':16, 'TAUREN':32, 'GNOME':64, 'TROLL':128}
+_RACES = {'HUMAN':1, 'ORC':2, 'DWARF':4, 'NIGHTELF':8, 'NIGHT_ELF':8, 'SCOURGE':16,
+          'UNDEAD':16, 'TAUREN':32, 'GNOME':64, 'TROLL':128, 'GOBLIN':256,
+          'SKYBORNE_ALLIANCE':4294967296, 'HIGHORDERSKYBORNE':4294967296, 'HIGH_ORDER_SKYBORNE':4294967296,
+          'SKYBORNE_HORDE':8589934592, 'WINDSHAPERSKYBORNE':8589934592, 'WINDSHAPER_SKYBORNE':8589934592}
 _CLASSES = {'WARRIOR':1, 'PALADIN':2, 'HUNTER':4, 'ROGUE':8, 'PRIEST':16,
             'SHAMAN':64, 'MAGE':128, 'WARLOCK':256, 'DRUID':1024}
 
@@ -20,7 +39,9 @@ def check_requirements(fields):
     if 'requiredMinRep' in fields or 'requiredMaxRep' in fields:
         return True
     return any(fields.get(k) for k in ('requiredSkill','requiredRanks','exclusiveTo',
-        'disabledByQuest','inGroupWith','availableUntilCompleted'))
+        'disabledByQuest','inGroupWith','availableUntilCompleted',
+        'requiredSpell','requiredMaxLevel','requiredSpecialization',
+        'parentQuest','availableStartingWith'))
 
 
 def _instance_candidate(fields, stats):
@@ -31,9 +52,15 @@ def _instance_candidate(fields, stats):
         return False
     if level > stats['level'] or classes and not classes & _CLASSES.get(stats.get('class'), 0):
         return False
-    faction = _FACTIONS.get(stats.get('faction'), 0)
-    race = _RACES.get(str(stats.get('race', '')).upper(), 0)
-    return not races or bool(faction and (races & faction == faction or races & faction & race))
+    faction_name = stats.get('faction')
+    faction = _FACTIONS.get(faction_name, 0)
+    race_name = str(stats.get('race', '')).strip().upper().replace(' ', '_')
+    if race_name == 'SKYBORNE':
+        race = {'Alliance': 4294967296, 'Horde': 8589934592}.get(faction_name, 0)
+    else:
+        race = _RACES.get(race_name, 0)
+    faction_races = faction | (256 if faction_name == 'Horde' else 0)
+    return not races or bool(faction and (races & faction == faction or races & faction_races & race))
 
 
 def achievements(sections):
@@ -57,11 +84,15 @@ def achievements(sections):
                 points=sections.get('achievements',{}).get('total_points'))
 
 
-def attach_history(library, completed):
+def attach_history(library, completed, active_quests=None):
     """Positive quest IDs only. A matching active log entry takes precedence."""
     records=library['records']
+    active={int(k[1:]) for k,q in records.items() if k.startswith('q') and k[1:].isdigit() and q.get('state')}
+    if active_quests:
+        active.update(active_quests)
+    completed_set={n for n in completed if n not in active}
     done=set()
-    for identity in completed:
+    for identity in completed_set:
         key='q'+str(identity)
         q=records.get(key)
         if q and not q.get('state') and not q.get('titleMismatch'):
@@ -69,12 +100,14 @@ def attach_history(library, completed):
             q['completed']=True
     library['completedCount']=len(done)
     for key,q in records.items():
-        if not key.startswith('q') or key in done or q.get('incompleteEarlier'):
+        if not key.startswith('q') or key in done:
             continue
         if not q.get('state'):
-            blocker=next((n for n in q.get('conflicts',[]) if n in completed),None)
+            blocker=next((n for n in q.get('conflicts',[]) if n in completed_set),None)
             if blocker:
                 q['completedConflict']=blocker
+        if q.get('incompleteEarlier'):
+            continue
         links=q.get('links',{})
         group=links.get('Earlier quests - group',[])
         options=links.get('Earlier quests - alternatives',[])
@@ -112,10 +145,10 @@ def attach_criteria(library, labels):
 def build(snapshot,world,areas,continents=None):
     sections=snapshot['sections']
     results={}
+    position=sections.get('player_map_position') or {}
     report=dict(records=results,achievements=achievements(sections),
-                bags='bags' in sections,here=sections.get('player_map_position',{}).get('map_id'))
+                bags='bags' in sections,here=position.get('map_id'))
     report['continents']=continents or {}
-    position=sections.get('player_map_position',{})
     if report['here'] and all(type(position.get(k)) in (int,float) and 0<=position[k]<=1 for k in ('x','y')):
         report['origin']=[100*position['x'],100*position['y']]
     stock=Counter()
@@ -158,8 +191,12 @@ def build(snapshot,world,areas,continents=None):
                         if type(max_lvl) is int and max_lvl>min_lvl:
                             entry['maxLevel']=max_lvl
             zone=fields.get('zoneID')
-            if type(zone) is int and zone in INSTANCE_AREAS and str(zone) in (fields.get('spawns') or {}):
-                entry['instance']=zone
+            if type(zone) is int:
+                parent=SUB_INSTANCE_AREAS.get(zone,zone)
+                if parent in INSTANCE_AREAS and any(
+                        str(k).isdigit() and SUB_INSTANCE_AREAS.get(int(k),int(k))==parent
+                        for k in (fields.get('spawns') or {})):
+                    entry['instance']=parent
             if point:
                 entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
                 if len(atlas)>1 or len(atlas[point['ui_map_id']][1])>1:
@@ -175,10 +212,14 @@ def build(snapshot,world,areas,continents=None):
                     entry['minLevel']=min_lvl
         if kind in ('item','quest') and fields.get('requiredLevel',0)>0:
             entry['level']=fields['requiredLevel']
-        if kind=='item' and stock[identity]:
-            entry['count']=stock[identity]
-            if len(prices[identity])==1 and None not in prices[identity]:
-                entry['price']=next(iter(prices[identity]))
+        if kind=='item':
+            item_class=fields.get('class')
+            if type(item_class) is int and 0<=item_class<=20:
+                entry['cls']=item_class
+            if stock[identity]:
+                entry['count']=stock[identity]
+                if len(prices[identity])==1 and None not in prices[identity]:
+                    entry['price']=next(iter(prices[identity]))
         if kind=='quest':
             if fields.get('objectivesText'):
                 entry['text']=' '.join(fields['objectivesText'].values())
@@ -201,11 +242,14 @@ def build(snapshot,world,areas,continents=None):
             if conflicts:
                 entry['conflicts']=conflicts
             area=fields.get('zoneOrSort')
-            if type(area) is int and area in INSTANCE_AREAS and not entry.get('titleMismatch'):
-                if entry.get('state') or _instance_candidate(fields, sections.get('stats',{})):
-                    report.setdefault('instanceQuests',{}).setdefault(str(area),[]).append(key)
-                    if fields.get('breadcrumbForQuestId'):
-                        entry['introduction']=True
+            if type(area) is int:
+                if area==1417:
+                    area=1477
+                if area in INSTANCE_AREAS and not entry.get('titleMismatch'):
+                    if entry.get('state') or _instance_candidate(fields, sections.get('stats',{})):
+                        report.setdefault('instanceQuests',{}).setdefault(str(area),[]).append(key)
+                        if fields.get('breadcrumbForQuestId'):
+                            entry['introduction']=True
             if check_requirements(fields):
                 entry['checkRequirements']=True
 

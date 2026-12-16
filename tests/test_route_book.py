@@ -90,7 +90,8 @@ class RouteBookTests(unittest.TestCase):
             routeBookCode([d.a],"objective"),routeBookCode([d.b],"turnin"),
             routeBookCode([d.c],"supply"), routeBookCode([d.d],"hunt"),routeBookCode([d.e],"objective")
         ]''',dict(a=dict(quest,quests=[dict(id=21,category='item',categoryCount=2),
-                                      dict(id=21,category='monster',categoryCount=1)]),
+                                      dict(id=21,category='monster',categoryCount=1),
+                                      dict(id=22,category='object',categoryCount=3,requiredCount=4)]),
                   b=dict(quest,quests=[dict(id=3),dict(id=4)]),
                   c=dict(quest,items=[dict(id=1,goal=12,need=4),dict(id=2,goal=6)]),
                   d=dict(quest,items=[dict(id=123,goal=1)]),
@@ -154,7 +155,8 @@ assert(not AO.ParseRouteBook(code:sub(1,-2)))
 local quests=assert(io.open("quest.txt","r"))
 local a=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
 local b=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
-assert(#a==2 and a[1].kind=="item" and a[1].count==2 and a[2].kind=="monster" and a[2].id==21)
+assert(#a==3 and a[1].kind=="item" and a[1].count==2 and a[2].kind=="monster" and a[2].id==21)
+assert(a[3].kind=="object" and a[3].id==22 and a[3].count==3 and a[3].goal==4)
 assert(#b==2 and b[1].kind==nil and b[1].id==3 and b[2].id==4)
 local c=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
 local d=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks

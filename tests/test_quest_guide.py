@@ -182,3 +182,97 @@ class Journal(unittest.TestCase):
         self.assertFalse(self.read()[1])
         self.world=None
         self.assertFalse(self.read()[0][0]['matched'])
+
+    def test_itinerary_preserves_zone_and_continent_order_without_xy_origin(self):
+        areas={7:(33,'EastZone'),8:(44,'HereZone'),9:(55,'SameContZone')}
+        continents={33:'Eastern Kingdoms',44:'Kalimdor',55:'Kalimdor'}
+        world=SimpleNamespace(records={
+            ('quest',1):({'fields':dict(name='Q East',objectives={'1':{'1':{'1':11}}})},None,'q east'),
+            ('quest',2):({'fields':dict(name='Q Same',objectives={'1':{'1':{'1':12}}})},None,'q same'),
+            ('quest',3):({'fields':dict(name='Q Here',objectives={'1':{'1':{'1':13}}})},None,'q here'),
+            ('npc',11):({'fields':dict(name='East Mob',spawns={'7':{'1':{'1':10,'2':10}}})},),
+            ('npc',12):({'fields':dict(name='Same Mob',spawns={'9':{'1':{'1':10,'2':10}}})},),
+            ('npc',13):({'fields':dict(name='Here Mob',spawns={'8':{'1':{'1':10,'2':10}}})},),
+        })
+        snap=dict(sections=dict(
+            player_map_position=dict(map_id=44),
+            quests={
+                '1':dict(title='Q East',ready_for_turn_in=False,objectives={'1':dict(kind='monster',finished=False,required=1,fulfilled=0)}),
+                '2':dict(title='Q Same',ready_for_turn_in=False,objectives={'1':dict(kind='monster',finished=False,required=1,fulfilled=0)}),
+                '3':dict(title='Q Here',ready_for_turn_in=False,objectives={'1':dict(kind='monster',finished=False,required=1,fulfilled=0)}),
+            },
+        ))
+        rows,pins=guide(snap,world,areas,continents)
+        trip=itinerary(snap,rows,pins,continents)
+        self.assertIsNone(trip['origin'])
+        self.assertEqual(trip['here'],44)
+        self.assertEqual([s['ui_map_id'] for s in trip['steps']],[44,55,33])
+
+    def test_object_objectives_preserve_category_and_safe_monster_fallback(self):
+        self.world.records['object',4]=({'fields':dict(self.mob,name='Crate')},)
+        self.world.records['object',5]=({'fields':dict(self.mob,name='Barrel')},)
+        self.quest.update(ready_for_turn_in=False,objectives={
+            '1':dict(kind='object',finished=False,required=5,fulfilled=2)})
+        self.fields.update(objectives={'2':{'1':{'1':4}}})
+        rows,pins=self.read()
+        target,=rows[0]['targets']
+        self.assertEqual((target['category'],target['state'],target['categoryCount'],target['remaining']),
+                         ('object','open',1,3))
+        step,=itinerary(self.snapshot,rows,pins)['steps']
+        self.assertEqual(step['quests'][0]['category'],'object')
+        self.quest['objectives']={
+            '1':dict(kind='monster',finished=False,required=8,fulfilled=3),
+            '2':dict(kind='object',finished=True,required=4,fulfilled=4)}
+        self.fields['objectives']={'1':{'1':{'1':3}},'2':{'1':{'1':4}}}
+        rows,_=self.read()
+        boar,crate=rows[0]['targets']
+        self.assertEqual((boar['category'],boar['state'],boar['remaining']),('monster','open',5))
+        self.assertEqual((crate['category'],crate['state']),('object','done'))
+        self.quest['objectives']={'1':dict(kind='monster',finished=False,required=4,fulfilled=2)}
+        self.fields['objectives']={'2':{'1':{'1':4}}}
+        rows,_=self.read()
+        target,=rows[0]['targets']
+        self.assertEqual((target['category'],target['state'],target['remaining']),('monster','open',2))
+        self.fields['objectives']={'2':{'1':{'1':4},'2':{'1':5}}}
+        rows,_=self.read()
+        self.assertEqual([t['state'] for t in rows[0]['targets']],['check','check'])
+
+    def test_forever_world_real_object_objectives_classify(self):
+        from pathlib import Path
+        from tools.forever_world import World
+        world_path=Path(__file__).resolve().parents[1]/'local-data/world-reference/forever-world.jsonl'
+        if not world_path.is_file():
+            self.skipTest('forever-world.jsonl unavailable')
+        world=World(world_path)
+        obj_quests=[(eid,r['fields']) for (k,eid),(r,_,_) in world.records.items()
+                    if k=='quest' and (r['fields'].get('objectives') or {}).get('2')]
+        self.assertGreaterEqual(len(obj_quests),50)
+        obj_only_id,obj_only_fields=next(
+            (eid,f) for eid,f in obj_quests
+            if len(f['objectives']['2'])==1 and not f['objectives'].get('1') and not f['objectives'].get('5')
+            and ('object',next(iter(f['objectives']['2'].values())).get('1')) in world.records)
+        mixed_id,mixed_fields=next(
+            (eid,f) for eid,f in obj_quests
+            if len(f['objectives'].get('1') or {})==1 and len(f['objectives']['2'])==1
+            and not f['objectives'].get('5')
+            and ('npc',next(iter(f['objectives']['1'].values())).get('1')) in world.records
+            and ('object',next(iter(f['objectives']['2'].values())).get('1')) in world.records)
+        snap=dict(sections=dict(
+            player_map_position={},
+            quests={
+                str(obj_only_id):dict(title=obj_only_fields['name'],ready_for_turn_in=False,
+                    objectives={'1':dict(kind='object',finished=False,required=3,fulfilled=1)}),
+                str(mixed_id):dict(title=mixed_fields['name'],ready_for_turn_in=False,
+                    objectives={'1':dict(kind='monster',finished=False,required=4,fulfilled=1),
+                                '2':dict(kind='object',finished=False,required=2,fulfilled=0)}),
+            },
+        ))
+        rows,_=guide(snap,world,{})
+        by_id={r['id']:r for r in rows}
+        obj_targets=[t for t in by_id[obj_only_id]['targets'] if t['category']=='object']
+        self.assertEqual(len(obj_targets),1)
+        self.assertEqual((obj_targets[0]['state'],obj_targets[0]['remaining']),('open',2))
+        mixed_obj=[t for t in by_id[mixed_id]['targets'] if t['category']=='object']
+        mixed_mob=[t for t in by_id[mixed_id]['targets'] if t['category']=='monster']
+        self.assertEqual((mixed_obj[0]['state'],mixed_obj[0]['remaining']),('open',2))
+        self.assertEqual((mixed_mob[0]['state'],mixed_mob[0]['remaining']),('open',3))

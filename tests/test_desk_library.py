@@ -358,20 +358,23 @@ class GuideTests(unittest.TestCase):
 
     def test_instance_trip_skips_uncertain_starts_and_groups_shared_contacts(self):
         records={'n1':dict(name='Wilder',spot=['Town',1,10,20,'pin']),
-                 'n2':dict(name='Other',spot=['Camp',2,1,2,'pin'],skipContact=True)}
+                 'n2':dict(name='Other',spot=['Camp',2,1,2,'pin'],skipContact=True),
+                 'n3':dict(name='Second',spot=['Post',1,30,40,'pin'])}
         for i,change in enumerate([{},dict(links={'Start at':['n2']}),dict(state='Failed'),
               dict(links={'Start at':['n1'],'Earlier quests - alternatives':['q7']}),
               dict(checkRequirements=True),dict(titleMismatch=True),dict(incompleteEarlier=True),
-              dict(links={'Start at':['n1','n2']}),dict(state='Ready'),{},{},dict(introduction=True)],1):
+              dict(links={'Start at':['n1','n2']}),dict(state='Ready'),{},{},dict(introduction=True),
+              dict(links={'Start at':['n1','n3']})],1):
             records['q'+str(i)]={'name':'Test '+str(i),'links':{'Start at':['n1']},**change}
-        guide=dict(records=records,instanceQuests={'1581':['q'+str(i) for i in range(1,13)]})
+        guide=dict(records=records,instanceQuests={'1581':['q'+str(i) for i in range(1,14)]})
         result=js('instancePrep','instanceTrip',"""(()=>{
           const keys=d.instanceQuests[1581].slice(0,10);
           const {rows,steps}=instancePrep(d,1581,new Set(keys));
+          const multi=rows.find(r=>r.key==='q13');
           return [rows.length,rows.filter(r=>r.pickup).length,steps.length,steps[0].quests.map(q=>q.id),
-                  instancePrep(d,1581,new Set()).steps]
+                  multi?.pickup,instancePrep(d,1581,new Set()).steps]
         })()""",guide)
-        self.assertEqual(result,[11,3,1,[1,10],[]])
+        self.assertEqual(result,[12,4,1,[1,8,10],False,[]])
 
     def test_quest_history_resolves_groups_and_alternatives_without_overriding_log(self):
         from tools.desk_library import attach_history
@@ -749,3 +752,130 @@ class GuideTests(unittest.TestCase):
         # Ready quest does NOT show stale Prerequisite quests when Rewards history is absent
         self.assertEqual(result['prepReady']['rows'][0]['prereqs'],[])
         self.assertIn('No mapped outdoor entrance for this pickup route.',result['noGateTrip'])
+
+    def test_sub_instance_areas_sunken_temple_and_forever_instances(self):
+        self.sections['stats']=dict(level=60,faction='Alliance',race='Human',**{'class':'WARRIOR'})
+        self.add('npc',101,'Shadowforge Guard',zoneID=1585,spawns={'1585':{'1':{'1':-1,'2':-1}}},minLevel=52)
+        self.add('object',102,'Shadowforge Brazier',zoneID=1584,spawns={'1585':{'1':{'1':-1,'2':-1}}})
+        self.add('npc',103,'Gordok Brute',zoneID=10022,spawns={'10022':{'1':{'1':-1,'2':-1}}},minLevel=58)
+        self.add('npc',104,'Outdoor Only',zoneID=1585,spawns={'46':{'1':{'1':10,'2':20}}})
+        self.add('npc',105,'Excavation Boss',zoneID=16732,spawns={'16732':{'1':{'1':-1,'2':-1}}})
+        self.add('quest',201,'Into the Temple',zoneOrSort=1417,requiredLevel=45,requiredRaces=0)
+        self.add('quest',202,'Excavation Delve',zoneOrSort=16732,requiredLevel=25,requiredRaces=0)
+        self.add('quest',203,'Lordaeron Crypt',zoneOrSort=16611,requiredLevel=20,requiredRaces=0)
+        self.add('quest',204,'Dalaran Siege',zoneOrSort=16544,requiredLevel=30,requiredRaces=0)
+        self.add('quest',205,'Thane Hall',zoneOrSort=16919,requiredLevel=35,requiredRaces=0)
+        report=self.read()
+        self.assertEqual(report['records']['n101']['instance'],1584)
+        self.assertEqual(report['records']['o102']['instance'],1584)
+        self.assertEqual(report['records']['n103']['instance'],2557)
+        self.assertNotIn('instance',report['records']['n104'])
+        self.assertEqual(report['records']['n105']['instance'],16732)
+        self.assertNotIn('1417',report.get('instanceQuests',{}))
+        self.assertIn('q201',report['instanceQuests']['1477'])
+        for area,qkey in [('16732','q202'),('16611','q203'),('16544','q204'),('16919','q205')]:
+            self.assertIn(qkey,report['instanceQuests'][area])
+
+    def test_skyborne_goblin_night_elf_races_check_requirements_and_item_cls(self):
+        from tools.desk_library import _instance_candidate, check_requirements
+        base=dict(requiredLevel=10,requiredClasses=0)
+        sky_a=dict(level=20,faction='Alliance',race='Skyborne',**{'class':'MAGE'})
+        sky_h=dict(level=20,faction='Horde',race='Skyborne',**{'class':'MAGE'})
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':4294967296},sky_a))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':4294967373},sky_a))
+        self.assertFalse(_instance_candidate({**base,'requiredRaces':8589934592},sky_a))
+        self.assertFalse(_instance_candidate({**base,'requiredRaces':77},sky_a))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':8589934592},sky_h))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':8589934770},sky_h))
+        self.assertFalse(_instance_candidate({**base,'requiredRaces':4294967296},sky_h))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':4294967296},dict(sky_a,race='SKYBORNE_ALLIANCE')))
+        self.assertFalse(_instance_candidate({**base,'requiredRaces':4294967296},dict(sky_h,race='SKYBORNE_ALLIANCE')))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':8589934592},dict(sky_h,race='SKYBORNE_HORDE')))
+        goblin=dict(level=20,faction='Horde',race='Goblin',**{'class':'ROGUE'})
+        orc=dict(level=20,faction='Horde',race='Orc',**{'class':'ROGUE'})
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':256},goblin))
+        self.assertTrue(_instance_candidate({**base,'requiredRaces':8589934770},goblin))
+        self.assertFalse(_instance_candidate({**base,'requiredRaces':256},orc))
+        for ne_name in ('NIGHT_ELF','Night Elf','NightElf'):
+            self.assertTrue(_instance_candidate({**base,'requiredRaces':8},
+                dict(level=20,faction='Alliance',race=ne_name,**{'class':'DRUID'})))
+        for field in ('requiredSpell','requiredMaxLevel','requiredSpecialization',
+                      'parentQuest','availableStartingWith'):
+            self.assertTrue(check_requirements({field:42}),field)
+            self.assertFalse(check_requirements({field:0}),field)
+        self.add('item',301,'Potion',**{'class':0})
+        self.add('item',302,'Quest Letter',**{'class':12})
+        self.add('item',303,'Boundary',**{'class':20})
+        self.add('item',304,'Too High',**{'class':21})
+        self.add('item',305,'Negative',**{'class':-1})
+        self.add('item',306,'Bool Class',**{'class':True})
+        self.add('item',307,'Float Class',**{'class':12.0})
+        records=self.read()['records']
+        self.assertEqual((records['i301']['cls'],records['i302']['cls'],records['i303']['cls']),(0,12,20))
+        for key in ('i304','i305','i306','i307'):
+            self.assertNotIn('cls',records[key])
+
+    def test_attach_history_completed_conflict_with_incomplete_earlier_and_active_sibling(self):
+        from tools.desk_library import attach_history
+        self.add('quest',501,'Broken Prereq Conflict',preQuestSingle={'1':99999},availableUntilCompleted=949)
+        self.add('quest',502,'Active Sibling')
+        self.add('quest',503,'Other Sibling',exclusiveTo={'1':502})
+        self.add('quest',504,'Explicit Active')
+        self.add('quest',505,'Explicit Sibling',exclusiveTo={'1':504})
+        self.sections['quests']['502']=dict(title='Active Sibling',ready_for_turn_in=False)
+        guide=self.read()
+        self.assertTrue(guide['records']['q501']['incompleteEarlier'])
+        attach_history(guide,{949,502,504},active_quests={504})
+        self.assertEqual(guide['records']['q501']['completedConflict'],949)
+        self.assertNotIn('pendingEarlier',guide['records']['q501'])
+        self.assertNotIn('completed',guide['records']['q502'])
+        self.assertNotIn('completedConflict',guide['records']['q503'])
+        self.assertNotIn('completed',guide['records']['q504'])
+        self.assertNotIn('completedConflict',guide['records']['q505'])
+
+    def test_forever_world_real_dungeons_sunken_temple_skyborne_and_item_cls(self):
+        from pathlib import Path
+        from tools.desk_library import SUB_INSTANCE_AREAS, _instance_candidate
+        from tools.forever_world import World
+        world_path=Path(__file__).resolve().parents[1]/'local-data/world-reference/forever-world.jsonl'
+        if not world_path.is_file():
+            self.skipTest('forever-world.jsonl unavailable')
+        world=World(world_path)
+        stats=dict(level=60,faction='Alliance',race='Human',**{'class':'WARRIOR'})
+        report=build(dict(sections=dict(stats=stats,bags={},quests={})),world,{})
+        records=report['records']
+        brd_1585=[(k,eid) for (k,eid),(r,_,_) in world.records.items()
+                  if k in ('npc','object') and r['fields'].get('zoneID')==1585
+                  and any(str(s).isdigit() and SUB_INSTANCE_AREAS.get(int(s),int(s))==1584
+                          for s in (r['fields'].get('spawns') or {}))]
+        self.assertGreaterEqual(len(brd_1585),50)
+        for k,eid in brd_1585:
+            self.assertEqual(records[('n' if k=='npc' else 'o')+str(eid)].get('instance'),1584)
+        dm_sub=[(k,eid) for (k,eid),(r,_,_) in world.records.items()
+                if k in ('npc','object') and r['fields'].get('zoneID') in ({2557}|set(range(10022,10028)))
+                and any(str(s) in {'10022','10023','10024','10025','10026','10027'}
+                        for s in (r['fields'].get('spawns') or {}))]
+        self.assertGreaterEqual(len(dm_sub),50)
+        for k,eid in dm_sub:
+            self.assertEqual(records[('n' if k=='npc' else 'o')+str(eid)].get('instance'),2557)
+        st_1417=[eid for (k,eid),(r,_,_) in world.records.items()
+                 if k=='quest' and r['fields'].get('zoneOrSort')==1417]
+        self.assertGreaterEqual(len(st_1417),9)
+        self.assertNotIn('1417',report.get('instanceQuests',{}))
+        expected_st=['q'+str(eid) for eid in st_1417
+                     if _instance_candidate(world.records['quest',eid][0]['fields'],stats)]
+        self.assertTrue(expected_st)
+        self.assertTrue(set(expected_st).issubset(set(report['instanceQuests'].get('1477',[]))))
+        sky_a_quests=[r['fields'] for (k,_),(r,_,_) in world.records.items()
+                      if k=='quest' and r['fields'].get('requiredRaces')==4294967296]
+        if sky_a_quests:
+            for race in ('Skyborne','HighOrderSkyborne','HIGH_ORDER_SKYBORNE'):
+                self.assertTrue(_instance_candidate(sky_a_quests[0],dict(level=60,faction='Alliance',race=race,**{'class':'MAGE'})))
+            self.assertFalse(_instance_candidate(sky_a_quests[0],dict(level=60,faction='Horde',race='WindshaperSkyborne',**{'class':'MAGE'})))
+            self.assertFalse(_instance_candidate(sky_a_quests[0],dict(level=60,faction='Alliance',race='Human',**{'class':'MAGE'})))
+        self.assertTrue(_instance_candidate(dict(requiredLevel=1,requiredRaces=8589934592),dict(level=60,faction='Horde',race='WindshaperSkyborne',**{'class':'MAGE'})))
+        self.assertFalse(_instance_candidate(dict(requiredLevel=1,requiredRaces=8589934592),dict(level=60,faction='Alliance',race='HighOrderSkyborne',**{'class':'MAGE'})))
+        for cls_id in (0,5,7,9,12,13):
+            sample_item=next(eid for (k,eid),(r,_,_) in world.records.items()
+                             if k=='item' and r['fields'].get('class')==cls_id)
+            self.assertEqual(records['i'+str(sample_item)].get('cls'),cls_id)
