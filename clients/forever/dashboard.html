@@ -289,7 +289,11 @@ function trackedRoute(items){
 function targetPanel(){
  if(!trackedIds.length)return '';
  const eligible=trackedOptions(trackedIds,data.lab||{},inventory).flatMap(g=>g.options);
+ const jewellery=data.lab?.jewellery||[];
+ const trackedJewels=trackedOptions(trackedIds,{gear:jewellery},inventory);
  const choices=Object.values(data.views).flatMap(v=>Object.values(v.levels).flatMap(l=>(l.slots||[]).flatMap(s=>s.choices)));
+ for(const group of jewellery)for(const item of group.options)
+  choices.push({item_id:item.id,name:item.name,sources:item.sources,level:item.level});
  const missing=trackedIds.filter(id=>!targetStatus(id,inventory).found).map(id=>{
   const entry=choices.find(c=>c.item_id===id);
   return {id,name:entry?.name||eligible.find(x=>x.id===id)?.name,level:entry?.level}
@@ -297,7 +301,7 @@ function targetPanel(){
  return `<section id="tracked"><div class="pair"><h2>Tracked items</h2>${tag(targetSummary())}</div>
  <p>${canSave?'This browser remembers item IDs for this character.':'Browser storage unavailable. These targets last for this tab only.'} Reload after a new export. Matches use item IDs only. Check variants, quantities and eligibility in game. Shared items do not count as owned.</p>
  <p>${bankCoverage(inventory)} · Capture with the bank open for updated locations.</p>
- <div class="tools">${eligible.length?btn('Compare tracked gear · '+eligible.length,'watchSim','go'):''} ${btn('Find an item','findItem')}</div>
+ <div class="tools">${eligible.length?btn('Compare tracked gear · '+eligible.length,'watchSim','go'):''} ${trackedJewels.length?btn('Compare tracked jewellery','watchJewels','go'):''} ${btn('Find an item','findItem')}</div>
  ${trackedRoute(missing)}
  <div class="list">${trackedIds.map(id=>{
   const status=targetStatus(id,inventory),record=book['i'+id],entry=choices.find(c=>c.item_id===id);
@@ -985,7 +989,7 @@ document.addEventListener('click',e=>{
  form.requestSubmit()
 });
 function comparedItem(x){
- return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:'')
+ return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:x.sources?' · '+names[x.slot]:'')
 }
 function movementPanel(priority,f,t,leaders){
  const move=movementPlan(f);
@@ -1096,7 +1100,7 @@ function spellLab(){
  <label>Repeat every (s)<input name="moveEvery" disabled type="number" min="1" max="300" step="0.1" value="10" required></label></div>
  <p>Time from the start of each pull. The repeat interval runs from start to start. Overlapping moves mean continuous movement. The caster avoids casts that would be interrupted, uses available instant spells and stays in range. Existing damage over time continues.</p></details>
  ${fightEffects(lab.effects)}
- ${trinkets.size?`<details id="trinketUse"><summary>Trinket · timed spell power</summary>
+ ${trinkets.size||lab.trinkets?`<details id="trinketUse"><summary>Trinket · timed spell power</summary>
  ${lab.trinkets?`<p class="gold">Auto · WoWSims Forever base items</p>
  ${Object.entries(lab.trinkets.effects).map(([id,x])=>`<p>${esc(x.name)} #${id} · +${x.power} spell damage for ${x.duration/1000}s · ${x.cooldown/1000}s cooldown · ${x.shared/1000}s shared${x.piercing?' · piercing omitted':''}</p>`).join('')}
  <p>Auto uses the first ready supported item in slot order during combat. Cooldowns continue through rest. Other effects are omitted.</p>`:''}
@@ -1115,7 +1119,7 @@ function spellLab(){
  <details><summary>Choose catalogue targets · ${lab.gear.length} slots</summary><p>These filters apply to catalogue targets only. Equipment and bag choices stay in the search. The shortlist comes from Gear → Caster at level ${L}. One new item keeps each target visible even when stats match.</p>
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
  ${bagPanel(lab.bags)}
- <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option>${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option><option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
@@ -1126,7 +1130,7 @@ function upgradeBoard(report,owned,inventory){
  const known=inventory.observed;
  const baseline=known?'best tested gear you own':'equipped gear';
  const heading=!first?'No valid new item to compare':!report.rows[0].dps?'No damage to compare':!known?'Bag snapshot missing':
-  first.dps>free.dps?'Best new item · '+difference(first.dps-free.dps)+' DPS over owned':
+  first.dps>free.dps?'Best alternative · '+difference(first.dps-free.dps)+' DPS over tested gear':
   free===current?'Keep your current gear':'Use your bag upgrades first';
  const peak=Math.max(free.dps,first?.dps||0);
  const card=(title,row,colour)=>`<article><div class="label">${title}</div><h3>${fmt(row.dps)} DPS</h3>
@@ -1137,15 +1141,15 @@ function upgradeBoard(report,owned,inventory){
   if(item.choice)return '<p>Quest reward · check the exact choice and item ID at turn-in.</p>'+targetButton(item.id);
   const recipes=recipeActions(item.id);
   const row=data.views.caster?.levels[L]?.slots?.find(g=>g.slot===slot);
-  const entry=row?.choices.find(x=>x.item_id===item.id&&x.name===item.name);
+  const entry=item.sources?{item_id:item.id,sources:item.sources}:row?.choices.find(x=>x.item_id===item.id&&x.name===item.name);
   const catalog=entry?.sources.filter(s=>s.kind!=='unknown')||[];
   const guide=mappedSource(mappedLead(item));
   const info=catalog.length?'<p>'+catalog.map(s=>esc(src(s))).join(' / ')+'</p>'+pinButtons(entry):'';
   return (info+guide+recipes||'<p>No mapped source or recipe here. Check the Guide before you travel.</p>')+' '+targetButton(item.id)
  };
  return `<section id="upgradeBoard"><h2>${heading}</h2>
- <p>One new item at a time. Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
- <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('With one new item',first,'#f7ce86'):''}</div>
+ <p>One target at a time. Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
+ <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('With one target',first,'#f7ce86'):''}</div>
  ${known?'':'<p>Save your bags to compare against owned alternatives.</p>'}
  ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag entries excluded. Check In your bags before you farm.</p>':''}
  <h3>${targets.length} alternatives · DPS change from ${baseline}</h3>
@@ -1200,10 +1204,13 @@ function recalculateTrail(){
  gearTrail.plan=acquisitionOrder(steps.map(s=>s.item),priority,f,t,checked,effort)
 }
 function rewardDestination(item){
- if(!item.choice)return '';
+ if(!item.choice&&!item.sources)return '';
+ const status=item.sources?targetStatus(item.id,inventory):null;
+ const stock=status?.found?`<p class="mint">${esc(status.label)} · Check this copy first. Estimate uses catalogue stats.</p>`:'';
  const old=item.replaces;
  const label=old?(book['i'+old]?.name||'Item')+' #'+old:'Empty slot';
- return `<p class="gold">Quest #${data.lab.rewards.id} · choice ${item.choice}<br>${names[item.slot]} · ${old?'Replaces ':''}${esc(label)}</p>
+ const quest=item.choice?`Quest #${data.lab.rewards.id} · choice ${item.choice}<br>`:'';
+ return `${stock}<p class="gold">${quest}${names[item.slot]} · ${old?'Replaces ':''}${esc(label)}</p>
  <small>Base change · ${signed(item.mana)} mana · ${signed(item.power)} spell power · ${signed(item.mp5)} MP5</small>`
 }
 function gearChecklist(){
@@ -1227,7 +1234,7 @@ function gearChecklist(){
  ${btn('Equal effort','trailEqual')} ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
  <div class="grid">${ordered.map(({item,dps,gain,index:i},position)=>{
   const owned=item.bag!=null,key='i'+item.id;
-  const entry=view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
+  const entry=item.sources?{item_id:item.id,sources:item.sources}:view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
   const sources=entry?.sources||[];
   const craft=recipeActions(item.id);
   const ambiguous=craft&&data.crafts.recipes.some(r=>r.output_item_id===item.id&&r.ambiguous_output);
@@ -1239,6 +1246,7 @@ function gearChecklist(){
    <h3>${esc(item.name)} #${item.id}</h3>
    ${dps!=null?`<p>${fmt(dps)} DPS · <b class="${gain<0?'neg':'mint'}">${difference(gain)} this step</b></p>${bar(100*dps/peak)}`:''}
    ${!checked.has(i)?`<label>Effort <select data-effort="${i}" aria-label="Effort for ${esc(item.name)}">${opts([[0,'Instant'],[1,'Quick ×1'],[2,'Normal ×2'],[5,'Long ×5'],[10,'Very long ×10']],effort[i]??2)}</select></label>`:''}
+   ${item.sources?rewardDestination(item):''}
    ${owned?`<p>Bag ${item.bag}, slot ${item.index} · check the saved copy in game.</p>`:
    `${item.choice?rewardDestination(item):`<p>${sources.filter(s=>s.kind!=='unknown').map(s=>esc(src(s))).join(' / ')||(craft?'Saved recipe':leads.length?'Possible sources in the guide':'Source unknown')}</p>`}
     ${sources.length?pinButtons(entry):''}
@@ -1395,7 +1403,10 @@ function runSpells(form){
  const watched=pool==='tracked'?trackedOptions(trackedIds,lab,inventory):null;
  if(watched&&!watched.length){box.textContent='No unmatched tracked items in the current caster shortlist or supported saved recipes. Check Routes for matches.';return}
  const rewards=pool==='rewards'?lab.rewards:null;
- const report=rewards?oneUpgrade(priority,f,t,bags,rewards.groups,owned):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
+ const jewellery=pool==='watchJewels'?trackedOptions(trackedIds,{gear:lab.jewellery},inventory):
+  ['rings','trinkets'].includes(pool)?lab.jewellery.filter(g=>(g.slot<13)===(pool==='rings')):null;
+ if(jewellery&&!jewellery.length){box.textContent='No eligible tracked jewellery missing from your inventory.';return}
+ const report=jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
  if(!report){box.textContent='More than 16,384 distinct stat sets. Narrow the gear choices or switch to bags only.';return}
  const {current,rows,count,skipped}=report,best=rows[0];
@@ -1417,6 +1428,7 @@ function runSpells(form){
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
+ ${jewellery?`<p class="gold">Level ${L} · ${new Set(jewellery.flatMap(g=>g.options.map(x=>x.id))).size} catalogue items with sources · each placement tested separately. Check availability and saved bag copies before travel. Only supported caster stats and selected trinket effects count.</p>`:''}
  ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus selected trinket effects. Procs and set effects are excluded.</p>`:''}
  ${talentAdvice(trial)}
  <section id="joint"><h3>Optimise gear and spells together</h3>
@@ -2142,9 +2154,9 @@ document.addEventListener('click',e=>{
   if(act.startsWith('huntAvoid'))skippedTargets.add(act.slice('huntAvoid'.length));
   render();$('targetRoute')?.scrollIntoView();return
  }
- if(act==='watchSim'||act==='rewardSim'){
+ if(act==='watchSim'||act==='rewardSim'||act==='watchJewels'){
   tab=3;render();const form=$('spellForm');
-  form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':'tracked';form.requestSubmit();
+  form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
  if(act==='watchOpen'){tab=2;render();$('tracked')?.scrollIntoView();return}

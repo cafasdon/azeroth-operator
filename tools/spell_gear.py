@@ -191,7 +191,7 @@ def reward_choices(snapshot,raw):
         return None
 
 
-def trinket_uses(snapshot, rewards):
+def trinket_uses(snapshot, rewards, candidates=None):
     """Pinned Forever base variants with a flat, shared-category use effect."""
     sections = snapshot['sections']
     worn = {slot: item['item_id'] for slot, item in sections.get('equipment', {}).items()
@@ -203,11 +203,13 @@ def trinket_uses(snapshot, rewards):
         return None
     ids.update(x['id'] for group in (rewards or {}).get('groups', [])
                if group['slot'] in (13, 14) for x in group['options'])
+    if candidates is not None:
+        ids.update(candidates)
     if not ids:
         return None
-    catalogue, _ = upgrade_finder.load(CATALOGUE)
+    pool = candidates.values() if candidates is not None else upgrade_finder.load(CATALOGUE)[0]['items']
     effects = {}
-    for item in catalogue['items']:
+    for item in pool:
         if (item['id'] not in ids or item.get('type') != 12
                 or item.get('reqLvl', 0) > sections['stats']['level']
                 or set(item.get('scalingOptions', {})) != {'0'}
@@ -233,6 +235,56 @@ def trinket_uses(snapshot, rewards):
     return dict(worn=worn, effects=effects) if effects else None
 
 
+def jewellery(snapshot, rewards):
+    """Each trial replaces just one ring or trinket, never both copies."""
+    sections = snapshot['sections']
+    if 'equipment' not in sections:
+        return [], None
+    catalogue, _ = upgrade_finder.load(CATALOGUE)
+    items = {i['id']: i for i in catalogue['items'] if i.get('type') in (11, 12)}
+    uses = trinket_uses(snapshot, rewards, items)
+    effects = (uses or {}).get('effects', {})
+    raw = locations(snapshot)[0]
+    owned = {i['item_id'] for (store, _, _), (i, _) in raw.items() if store == 'equipment'}
+    copies = Counter(i['guid'] for i, _ in raw.values() if i.get('guid'))
+    eligible = {}
+    for key, item in items.items():
+        if (key in owned or not item.get('sources') or item.get('setId') or set(item.get('scalingOptions', {})) != {'0'}
+                or item.get('itemEffects') and str(key) not in effects):
+            continue
+        base = item['scalingOptions']['0'].get('stats', {})
+        if str(key) in effects or any(base.get(k) for k in ('3','5','30','31')):
+            eligible[key] = base
+    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, list(eligible)) if eligible else {}
+    groups = []
+    for row in view.get('slots', []):
+        slot = row['slot']
+        if slot not in (11,12,13,14):
+            continue
+        old = sections['equipment'].get(str(slot))
+        if old and ('native_stats' not in old or not _valid_baseline(slot, old, copies)):
+            continue
+        stats = old['native_stats'] if old else {}
+        mana, power, mp5 = _observed(stats)
+        options = []
+        for choice in row['choices']:
+            key = choice['item_id']
+            base = eligible[key]
+            options.append(dict(id=key, name=choice['name'], level=choice['level'], slot=slot, sources=choice['sources'],
+                                replaces=old['item_id'] if old else None,
+                                intellect=base.get('3',0)-stats.get('ITEM_MOD_INTELLECT_SHORT',0),
+                                mana=base.get('30',0)+15*base.get('3',0)-mana,
+                                power=base.get('5',0)-power, mp5=base.get('31',0)-mp5))
+        if options:
+            groups.append(dict(slot=slot,options=options))
+    if uses:
+        visible = set(owned)
+        for group in groups + (rewards or {}).get('groups', []):
+            visible.update(x['id'] for x in group['options'])
+        uses['effects'] = {k:v for k,v in effects.items() if int(k) in visible}
+    return groups, uses if uses and uses['effects'] else None
+
+
 def crafted_choices(snapshot, recipes):
     """Find saved recipe outputs independently of the regular per-slot shortlist."""
     level = snapshot['sections']['stats']['level']
@@ -240,7 +292,7 @@ def crafted_choices(snapshot, recipes):
                   and type(r.get('output_item_id')) is int and 0 < r['output_item_id'] <= 2147483647})
     if not ids:
         return []
-    view = upgrade_finder.recipe_outputs(snapshot, CATALOGUE, ids)
+    view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, ids)
     return choices(snapshot, {'caster': {'levels': {level: view}}})
 
 

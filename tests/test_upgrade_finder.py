@@ -7,6 +7,23 @@ SCENARIO=dict(duration_seconds=60,attack_power=0,miss_percent=5,crit_percent=5,m
 
 
 class FinderTests(unittest.TestCase):
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_jewellery_sources_slots_and_trinket_power(self):
+        from tools.spell_gear import jewellery
+        slots={'11':dict(item_id=1319,native_stats={'ITEM_MOD_INTELLECT_SHORT':2})}
+        snapshot=dict(sections=dict(stats={'class':'MAGE','level':22,'faction':'Alliance'},equipment=slots))
+        groups,uses=jewellery(snapshot,None)
+        self.assertIsNone(uses)
+        rings=[x for g in groups for x in g['options'] if x['id']==1156]
+        self.assertEqual([(x['slot'],x['mana'],x['replaces']) for x in rings],[(11,60,1319),(12,90,None)])
+        self.assertEqual(rings[0]['sources'][0]['npc'],'Gilnid')
+        slots['11']['item_id']=1156
+        snapshot['sections']['stats']['level']=60
+        groups,uses=jewellery(snapshot,None)
+        self.assertEqual(uses['effects']['18820']['power'],175)
+        self.assertFalse(any(x['id']==1156 for g in groups for x in g['options']))
+        self.assertEqual([g['slot'] for g in groups if any(x['id']==18820 for x in g['options'])],[13,14])
+
     def setUp(self):
         self.s=dict(sections=dict(stats={'level':22,'class':'SHAMAN','faction':'Alliance'},equipment={
             '10':dict(item_id=4253,native_stats={'ITEM_MOD_AGILITY_SHORT':6}),

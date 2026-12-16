@@ -110,7 +110,14 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         except (OSError,ValueError):
             result['talents']=dict(status='unavailable',reason='missing_or_changed_talent_reference')
     xp=snapshot['sections'].get('experience',{})
-    pins=companion_routes.gear_pins([v for group in views.values() for v in group['levels'].values()],
+    lab=level_spells.profile(snapshot,spell_table)
+    pin_views=[v for group in views.values() for v in group['levels'].values()]
+    if lab.get('spells'):
+        lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
+        lab['jewellery'],lab['trinkets']=spell_gear.jewellery(snapshot,lab['rewards'])
+        pin_views.append(dict(slots=[dict(choices=[dict(item_id=x['id'],name=x['name'],sources=x['sources'])
+            for x in g['options']]) for g in lab['jewellery']]))
+    pins=companion_routes.gear_pins(pin_views,
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
     from tools import quest_guide, desk_crafts, desk_library
     try:
@@ -125,7 +132,6 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     continents=companion_routes._continents(LOCAL/'world-reference/forever-world.jsonl',areas)
     trip=quest_guide.itinerary(snapshot,quests,points,continents)
     pins.update(points)
-    lab=level_spells.profile(snapshot,spell_table)
     compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes)) if lab.get('spells') else None
     crafts=desk_crafts.guide(snapshot,world,compare=compare)
     if lab.get('spells'):
@@ -134,8 +140,6 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['modifiers']=modifiers.get(snapshot['sections']['stats']['class'].lower(),{})
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['gear']=spell_gear.choices(snapshot,views)
-        lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
-        lab['trinkets']=spell_gear.trinket_uses(snapshot,lab['rewards'])
         lab['crafted']=crafts.pop('crafted')
         lab['bags']=spell_gear.bag_choices(snapshot,raw)
         if lab['bags']['options']:

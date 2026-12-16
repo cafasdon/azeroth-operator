@@ -61,14 +61,14 @@ def find(snapshot, path, options, weights, *, replay_pool=False):
     return _rank(snapshot,path,options,weights,replay_pool=replay_pool)
 
 
-def recipe_outputs(snapshot,path,ids):
-    """Local saved schematic outputs only, without the public shortlist or outfit optimiser."""
+def caster_candidates(snapshot,path,ids):
+    """Local recipe and jewellery comparisons without the public shortlist or outfit optimiser."""
     if not ids or len(ids)>4096 or any(type(i) is not int or not 1<=i<=2147483647 for i in ids):
         raise ValueError('Invalid saved outputs')
-    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],recipe_only=True)
+    return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True)
 
 
-def _rank(snapshot,path,options,weights,*,replay_pool=False,recipe_only=False):
+def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False):
     data,rules=load(path)
     sections=snapshot['sections']
     stats=sections['stats']
@@ -203,7 +203,7 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,recipe_only=False):
         catalogue_sha256=gear.CATALOGUE_SHA256,source_availability_verified=False,
         scope='Independent slot alternatives against saved gear. Base stats only. Training, effects, sets, availability and BiS unverified.')
 
-    if recipe_only:
+    if alternatives_only:
         return view
     outfit=plan(view)
     if outfit['status']=='planned':

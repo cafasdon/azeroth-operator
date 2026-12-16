@@ -155,8 +155,18 @@ that placement. The desk skips already equipped reward IDs and known
 limit-category conflicts with retained equipment. Unknown restrictions
 can still apply.
 
+Choose **Rings + bags** or **Trinkets + bags** in Sim to compare one
+catalogue target at a time with compatible bag changes. The lists use
+the saved level, class, faction and profession checks. They cover fixed
+base items with catalogue sources and relevant caster stats or supported
+activations. Random variants, sets and unsupported activated effects are
+excluded. Each available destination is independent. Check the listed
+source in game before travel. A matching bag or bank ID prompts you to
+check that copy first. Its actual stats can differ from the catalogue.
+Use **Compare tracked jewellery** in Routes to retest missing targets.
+
 Open **Trinket · timed spell power** in Sim when a saved trinket or
-eligible quest trinket is available. **Auto** is the default when a
+supported alternative is available. **Auto** is the default when a
 supported item is present. The pinned WoWSims Forever catalogue supplies
 base spell damage, duration and cooldowns for Talisman of Ephemeral Power,
 Eye of Moam and The Restrained Essence of Sapphiron. Sim ignores spell

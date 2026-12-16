@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim compares level-eligible catalogue rings and trinkets in either slot. Routes keeps the source, replaced item and saved bag or bank location. Tracked jewellery has a separate comparison.
+
 - Sim automatically schedules supported WoWSims Forever spell damage trinkets, including shared cooldowns across linked pulls.
 
 - Sim can test a timed spell power effect from one equipped trinket or quest reward. Gear and spell comparisons keep the bonus with its source.

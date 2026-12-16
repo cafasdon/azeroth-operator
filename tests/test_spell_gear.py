@@ -96,7 +96,7 @@ class SpellGear(unittest.TestCase):
     def test_saved_crafts_outside_shortlist_use_equipped_baseline(self):
         recipes=[dict(learned=True,output_item_id=2),dict(learned=False,output_item_id=4),
                  dict(learned=None,output_item_id=5),dict(learned=True,output_item_id=2)]
-        with patch.object(spell_gear.upgrade_finder,'recipe_outputs',return_value=self.view) as find:
+        with patch.object(spell_gear.upgrade_finder,'caster_candidates',return_value=self.view) as find:
             self.assertEqual(spell_gear.crafted_choices(self.snapshot,recipes),self.choices())
             self.assertEqual(find.call_args.args[2],[2])
             self.item['reqLvl']=23
