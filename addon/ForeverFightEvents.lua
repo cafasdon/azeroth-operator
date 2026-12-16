@@ -41,6 +41,22 @@ end
 -- Eleven common CLEU fields. Swing hit flags are at 18, 19 and 21.
 local function record(f, ...)
     local kind = text(select(2, ...))
+    -- Successful casts may have no destination. They never count as hits or targets.
+    if kind == "SPELL_CAST_SUCCESS" then
+        if not f.row.casts or f.row.cast_limit then return end
+        local ok = pcall(function(source, id)
+            if text(source) ~= f.player then return end
+            if f.castCount == 64 then f.row.cast_limit = true; return end
+            id = integer(public(id))
+            assert(id > 0 and id <= 2147483647)
+            local at = elapsed(f)
+            assert(at >= f.lastCast)
+            f.castCount, f.lastCast = f.castCount+1, at
+            f.row.casts[tostring(f.castCount)] = {id=id, ms=at}
+        end, select(4, ...), select(12, ...))
+        if not ok then f.row.casts = nil end
+        return
+    end
     local field = categories[kind]
     if not field and kind ~= "SWING_DAMAGE" and kind ~= "SWING_MISSED" then return end
     if text(select(4, ...)) ~= f.player then return end
@@ -112,10 +128,10 @@ function AO.NewFightObserver(context, publish, notify)
             assert(not fight)
             local token = public(context("start"))
             assert(type(token) == "string" and token ~= "")
-            fight = {token=token, player=text(UnitGUID("player")), start=now(), seen={}, count=0,
+            fight = {token=token, player=text(UnitGUID("player")), start=now(), seen={}, count=0, castCount=0, lastCast=0,
                 row={swings=0, missed=0, critical=0, glancing=0, first_ms=0, targets=0,
                     swing_damage=0, offhand_damage=0, ability_damage=0, periodic_damage=0,
-                    ranged_damage=0, spells={}, hits={}}}
+                    ranged_damage=0, spells={}, hits={}, casts={}}}
         elseif not fight then
             return
         elseif event == logEvent then
@@ -126,6 +142,9 @@ function AO.NewFightObserver(context, publish, notify)
             f.row.duration_ms = elapsed(f)
             assert(not public(InCombatLockdown()) and public(context("end")) == f.token)
             assert(text(UnitGUID("player")) == f.player and f.row.duration_ms > 0 and f.row.targets > 0)
+            if f.lastCast > f.row.duration_ms then
+                f.row.casts, f.row.cast_limit = nil, nil
+            end
             if not stopped then publish(f.row) end
         else
             error("Interrupted")

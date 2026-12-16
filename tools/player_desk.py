@@ -92,6 +92,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     fights=meter.get('fights',[])
     if fights:
         ids={int(key) for f in fights for key in f['spells']}
+        ids.update(c['id'] for f in fights for c in f.get('casts',{}).values())
         catalogue,_=finder.load(path)
         meter['names']={str(s['id']):s['name'] for s in catalogue['spellIcons'] if s['id'] in ids and s.get('name')}
         del catalogue

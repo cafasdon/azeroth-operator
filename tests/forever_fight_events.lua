@@ -70,7 +70,10 @@ fire(log)
 fire(finish)
 assert(#notices == 0 and #rows == 0)
 begin()
-emit("SPELL_CAST_SUCCESS", player, "Ignored", 8)
+emit("SPELL_CAST_SUCCESS", player, nil, 8)
+emit("SPELL_CAST_SUCCESS", "Pet", nil, 999)
+clock = 15.1
+emit("SPELL_CAST_SUCCESS", player, "Other", 9)
 emit("SWING_DAMAGE", "Pet", "Other", -1)
 hit(11, true, nil, true)
 emit("SWING_MISSED", player, "Offhand", "PARRY", true)
@@ -86,6 +89,7 @@ done(2.25)
 fire(finish)
 assert(#rows == 1 and #notices == 0 and table.concat(phases, ",") == "start,end")
 local expected = {duration_ms=2250, swings=3, missed=1, critical=1, glancing=1,
+    casts={["1"]={id=8,ms=0},["2"]={id=9,ms=100}},
     first_ms=125, targets=3, swing_damage=65, offhand_damage=11, ability_damage=13,
     periodic_damage=7, ranged_damage=33, spells={["100"]=20, ["101"]=33},
     hits={["100"]={direct={count=1,critical=1,damage=13},periodic={count=1,critical=0,damage=7}},
@@ -134,14 +138,21 @@ discard(function()
     fire(log)
 end)
 begin()
+for i=1,65 do emit("SPELL_CAST_SUCCESS",player,nil,i) end
 for i=1,64 do spell(i, 1) end
 spell(64, 2)
 done(600)
 assert(#rows == 2 and rows[2].ability_damage == 66 and rows[2].swings == 0 and rows[2].first_ms == 0)
+assert(rows[2].cast_limit and rows[2].casts["64"].id==64 and not rows[2].casts["65"])
+begin()
+hit(5)
+emit("SPELL_CAST_SUCCESS",player,nil,secret)
+done(1)
+assert(#rows==3 and not rows[3].casts and rows[3].swing_damage==5)
 begin()
 hit(5)
 local stale = frame.fn
 stop()
 assert(not frame.fn and not next(frame.events))
 stale(frame, finish)
-assert(#rows == 2)
+assert(#rows == 3)

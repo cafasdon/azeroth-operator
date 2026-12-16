@@ -39,6 +39,7 @@ for i=1,21 do
     clock=i*20; combat=true
     emit("PLAYER_REGEN_DISABLED")
     clock=clock+0.5; kind="SWING_DAMAGE"; emit("COMBAT_LOG_EVENT_UNFILTERED")
+    kind="SPELL_CAST_SUCCESS"; emit("COMBAT_LOG_EVENT_UNFILTERED")
     kind="SPELL_DAMAGE"; emit("COMBAT_LOG_EVENT_UNFILTERED")
     clock=clock+9.5; combat=false
     emit("PLAYER_REGEN_ENABLED")

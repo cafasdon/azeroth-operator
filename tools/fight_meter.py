@@ -76,7 +76,7 @@ def check_hits(hits, row):
 
 
 def fight(row,now):
-    check(type(row) is dict and set(row)-{'hits'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
+    check(type(row) is dict and set(row)-{'hits','casts','cast_limit'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
     for k in DAMAGE:
         integer(row[k],0,10**12)
     for k in COUNTS:
@@ -105,6 +105,17 @@ def fight(row,now):
     check(sum(spells.values())==sum(row[k] for k in DAMAGE[2:]))
     if 'hits' in row:
         check_hits(row['hits'],row)
+    if 'casts' in row:
+        casts=row['casts']
+        check(type(casts) is dict and len(casts)<=64)
+        previous=0
+        for index in range(1,len(casts)+1):
+            event=casts.get(str(index))
+            check(type(event) is dict and set(event)=={'id','ms'})
+            integer(event['id'],1,2147483647)
+            previous=integer(event['ms'],previous,duration)
+    if 'cast_limit' in row:
+        check(row['cast_limit'] is True and len(row.get('casts',{}))==64)
     total=sum(row[k] for k in DAMAGE)
     return dict(row,damage=total,dps=1000*total/duration,
                 utc=datetime.fromtimestamp(finished,timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))

@@ -23,6 +23,21 @@ class MeasuredSpells(unittest.TestCase):
                    return {...r,source:fromEncounter(d.f,d.s,r.priority)}
                   })()''',payload)
 
+    def test_opener_exact_ids_and_completion_clock(self):
+        casts={'3':dict(id=403,ms=2600),'1':dict(id=777,ms=0),
+               '2':dict(id=915,ms=2500),'4':dict(id=8052,ms=3300)}
+        result=js('castSequence','spellTalents',"""(()=>{
+            const f={mana:1000,seconds:8,mp5:0,distance:10,power:0,buff:0,
+                     vulnerability:0,crit:0,miss:0,gap:0};
+            const trace=castSequence(d.spells.filter(s=>s.id===915),f,{},
+                {nextPull:9000,lastEnd:8000});
+            return castOpener(d.fight,d.spells,trace)
+        })()""",dict(fight=dict(casts=casts),spells=self.spells))
+        self.assertEqual([s['id'] for s in result['priority']],[915,8052])
+        self.assertEqual([p['same'] for p in result['pairs']],[True,False,False])
+        self.assertEqual([p['ms'] for p in result['pairs']],[2500,5000,7500])
+        self.assertEqual(result['observed'][0]['id'],777)
+
     def test_landed_power_crit_and_exact_rank(self):
         r=self.report()
         self.assertEqual(r['actual'],255)

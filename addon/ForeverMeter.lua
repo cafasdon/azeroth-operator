@@ -86,7 +86,7 @@ function AO.MeterPanel(panel,button,json,hex)
         if stop then control:SetText("Stop recorder - fight skipped") end
     end
     control=button(panel,-432,"Record fights",
-        "Opt in for this session. Keep up to 20 fights with the same gear locally. A new sample replaces older sessions. Reload or log out to save.",
+        "Opt in for this session. Save damage and the first 64 player spell successes per fight locally, up to 20 fights with the same gear. A new sample replaces older sessions. Reload or log out to save.",
         function()
             if stop then
                 stop()

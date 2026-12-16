@@ -551,7 +551,9 @@ must have hit records and starting power for every supported spell school.
 The simulator needs some supported spell damage across the sequence.
 It ranks spell families by total recorded damage and suggests up to three.
 Each family uses the rank with the most damage. You can edit this priority.
-The meter cannot determine the original cast order.
+For an alternative based on observed order, select **Compare my opener**
+under **Recorded fights**. See [cast order](forever-fight-meter.md#compare-an-opener).
+The sequence import still uses damage totals.
 
 Open **Starting power by school** to compare pulls. Each set adds its gear
 changes to the power at the start of each pull. The lowest recorded power

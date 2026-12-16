@@ -505,7 +505,7 @@ function castSequence(priority,f,t,state=null){
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
    mana=recover(time,finish)-s.cost;
-   events.push({time,name:s.name,rank:s.rank,ticks,amount,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
+   events.push({time,finish,id:s.id,name:s.name,rank:s.rank,ticks,amount,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
    if(s.name==='Fireball')burns.push({impact,s,tickPower,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
@@ -583,6 +583,20 @@ function castOpening(at,cast,begin,move){
  const period=start+Math.max(0,Math.floor((at-start)/every))*every;
  if(at<period+length)return period+length;
  return at+cast<=period+every?at:period+every+length
+}
+function castOpener(fight,spells,trace){
+ const known=new Map(spells.map(s=>[s.id,s]));
+ const observed=Object.values(fight.casts||{}).map(c=>({...c,spell:known.get(c.id)}));
+ const supported=observed.filter(c=>c.spell),priority=[];
+ for(const {spell} of supported){
+  if(!priority.some(s=>s.name===spell.name))priority.push(spell);
+  if(priority.length===3)break
+ }
+ const pairs=supported.slice(0,8).map((c,i)=>{
+  const event=trace?.events[i];
+  return {observed:c,model:event,ms:event?event.finish-trace.begin:null,same:event?.id===c.id}
+ });
+ return {observed,priority,pairs}
 }
 function measuredSpells(fight,spells,t){
  const rows=[],ignored={};
@@ -1578,7 +1592,7 @@ function runSpells(form){
    row.offset=profiles.get(key)
   });
   $('pullInfo').innerHTML=`<article><div class="label">Recorded power · ${f.mix.length} pulls</div>
-  <p>Suggested from damage totals · ${setup.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}. The meter does not record cast order. Your priority selectors control the simulation.</p>
+  <p>Suggested from damage totals · ${setup.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}. Your priority selectors control the simulation.</p>
   <small>${fmt(setup.matched)} supported spell damage · ${fmt(setup.outside)} outside the model. Base ${setup.base}. Changes to base power affect all pulls. Added effects may overlap recorded bonuses.</small>
   <details><summary>Starting power by school · equipped</summary>
   ${f.mix.map(row=>`<div class="tools"><b>Fight #${row.number}</b>
@@ -1638,6 +1652,7 @@ function runSpells(form){
  <h3>Selected priority</h3>
  ${best.set.items.length?'<button type="button" data-track-fixed>Track this set in Routes</button>':''}
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
+ ${!f.multi&&fight?.casts&&fight.duration_ms===Math.round(f.seconds*1000)?openerComparison(fight,castSequence(priority,f,t)):''}
  ${watched?`<p>Tracked targets · ${watched.flatMap(g=>g.options).length} eligible from ${trackedIds.length} tracked IDs. Includes all eligible bag swaps. Targets come from the current caster shortlist and supported recipes. ${inventory.bags&&inventory.equipped?'Matches in the save are excluded.':'Inventory incomplete. Unmatched items may already be owned.'} Catalogue filters do not apply.</p>`:''}
  ${pool==='craft'?'<p>Saved recipes only · one supported output at a time, including items outside the catalogue shortlist. Bag copies take priority. Check materials and cooldowns in Craft.</p>':''}
  ${report.targets?upgradeBoard(report,owned,lab.bags):''}
@@ -1670,6 +1685,7 @@ function pullPanel(chain,best,current,priority,f,t){
  <div class="pair"><b>${run.number?'Fight #'+run.number:'Pull '+(i+1)} · ${run.seconds} s</b><span>${fmt(baseline.pulls[i].dps)} → ${fmt(run.dps)} DPS</span></div>
  <small>${i?fmt(f.mix[i-1]?.gap??f.gap)+' s rest · ':''}Starts at ${fmt(run.begin/1000)} s · ${fmt(run.initial)} → ${fmt(run.mana)} mana</small>
  ${bar(100*run.initial/best.mana,'var(--sky)')}${bar(100*run.mana/best.mana)}
+ ${run.number?openerComparison(data.meter.fights[data.meter.fights.length-run.number],baseline.pulls[i]):''}
  ${castLog(run,run.events.length?'Top set':'No cast landed in this window')}</div>`).join('')}</div></section>`
 }
 function castLog(trace,title){
@@ -1726,6 +1742,31 @@ document.addEventListener('input',e=>{
  if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
 
 
+function openerComparison(fight,trace){
+ if(!fight?.casts)return '';
+ const {pairs}=castOpener(fight,data.lab.spells,trace);
+ if(!pairs.length)return '';
+ const label=(s,ms)=>s?esc(s.name)+' R'+s.rank+' · '+fmt(ms/1000)+'s':'—';
+ return `<details><summary>Opening casts · ${pairs.filter(p=>p.same).length} of ${pairs.length} match by position</summary>
+ <p>First supported successes against the equipped simulation. Times are seconds after combat entry. A skipped spell can shift the remaining rows.</p>
+ <div class="pair"><b>Recorded</b><b>Equipped simulation</b></div>
+ ${pairs.map(({observed,model,ms,same})=>`<div class="pair"><span>${label(observed.spell,observed.ms)}</span>
+ <span class="${same?'mint':'gold'}">${same?'✓ ':''}${label(model,ms)}</span></div>`).join('')}
+ <small>Matches use exact spell IDs in order. Times show success and simulated completion, before projectile travel.</small></details>`
+}
+function recordedCasts(f){
+ if(!f.casts)return '';
+ const spells=data.lab?.spells||[],{observed,priority}=castOpener(f,spells);
+ if(!observed.length)return '<p>No spell successes observed during combat.</p>';
+ const usable=fromEncounter(f,spells,priority);
+ return `<article id="castHistory"><div class="pair"><h3>Cast order</h3>${tag(f.cast_limit?'First 64 only':observed.length+' successes')}</div>
+ <div class="list">${observed.map(({spell,id,ms},i)=>`<div class="pair"><span class="gold">${i+1} · ${fmt(ms/1000)}s</span>
+ <b>${spell?esc(spell.name)+' R'+spell.rank:esc(data.meter.names?.[id]||'Spell')+' #'+id}</b></div>
+ ${bar(100*ms/f.duration_ms,spell?'var(--sky)':'var(--gold)')}`).join('')}</div>
+ <small>Time since combat entry. Success does not guarantee a hit. Earlier casts can be missing. Gold bars mark spells outside the model.</small>
+ ${usable?`<p>Try the first supported rank of each of up to three different spells as a repeating priority. The simulation uses its own timing.</p>
+ <button type="button" class="go" data-useopener>Compare my opener</button>`:''}</article>`
+}
 function measuredPanel(f){
  if(!data.lab?.spells?.length)return '';
  if(!f.hits)return '<p>This fight predates spell hit counts. Record another encounter with addon 0.62 or later.</p>';
@@ -1741,11 +1782,12 @@ function measuredPanel(f){
  <small>${r.count} ${r.type==='direct'?'hits':'ticks'} · ${r.critical} critical · ${r.power} power · ${fmt(r.actual)} observed / ${fmt(r.expected)} model</small></div>`).join('')}</div>
  <p>Overkill, resistance, buffs, different talents and changes after pull can affect the gap. Hit counts are observed. This checks damage per landed event, not rotation accuracy.</p>`:'<p>No comparable spell hits in this encounter.</p>'}
  ${Object.entries(ignored).map(([label,n])=>tag(label+' · '+fmt(n)+' damage')).join('')}
- ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals. The meter does not record cast order.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
+ ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
 }
 document.addEventListener('click',e=>{
  const sequence=e.target.closest('[data-useplan]');
- if(!sequence&&!e.target.closest('[data-usefight]'))return;
+ const opener=e.target.closest('[data-useopener]');
+ if(!sequence&&!opener&&!e.target.closest('[data-usefight]'))return;
  const form=$('spellForm'),fights=data.meter.fights,spells=data.lab.spells;
  const set=(key,value)=>{const el=form.elements.namedItem(key);if(el)el.value=value};
  let priority,source;
@@ -1760,7 +1802,7 @@ document.addEventListener('click',e=>{
   set('pull',-2)
  }else{
   const fight=fights[encounter];
-  priority=measuredSpells(fight,spells,spellTalents()).priority;
+  priority=opener?castOpener(fight,spells).priority:measuredSpells(fight,spells,spellTalents()).priority;
   source=fromEncounter(fight,spells,priority);
   if(!source)return;
   set('multi',0);set('planSeconds','');toggleMix(form);
@@ -1792,6 +1834,7 @@ function combatHistory(v){
  <p>At pull · ${fmt(f.start.ap)} attack power · ${fmt(f.start.speed_ms==null?null:f.start.speed_ms/1000)}s main hand · ${fmt(f.start.crit_bp==null?null:f.start.crit_bp/100)}% crit</p>
  ${f.swings?`<p>First main-hand attempt · ${fmt(f.first_ms/1000)}s after combat began</p>`:''}
  ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
+ ${recordedCasts(f)}
  ${measuredPanel(f)}
  <small>Direct player events only. Includes overkill. Duration uses time in combat. Gear matches the save. Buffs, talents and targets can differ.</small></section>
  ${test?`<section><h3>How close was the estimate?</h3>

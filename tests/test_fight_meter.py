@@ -40,6 +40,20 @@ class MeterTests(unittest.TestCase):
             self.data['fights']['1']=dict(self.row,**{k:v})
             self.assertEqual(m.report(self.raw(),self.s,1000)['status'],'unavailable',k)
 
+    def test_cast_order_and_limits(self):
+        first=dict(id=915,ms=2500)
+        self.row['casts']={'1':first,'2':dict(id=403,ms=2500)}
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'recorded')
+        for bad in [{'2':first},{'1':dict(first,id=True)},{'1':dict(first,ms=10001)},
+                    {'1':first,'2':dict(first,ms=2499)},{'1':dict(first,target='x')},
+                    {str(i):first for i in range(1,66)}]:
+            self.row['casts']=bad
+            self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+        self.row.update(cast_limit=True,casts={str(i):first for i in range(1,65)})
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'recorded')
+        self.row['casts'].pop('64')
+        self.assertEqual(m.report(self.raw(),self.s)['status'],'unavailable')
+
     def test_detailed_measurement(self):
         self.row['start']['power']={'4':0,'8':25}
         self.row['hits']={'123':dict(direct=dict(count=2,critical=1,damage=25),

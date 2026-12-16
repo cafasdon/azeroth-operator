@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-15 December 2026 · interface 16001 · 0.62.0-dev
+16 December 2026 · interface 16001 · 0.72.0-dev
 
 ## Play
 
@@ -37,13 +37,34 @@ power and main-hand interval are optional observations at combat entry.
 The optional meter folder owns a separate SavedVariables string. Its
 hexadecimal JSON contains the player's name and realm, build, class, race,
 level and equipped item IDs, links and instance IDs to check identity.
-It holds aggregate measures and numeric spell IDs. It never stores a raw
+It holds aggregate measures, spell IDs and relative cast times. It never stores a raw
 event stream, target identity, chat or other players' names. The ordinary
 export sync only reads AzerothOperator.lua. The local meter reader accepts
 a single bounded string assignment and never executes saved Lua. It checks
 every equipped slot against the selected snapshot before returning results.
 The desktop projection omits the identity fields. No fresh live claim
 follows from a saved file. Treat both files as private.
+
+## Compare an opener
+
+The recorder keeps the first 64 player SPELL_CAST_SUCCESS events per
+fight in delivery order. It saves only the spell ID and elapsed milliseconds
+for each success. It counts damage and targets separately. If a cast field
+is unavailable, the recorder can omit the sequence and keep the damage.
+Earlier recordings still work. The optional meter store needs no update.
+
+Open **Sim → Recorded fights → Cast order**. A success can miss, trigger
+another spell or occur before a projectile lands. The sequence excludes
+events before combat entry. It cannot prove which buttons you pressed.
+
+Select **Compare my opener** for a single-target fight of 1–300 seconds
+with a supported rank and complete school power. The first three distinct
+supported spells supply the priority, each at its first observed rank.
+The simulation repeats that priority. **Opening casts** compares the first
+eight supported successes with the equipped simulation by position and
+exact ID. An extra success can shift all subsequent matches. Times compare
+event receipt with simulated cast completion, relative to each pull.
+Recorded pull plans show the same comparison under each eligible fight.
 
 ## Compare recorded spell hits
 
