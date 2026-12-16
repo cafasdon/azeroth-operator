@@ -782,6 +782,15 @@ cooldowns. The final pull supplies the main timeline
 for movement and target phases. Compare each simulated pull with equipped
 gear and open the cast logs to inspect mana and cooldown effects.
 
+### Check the model across recorded fights
+
+Open **Sim → Recorded fights → How close is the spell model?** to
+[compare spell damage across fights](forever-fight-meter.md#check-spell-damage-across-fights).
+Select a rank and inspect its earlier and later encounters. After at least
+six comparable fights, **Compare sets** shows an extra comparison if
+earlier observations reduced error for a selected spell. The extra
+comparison leaves the gear plan unchanged.
+
 ### Same landed spells
 
 Import a single encounter or select **Recorded pulls** and compare sets.

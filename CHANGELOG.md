@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim checks spell damage against later recorded fights by rank and damage type. Players can inspect encounters and compare the effect on leading gear sets.
+
 - Sim compares DPS variation across equipped, bag and target gear with 2,000 repeatable fight plans per set and percentile charts.
 
 - Gear, Quest and Craft supply routes export exact-name Auctionator shopping lists with missing quantities and a filter for items without stops.

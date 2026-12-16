@@ -95,6 +95,34 @@ and returns to one power value. The import selects saved talents and clears
 additional buffs and vulnerability. Mana, distance, hit, crit, MP5 and gear
 filters remain scenario inputs. Power at pull can already include buffs.
 
+## Check spell damage across fights
+
+In **Sim → Recorded fights**, open **How close is the spell model?**.
+Each row covers one learned rank and one damage type. Only comparable
+single-target fights enter the row. A fight can contribute to several
+rows. Choose a fight number to inspect that encounter without a new
+gear search.
+
+The first three observations establish a baseline. For each subsequent
+fight the desk multiplies that fight's model damage by the ratio of total
+observed damage to total model damage in earlier fights in the row. Both
+estimates use the same landed hits, critical counts and starting power.
+The comparison skips tests with zero prior model damage.
+
+For each estimate the desk sums the absolute damage difference per fight
+and divides by the total number of landed events in the tests. Differences
+within one fight can cancel. Compare bars within a row. These tests check
+damage given the observed events. They do not predict which spells land.
+
+After three or more tests, if the earlier observations reduce total error,
+**Compare sets** can show the effect of the pattern on leading gear sets.
+The scenario uses the ratio across all observations for each qualifying
+rank and damage type in the selected priority. It scales base damage and
+the spell power contribution. The final ratio includes the test fights.
+It has no independent validation. Target resistance, buffs or talent
+changes can explain differences and may overlap with scenario settings.
+This estimate never selects gear or changes the original ranking.
+
 ## Limits and tests
 
 The separate meter store uses a create-only installer. Run

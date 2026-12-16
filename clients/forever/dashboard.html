@@ -816,6 +816,54 @@ function measuredSpells(fight,spells,t){
  const actual=total('actual'),expected=total('expected');
  return {actual,expected,ignored,priority:observedPriority(rows),rows}
 }
+function spellHistory(fights,spells,saved){
+ const groups=new Map();
+ let matched=0,excluded=0,multiple=0,older=0;
+ // The meter supplies newest first. Never fit the current fight to itself.
+ for(let i=fights.length-1;i>=0;i--){
+  const fight=fights[i];
+  if(fight.targets!==1){multiple++;continue}
+  if(!fight.hits){older++;continue}
+  const report=measuredSpells(fight,spells,saved);
+  excluded+=Object.values(report.ignored).reduce((a,b)=>a+b,0);
+  if(report.rows.length)matched++;
+  for(const {s,type,actual,expected,count,critical,power} of report.rows){
+   const key=s.id+'/'+type;
+   const group=groups.get(key)??{s,type,actual:0,expected:0,count:0,events:[],tested:0,rawError:0,priorError:0};
+   const event={i,actual,expected,count,critical,power};
+   if(group.events.length>=3&&group.expected>0){
+    event.prior=expected*group.actual/group.expected;
+    group.rawError+=Math.abs(actual-expected);
+    group.priorError+=Math.abs(actual-event.prior);
+    group.tested+=count
+   }
+   group.events.push(event);
+   group.actual+=actual;
+   group.expected+=expected;
+   group.count+=count;
+   groups.set(key,group)
+  }
+ }
+ const rows=[...groups.values()];
+ for(const g of rows){
+  g.tests=g.events.filter(e=>e.prior!=null).length;
+  // A sensitivity check only. The fitted ratio never enters the gear search.
+  if(g.tests>=3&&g.priorError<g.rawError&&g.expected>0)g.ratio=g.actual/g.expected
+ }
+ rows.sort((a,b)=>b.rawError-a.rawError||b.count-a.count);
+ return {rows,matched,excluded,multiple,older}
+}
+function historyPriority(priority,rows){
+ return priority.map(s=>{
+  const spell={...s};
+  for(const row of rows){
+   if(row.s.id!==s.id||row.ratio==null)continue;
+   const key=row.type==='direct'?'direct':'dot',part=s[key];
+   spell[key]={...part,base:part.base*row.ratio,coef:part.coef*row.ratio}
+  }
+  return spell
+ })
+}
 function replayHits(fights,spells,saved,trial,powers){
  if(!saved||!fights.length||fights.some(f=>!f.hits))return null;
  const totals=new Map();
@@ -2364,6 +2412,7 @@ function runSpells(form){
  <article id="damageSpread"><h3>How consistent is this gear?</h3>
  <p>Roll misses and critical hits for the same spell order and fight plan. A missed spell loses its ticks. Each landed hit and tick can crit separately. Cast times, base damage and decisions stay fixed.</p>
  <button type="button" class="go" data-trials>Run 2,000 trials</button><div data-spread aria-live="polite"></div></article>
+ ${historyImpact(priority,f,t,leaders)}
  ${replayPanel(f,leaders,saved,t)}
  ${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}
@@ -2511,6 +2560,49 @@ function recordedCasts(f){
  ${usable?`<p>Try the first supported rank of each of up to three different spells as a repeating priority. The simulation uses its own timing.</p>
  <button type="button" class="go" data-useopener>Compare my opener</button>`:''}</article>`
 }
+function savedSpellHistory(){
+ if(!data.meter?.fights?.length||!data.lab?.spells?.length||!data.talents.trees)return null;
+ return spellHistory(data.meter.fights,data.lab.spells,spellTalents())
+}
+function historyLabel(g){
+ return g.s.name+' R'+g.s.rank+' · '+(g.type==='direct'?'direct':'periodic')
+}
+function historyPanel(){
+ const result=savedSpellHistory();
+ if(!result)return '';
+ const {rows,matched,excluded,multiple,older}=result;
+ return `<article id="spellHistory"><h3>How close is the spell model?</h3>
+ <p>${matched} matched single-target fights · ${multiple} multi-target and ${older} without hit records skipped · ${fmt(excluded)} unmatched damage in single-target hit records.</p>
+ ${rows.length?`<p>Each test uses the recorded hit and critical counts, power at pull and saved talents. After three fights with the same rank and damage type, compare the model with an estimate scaled by earlier fights only.</p>
+ <small>Bars show absolute damage differences per landed event, summed by fight then divided by the total hits or ticks tested. Shorter is better. This cannot check misses or cast order.</small>
+ ${rows.map(g=>{
+  const max=Math.max(1,g.rawError,g.priorError);
+  return `<details><summary>${esc(historyLabel(g))} · ${g.events.length} fights · ${g.tests} tests</summary>
+  <p>${fmt(g.actual)} observed / ${fmt(g.expected)} model across ${g.count} events</p>
+  ${g.tests?`<div>Model error · ${fmt(g.rawError/g.tested)}</div>${bar(100*g.rawError/max,'var(--sky)')}
+  <div>Earlier fights error · ${fmt(g.priorError/g.tested)}</div>${bar(100*g.priorError/max,'var(--gold)')}`:'<small>Needs four comparable fights for the first test.</small>'}
+  ${g.ratio!=null?`<p class="gold">Sim sensitivity check · ${fmt(100*g.ratio)}% of model damage across all matched fights.</p>`:''}
+  ${[...g.events].reverse().map(e=>`<div class="pair"><button type="button" data-history-fight="${e.i}">Fight #${data.meter.fights.length-e.i}</button>
+   <span>${e.count} events · ${e.critical} critical · ${fmt(e.power)} power<br>${fmt(e.actual)} observed · ${fmt(e.expected)} model · ${e.prior==null?'initial sample':fmt(e.prior)+' from earlier fights'}</span></div>`).join('')}</details>`
+ }).join('')}
+ <p>Resists, buffs, targets and talent changes can all affect these differences. Select a fight to inspect it.</p>`:'<p>Record single-target fights with supported spell ranks and school power.</p>'}</article>`
+}
+function historyImpact(priority,f,t,leaders){
+ const result=savedSpellHistory();
+ if(!result)return '';
+ const rows=result.rows.filter(g=>g.ratio!=null&&priority.some(s=>s.id===g.s.id));
+ if(!rows.length)return '';
+ const order=historyPriority(priority,rows);
+ const scores=leaders.map(([,r])=>fightScore(order,{...f,mana:r.mana,power:r.power,mp5:r.mp5,trinketActive:r.trinketActive},t).dps);
+ return `<article id="historyImpact"><h3>What if recorded damage patterns repeat?</h3>
+ <p>Estimates from earlier fights reduced total absolute error across at least three later tests per rank and damage type. This comparison uses all matched fights to estimate the ratios.</p>
+ ${rows.map(g=>tag(historyLabel(g)+' · '+fmt(g.ratio*100)+'%')).join(' ')}
+ ${leaders.map(([label,r],i)=>`<div class="pair"><b>${label}</b><span>${fmt(r.dps)} → ${fmt(scores[i])} DPS</span></div>
+ <small>${r.set.items.map(comparedItem).join(' + ')||'Current gear'}</small>
+ ${i?`<p>Gain over equipped · ${difference(r.dps-leaders[0][1].dps)} → ${difference(scores[i]-scores[0])} DPS</p>`:''}`).join('')}
+ <small>Only the listed damage values change. Buffs and target effects may overlap. This check leaves gear rankings and plans unchanged.</small>
+ <button type="button" data-history-open>Inspect recorded spells</button></article>`
+}
 function measuredPanel(f){
  if(!data.lab?.spells?.length)return '';
  if(!f.hits)return '<p>This fight predates spell hit counts. Record another encounter with addon 0.62 or later.</p>';
@@ -2529,6 +2621,14 @@ function measuredPanel(f){
  ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
 }
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-history-open]')){$('spellHistory').scrollIntoView();return}
+ const inspect=e.target.closest('[data-history-fight]');
+ if(inspect){
+  const select=$('encounter');
+  select.value=inspect.dataset.historyFight;
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+  $('encounter').scrollIntoView({block:'center'});return
+ }
  const sequence=e.target.closest('[data-useplan]');
  const opener=e.target.closest('[data-useopener]');
  if(!sequence&&!opener&&!e.target.closest('[data-usefight]'))return;
@@ -2580,6 +2680,7 @@ function combatHistory(v){
  ${spells.length?`<details><summary>Damage by spell · ${spells.length}</summary>${spells.map(([id,n])=>`<div class="pair"><span>${esc(m.names[id]||'Spell')} #${id}</span><b>${fmt(n)}</b></div>`).join('')}</details>`:''}
  ${recordedCasts(f)}
  ${measuredPanel(f)}
+ ${historyPanel()}
  <small>Direct player events only. Includes overkill. Duration uses time in combat. Gear matches the save. Buffs, talents and targets can differ.</small></section>
  ${test?`<section><h3>How close was the estimate?</h3>
  <p>Last test · predicted ${fmt(test.predicted)} main-hand DPS · observed ${fmt(test.actual)}.</p>
@@ -3705,7 +3806,7 @@ function render(){
  });
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
- $('view').innerHTML=(tab===3?spellLab()+combatHistory(v):'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
+ $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
  if($('spellForm')&&lastSpellRun){
   for(const [name,value] of lastSpellRun)$('spellForm').elements.namedItem(name).value=value;
   runSpells($('spellForm'));
@@ -3993,7 +4094,11 @@ document.addEventListener('change',e=>{
   $('upgradeStep'+index).querySelector('select').focus();return
  }
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
- if(el.id==='encounter')encounter=Number(el.value);
+ if(el.id==='encounter'){
+  encounter=Number(el.value);
+  $('fightRecords').innerHTML=combatHistory(data.views[preset].levels[target]);
+  $('encounter').focus();return
+ }
  if(el.id==='ownedPick'){
   ownedPick=el.value;$('ownedPanel').outerHTML=ownedPanel();$('ownedPick').focus({preventScroll:true});return
  }

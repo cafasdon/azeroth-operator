@@ -23,6 +23,52 @@ class MeasuredSpells(unittest.TestCase):
                    return {...r,source:fromEncounter(d.f,d.s,r.priority)}
                   })()''',payload)
 
+    def history(self, damage):
+        return js('castSequence','spellTalents',"""(()=>{
+          const fights=d.damage.map(n=>({targets:1,start:{power:{8:0}},hits:{
+            915:{direct:{count:1,critical:0,damage:n}},
+            403:{direct:{count:1,critical:0,damage:10}},
+            8052:{periodic:{count:1,critical:0,damage:8}}
+          }}));
+          fights.push({targets:2}, {targets:1});
+          const result=spellHistory(fights,d.spells,{mods:{}});
+          const s=d.spells.find(x=>x.id===915);
+          const trial=historyPriority([s],result.rows)[0];
+          return {...result,base:s.direct.base,modified:trial.direct.base,
+            coef:s.direct.coef,adjusted:trial.direct.coef}
+        })()""",dict(spells=self.spells,damage=damage))
+
+    def test_history_uses_only_earlier_fights_and_separate_ranks(self):
+        r=self.history([100,80,80,80,80,80])
+        g=next(x for x in r['rows'] if x['s']['id']==915)
+        self.assertEqual((r['matched'],r['multiple'],r['older'],r['excluded']),(6,1,1,48))
+        self.assertEqual((g['tests'],g['tested'],g['count']),(3,3,6))
+        self.assertEqual([e['i'] for e in g['events']],[5,4,3,2,1,0])
+        self.assertEqual([e.get('prior') for e in g['events']],[None]*3+[80]*3)
+        self.assertEqual((g['rawError'],g['priorError']),(38,20))
+        self.assertEqual(r['base'],74)
+        self.assertAlmostEqual(r['modified'],500/6)
+        self.assertAlmostEqual(r['adjusted'],r['coef']*500/444)
+
+    def test_history_keeps_model_for_short_or_worse_series(self):
+        for observations in ([80]*5,[74,74,74,200,200,200],[74]*6):
+            result=self.history(observations)
+            self.assertEqual(result['base'],result['modified'])
+            self.assertEqual(result['coef'],result['adjusted'])
+
+    def test_history_keeps_periodic_and_direct_effects_separate(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={targets:1,start:{power:{4:0}},hits:{8052:{
+            direct:{count:1,critical:0,damage:55},periodic:{count:2,critical:1,damage:24}}}};
+          const r=spellHistory(Array(6).fill(f),d,{mods:{}});
+          const s=d.find(x=>x.id===8052);
+          const trial=historyPriority([s],r.rows)[0];
+          return [trial.direct.base,trial.dot.base,s.dot.base,r.rows[0].tested]
+        })()""",self.spells)
+        self.assertEqual(result[0],55)
+        self.assertAlmostEqual(result[1],9.6)
+        self.assertEqual(result[2:],[12,6])
+
     def test_opener_exact_ids_and_completion_clock(self):
         casts={'3':dict(id=403,ms=2600),'1':dict(id=777,ms=0),
                '2':dict(id=915,ms=2500),'4':dict(id=8052,ms=3300)}
