@@ -87,6 +87,41 @@ class Journal(unittest.TestCase):
         self.assertEqual(pins['quest0']['zone'],'Here')
         self.assertIn('/tway #44 6.00000 7.00000',pins['quest0']['command'])
 
+    def test_nearby_source_beyond_six_and_separate_search_pins(self):
+        self.snapshot['sections']['player_map_position'].update(x=.25,y=.25)
+        self.quest.update(ready_for_turn_in=False)
+        self.quest['objectives']['1'].update(finished=False)
+        item=self.world.records['item',2][0]['fields']
+        item['vendors']={str(i):i for i in range(10,17)}
+        for i in item['vendors'].values():
+            self.world.records['npc',i]=({'fields':dict(name='Vendor '+str(i),
+                spawns={'7':self.mob['spawns']['7']})},)
+        self.mob['spawns']['8']={str(i):{'1':x,'2':y} for i,(x,y) in
+                                enumerate([(25,25),(26,25),(25,26),(25.1,25.1)])}
+        rows,pins=self.read()
+        sources=rows[0]['targets'][0]['sources']
+        self.assertEqual(len(sources),6)
+        self.assertEqual(sources[0]['label'],'Loot from · Boar')
+        step,=itinerary(self.snapshot,rows,pins)['steps']
+        self.assertIn('/tway #44 25.00000 25.00000',step['command'])
+        self.assertEqual({(p['x_percent'],p['y_percent']) for p in step['alternatives']},
+                         {(26,25),(25,26)})
+        for other in step['alternatives']:
+            self.assertIn('/tway #44 ',other['command'])
+            self.assertNotIn(other['command'],step['command'])
+
+    def test_shared_stop_does_not_mix_different_spawn_groups(self):
+        self.quest.update(ready_for_turn_in=False)
+        self.quest['objectives']['1'].update(finished=False)
+        self.mob['spawns']['8']['2']={'1':18,'2':23}
+        rows,pins=self.read()
+        point=dict(pins['quest0'],spots=[(30,40)])
+        pins['other']=point
+        target=dict(rows[0]['targets'][0],sources=[dict(pin='other')])
+        rows[0]['targets'].append(target)
+        step,=itinerary(self.snapshot,rows,pins)['steps']
+        self.assertEqual(step['alternatives'],[])
+
     def test_reward_and_container(self):
         self.world.records['item',2][0]['fields'].update(npcDrops={},questRewards={'1':4},itemDrops={'1':5})
         self.world.records['quest',4] = ({'fields':dict(name='Earlier quest')},)

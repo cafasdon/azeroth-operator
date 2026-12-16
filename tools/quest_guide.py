@@ -6,8 +6,17 @@ def _values(row, key):
     return (row.get(key) or {}).values()
 
 
-def _pin(fields, areas, here, title='Quest objective', continents=None):
-    # Use an actual listed point near the group centre, never a synthetic coordinate.
+def _origin(position):
+    if all(type(position.get(k)) in (int,float) and 0<=position[k]<=1 for k in ('x','y')):
+        return (100*position['x'],100*position['y'])
+
+
+def _distance(point, origin):
+    return (point[0]-origin[0])**2+(point[1]-origin[1])**2
+
+
+def _pin(fields, areas, here, title='Quest objective', continents=None, *, position=None):
+    # Never send the player to a synthetic coordinate.
     groups = []
     regions = continents or {}
     home = regions.get(here)
@@ -24,13 +33,26 @@ def _pin(fields, areas, here, title='Quest objective', continents=None):
         return
     _, _, map_id, zone, points = min(groups)
     cx, cy = (sum(axis)/len(points) for axis in zip(*points))
-    x, y = min(points, key=lambda p: (p[0]-cx)**2+(p[1]-cy)**2)
+    origin = _origin(position) if position and map_id == here else None
+    x, y = min(points, key=lambda p: _distance(p, origin or (cx,cy)))
     step = dict(label=fields['name'], ui_map_id=map_id, x_percent=x, y_percent=y)
     try:
         command = prepare_route(title, [step])['manual_import_text']
     except ValueError:
         return
-    return dict(step, zone=zone, command=command)
+    pin = dict(step, zone=zone, command=command)
+    if position is not None:
+        # Spread fallback points across the listed area, ignoring near duplicates.
+        selected = [(x,y)]
+        # Keep labels apart even when the inset spans twice the search radius.
+        minimum = max(1, max(_distance(p,(x,y)) for p in points) * .04)
+        for _ in range(3):
+            distance, candidate = max((min(_distance(p,q) for q in selected),p) for p in points)
+            if distance < minimum:
+                break
+            selected.append(candidate)
+        pin['spots'] = selected[1:]
+    return pin
 
 
 def classify(entry, categories):
@@ -60,9 +82,7 @@ def itinerary(snapshot, entries, pins, continents=None):
     from tools.tomtom_route import MAX_STEPS
     position = snapshot['sections'].get('player_map_position', {})
     here = position.get('map_id')
-    origin = None
-    if all(type(position.get(k)) in (int,float) and 0<=position[k]<=1 for k in ('x','y')):
-        origin = (100*position['x'],100*position['y'])
+    origin = _origin(position)
     grouped = {}
     for q in entries:
         if not q['matched'] or q['failed'] or not q['readiness_known']:
@@ -77,10 +97,12 @@ def itinerary(snapshot, entries, pins, continents=None):
                 local = point['ui_map_id']==here
                 distance = ((point['x_percent']-origin[0])**2+(point['y_percent']-origin[1])**2
                             if local and origin else 0)
-                return not local, distance
+                regions = continents or {}
+                return not local, not (regions.get(here) and regions.get(point['ui_map_id'])==regions[here]), distance
             pin = min(candidates,key=priority)
             key = tuple(pin[k] for k in ('ui_map_id','x_percent','y_percent','label'))
             step = grouped.setdefault(key, dict(pin, kind='objective',entity_id=len(grouped),quests=[]))
+            step['spots'] = [p for p in step.get('spots',[]) if p in pin.get('spots',[])]
             step['quests'].append(dict(id=q['id'],title=q['title'],target=target['name'],
                                        remaining=target.get('remaining')))
     steps = list(_order(grouped.values(), position if origin else {}, continents or {}))
@@ -96,14 +118,34 @@ def itinerary(snapshot, entries, pins, continents=None):
             continue
         for step, command in zip(route,text.splitlines(),strict=True):
             step['command'] = command
+            step['alternatives'] = []
+            spots = step.pop('spots', [])
+            last = (step['x_percent'],step['y_percent'])
+            while spots:
+                last = min(spots,key=lambda p:_distance(p,last))
+                spots.remove(last)
+                other = dict(label=step['label'],ui_map_id=step['ui_map_id'],x_percent=last[0],y_percent=last[1])
+                other['command'] = prepare_route('Quest search', [other])['manual_import_text']
+                step['alternatives'].append(other)
         break
     return dict(steps=route, extra=len(steps)-len(route), here=here)
 
 
-def guide(snapshot, world, areas):
+def guide(snapshot, world, areas, continents=None):
     sections = snapshot['sections']
     opposite = {'Horde':'A','Alliance':'H'}.get(sections.get('stats',{}).get('faction'))
-    here = sections.get('player_map_position', {}).get('map_id')
+    position = sections.get('player_map_position', {})
+    here = position.get('map_id')
+    origin = _origin(position)
+    regions = continents or {}
+    def priority(source):
+        point = source['point']
+        if not point:
+            return (3,0)
+        zone = point['ui_map_id']
+        if zone == here:
+            return (0,_distance((point['x_percent'],point['y_percent']),origin) if origin else 0)
+        return (1 if regions.get(here) and regions.get(zone)==regions[here] else 2,0)
     def fields(kind, key):
         row = world.records.get((kind, key)) if world else None
         return row[0]['fields'] if row else {}
@@ -150,16 +192,19 @@ def guide(snapshot, world, areas):
             row = dict(name=name, kind=kind, sources=[], category=categories[index],
                        state='check', ids=[key for key,_ in targets])
             entry['targets'].append(row)
+            seen = set()
             for verb, src in (lead for entity,_ in targets for lead in leads(kind,entity)):
-                if not src or len(row['sources'])>=6:
+                if not src:
                     continue
-                point = None if verb in ('Quest reward','Open') else _pin(src, areas, here)
+                point = None if verb in ('Quest reward','Open') else _pin(src, areas, here, continents=continents, position=position)
                 label = verb+' · '+src['name']
-                if any(r['label']==label and r['point']==point for r in row['sources']):
+                marker = (label,point and point['command'])
+                if marker in seen:
                     continue
+                seen.add(marker)
                 row['sources'].append(dict(label=label,point=point))
-                if len(row['sources'])>=6:
-                    break
+            row['sources'].sort(key=priority)
+            del row['sources'][6:]
         classify(entry, categories)
     # Give each open target a mapped lead before spending pins on alternatives.
     pending = []
@@ -181,4 +226,7 @@ def guide(snapshot, world, areas):
             by_command[command] = key
             pins[key] = point
         source['pin'] = by_command.get(command)
+        if source['pin']:
+            shared = pins[source['pin']]
+            shared['spots'] = [p for p in shared['spots'] if p in point['spots']]
     return sorted(result,key=lambda r:(not r['failed'],r['title'])), pins

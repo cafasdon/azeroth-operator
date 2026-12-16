@@ -1,5 +1,7 @@
 # Changelog
 
+- The objective trail now prioritises nearby quest sources and offers a search chart with alternate TomTom pins when a target is absent.
+
 - Sim tests ring and trinket pairs in both eligible slot orders. Routes can plan either the top set or a selected pair.
 
 - Sim compares level-eligible catalogue rings and trinkets in either slot. Routes keeps the source, replaced item and saved bag or bank location. Tracked jewellery has a separate comparison.

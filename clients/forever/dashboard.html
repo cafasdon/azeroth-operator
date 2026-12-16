@@ -387,9 +387,21 @@ function gear(v){
 let tripIndex=0;
 const tripDone=new Set();
 function route(){return gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)}
+function searchPlot(stop,spots){
+ const points=[stop,...spots],xs=points.map(p=>p.x_percent),ys=points.map(p=>p.y_percent);
+ const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1);
+ const scale=(v,axis)=>50+100*(v-(Math.max(...axis)+Math.min(...axis))/2)/span;
+ return `<div class="chart"><svg viewBox="-8 -8 116 116" aria-label="Search area · gold marks the main stop, north is up">
+ <rect width="100" height="100" fill="#142439" stroke="#84633e" stroke-dasharray="2 2"/>
+ ${points.map((p,i)=>`<g transform="translate(${scale(p.x_percent,xs)} ${scale(p.y_percent,ys)})">
+ <path d="M0 -6 L6 0 0 6 -6 0Z" fill="${i?'#95cacf':'#f7ce86'}" stroke="#142439" stroke-width=".6"/>
+ <text text-anchor="middle" y="1.8" font-size="5.5" fill="#142439">${'◆ABC'[i]}</text></g>`).join('')}
+ </svg></div>`
+}
 function trailPanel(stops,done,stop,objectives){
  const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
  const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
+ const spots=objectives&&!done.has(stop)?s.alternatives||[]:[];
  return `<section><div class="pair"><h2>${objectives?'Objective trail':'Turn-in trail'}</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
  <p>${objectives?'One lead per mapped objective · '+(data.trip.extra?data.trip.extra+' stops beyond the route limit · ':''):R.ready_count+' ready · '+R.unresolved.length+' unresolved · '} ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
  <div class="row">${btn('Copy remaining pins','all','go')}${btn('Reset','reset')}<span id="message" role="status"></span></div>
@@ -403,7 +415,10 @@ function trailPanel(stops,done,stop,objectives){
  ${objectives?s.quests.filter((q,i,a)=>a.findIndex(t=>t.id===q.id)===i).map(q=>btn(q.title+' · Help','helpQuest'+q.id)).join(' '):''}
  <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Zone coordinate plot"><defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#385166" stroke-width=".45"/></pattern></defs><rect width="100" height="100" fill="url(#sq)" stroke="#587085" stroke-width=".5"/>
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
- ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}</svg></div>
+ ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}
+</svg></div>
+ ${spots.length?`<h3>Nothing here?</h3><p>Try another listed spot for ${esc(s.label)} in ${esc(s.zone)}. Gold marks the main stop. Blue diamonds are optional. North is up. Check your quest counter after each visit.</p>
+ ${searchPlot(s,spots)}<div class="tools">${spots.map((p,i)=>btn('Copy '+'ABC'[i]+' · '+fmt(p.x_percent)+', '+fmt(p.y_percent),'spot'+i)).join('')}</div>`:''}
  <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
 }
 function castSequence(priority,f,t,state=null){
@@ -2315,6 +2330,7 @@ document.addEventListener('click',e=>{
  }
  if(tab===5&&e.target.closest('#objectiveTrail')){
   const trip=data.trip.steps;
+  if(act.startsWith('spot'))return copy(trip[tripIndex].alternatives[n].command);
   if(act.startsWith('copy'))return copy(trip[n].command);
   if(act==='all'){
    const text=trip.filter((_,i)=>!tripDone.has(i)).map(s=>s.command).join('\n');

@@ -217,9 +217,17 @@ uses one mapped lead per objective and keeps its tick list separate from
 turn-ins. Copy one TomTom stop or the remaining route. Ticks reset when
 the page reloads. Only a single matching counter in a category supplies
 a remaining count. Mixed completion or mismatched counts in the same
-category need a manual check. A reference pin uses
-a listed point near the centre of the spawn group, with preference for the
-saved map. Check the in-game log for the active step. The guide omits pins
+category need a manual check. The Journal ranks mapped sources before
+the six-source display limit. It prefers the saved map, then the same
+continent. On the saved map it uses the closest listed point in the
+selected group by map coordinates. Elsewhere it uses a listed point
+near the group centre. These estimates ignore terrain and travel time.
+
+If the target is absent, use **Nothing here?** on the active stop. The
+search chart shows up to three other listed spots in the same area.
+Copy a lettered pin and paste it with **Azeroth → TomTom Paste**.
+These optional pins stay outside the main route and do not change task
+progress. Check the in-game log for the active step. The guide omits pins
 on failed quests, title conflicts and unavailable map references.
 
 **Craft** uses the last saved profession. Add recipe quantities to a session

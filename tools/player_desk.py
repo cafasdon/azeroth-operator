@@ -128,8 +128,8 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         areas=companion_routes._areas(source.export.parents[4]/'Interface/AddOns/QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua')
     except (OSError,ValueError):
         areas={}
-    quests,points=quest_guide.guide(snapshot,world,areas)
     continents=companion_routes._continents(LOCAL/'world-reference/forever-world.jsonl',areas)
+    quests,points=quest_guide.guide(snapshot,world,areas,continents)
     trip=quest_guide.itinerary(snapshot,quests,points,continents)
     pins.update(points)
     compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes)) if lab.get('spells') else None
