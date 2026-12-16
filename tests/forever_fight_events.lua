@@ -109,12 +109,12 @@ local function equal(a, b)
 end
 equal(rows[1], expected)
 local function discard(action)
-    local n = #notices
+    local n, r = #notices, #rows
     begin()
     hit(14)
     action()
     done(2)
-    assert(#notices == n+1 and #rows == 1 and notices[n+1] == notices[1])
+    assert(#notices == n+1 and #rows == r and notices[n+1] == notices[1])
 end
 for _, event in ipairs({start, "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD",
                         "PLAYER_LEAVING_WORLD"}) do
@@ -140,7 +140,7 @@ discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7) end)
 discard(function() emit("SPELL_DAMAGE", player, "Dummy", 100, "Name", 2, 7,0,2,0,0,0,1) end)
 discard(function() emit("SWING_DAMAGE", player, "Dummy", 1) end)
 discard(function() emit("SWING_MISSED", player, "Dummy", "UNKNOWN", false) end)
-discard(function() emit("SWING_MISSED", secret, "Dummy", "MISS", false) end)
+discard(function() emit("SWING_MISSED", player, "Dummy", secret, false) end)
 discard(function() emit("SPELL_DAMAGE", player, secret, 1, "Name", 1, 42) end)
 discard(function() for i=1,65 do spell(i, 1) end end)
 discard(function()
@@ -159,10 +159,36 @@ hit(5)
 emit("SPELL_CAST_SUCCESS",player,nil,secret)
 done(1)
 assert(#rows==3 and not rows[3].casts and rows[3].swing_damage==5)
+do
+    local nBefore = #notices
+    begin()
+    emit("SPELL_CAST_SUCCESS", player, nil, 10)
+    emit("SPELL_CAST_SUCCESS", "", nil, 991)
+    emit("SPELL_CAST_SUCCESS", nil, nil, 992)
+    emit("SPELL_CAST_SUCCESS", secret, nil, 993)
+    emit("ENVIRONMENTAL_DAMAGE", "", player, "Fire", 5)
+    emit("SPELL_DAMAGE", "", "Dummy", 100, "Campfire", 4, 5, 0, 4, 0, 0, 0, false)
+    emit("SPELL_DAMAGE", nil, "Dummy", 100, "Trap", 4, 5, 0, 4, 0, 0, 0, false)
+    emit("SWING_MISSED", secret, "Dummy", "MISS", false)
+    emit("SPELL_DAMAGE", secret, "Dummy", 100, "Name", 2, 99, 0, 2, 0, 0, 0, false)
+    emit(secret, "Other", "Dummy", 1)
+    local function emitRaw(...)
+        local args, n = {...}, select("#", ...)
+        function CombatLogGetCurrentEventInfo() return unpack(args, 1, n) end
+        fire(log)
+    end
+    emitRaw(clock, "SPELL_CAST_SUCCESS", false, player, secret, 1, 0, nil, secret, 2, 0, 11)
+    emitRaw(clock, "SPELL_DAMAGE", false, player, secret, 1, 0, "Dummy", secret, 2, 0, 100, secret, 2, 25, secret, 2, secret, secret, secret, true)
+    emitRaw(clock, "SWING_DAMAGE", false, player, secret, 1, 0, "Dummy", secret, 2, 0, 30, secret, 1, secret, secret, secret, false, false, secret, false)
+    done(1)
+    assert(#notices == nBefore and #rows == 4 and rows[4].ability_damage == 25 and rows[4].swing_damage == 30 and rows[4].targets == 1)
+    assert(rows[4].casts["1"].id == 10 and rows[4].casts["2"].id == 11 and not rows[4].casts["3"])
+end
+discard(function() emit(secret, player, "Dummy", 1) end)
 begin()
 hit(5)
 local stale = frame.fn
 stop()
 assert(not frame.fn and not next(frame.events))
 stale(frame, finish)
-assert(#rows == 3)
+assert(#rows == 4)

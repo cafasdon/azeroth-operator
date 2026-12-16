@@ -20,11 +20,11 @@ local function text(v)
     return v
 end
 local function integer(n)
-    assert(type(n) == "number" and n >= 0 and n <= 9007199254740991 and n % 1 == 0)
+    assert(type(public(n)) == "number" and n >= 0 and n <= 9007199254740991 and n % 1 == 0)
     return n
 end
 local function flag(v)
-    assert(v == nil or type(v) == "boolean")
+    assert(public(v) == nil or type(v) == "boolean")
     return v
 end
 local function now()
@@ -40,27 +40,26 @@ end
 
 -- Eleven common CLEU fields. Swing hit flags are at 18, 19 and 21.
 local function record(f, ...)
+    local source = select(4, ...)
+    if (issecretvalue and issecretvalue(source)) or type(source) ~= "string" or source ~= f.player then return end
     local kind = text(select(2, ...))
     -- Successful casts may have no destination. They never count as hits or targets.
     if kind == "SPELL_CAST_SUCCESS" then
         if not f.row.casts or f.row.cast_limit then return end
-        local ok = pcall(function(source, id)
-            if text(source) ~= f.player then return end
+        local ok = pcall(function(id)
             if f.castCount == 64 then f.row.cast_limit = true; return end
-            id = integer(public(id))
+            id = integer(id)
             assert(id > 0 and id <= 2147483647)
             local at = elapsed(f)
             assert(at >= f.lastCast)
             f.castCount, f.lastCast = f.castCount+1, at
             f.row.casts[tostring(f.castCount)] = {id=id, ms=at}
-        end, select(4, ...), select(12, ...))
+        end, select(12, ...))
         if not ok then f.row.casts = nil end
         return
     end
     local field = categories[kind]
     if not field and kind ~= "SPELL_MISSED" and kind ~= "SWING_DAMAGE" and kind ~= "SWING_MISSED" then return end
-    if text(select(4, ...)) ~= f.player then return end
-    for i = 1, select("#", ...) do public(select(i, ...)) end
     local r, target = f.row, text(select(8, ...))
     if not f.seen[target] then
         assert(r.targets < 4096)
@@ -68,7 +67,7 @@ local function record(f, ...)
     end
     if kind == "SPELL_MISSED" then
         -- Keep failures separate. A spell can miss on every attempt.
-        local id, reason = integer(select(12, ...)), select(15, ...)
+        local id, reason = integer(select(12, ...)), public(select(15, ...))
         assert(id > 0 and id <= 2147483647 and misses[reason])
         local key = string.format("%.0f", id)
         local bucket = r.failures[key]
@@ -110,7 +109,7 @@ local function record(f, ...)
     end
     local amount, critical, glancing = 0, false, false
     if kind == "SWING_MISSED" then
-        assert(select("#", ...) >= 13 and misses[select(12, ...)])
+        assert(select("#", ...) >= 13 and misses[public(select(12, ...))])
         if flag(select(13, ...)) then return end
         r.missed = r.missed + 1
     else

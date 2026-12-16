@@ -172,7 +172,7 @@ local function otherHand(op)
     local location=ItemLocation:CreateFromEquipmentSlot(slot)
     if IsInventoryItemLocked(slot) then return false end
     if op.slot==16 then
-        return C_Item.DoesItemExist(location)==false and not C_Item.GetItemGUID(location)
+        return C_Item.DoesItemExist(location)==false
             and not GetInventoryItemID("player",slot) and not GetInventoryItemLink("player",slot)
     end
     return op.main and op.main.guid and C_Item.DoesItemExist(location)==true
@@ -187,13 +187,14 @@ eligible=function(op)
     local target=ItemLocation:CreateFromEquipmentSlot(op.slot)
     if not otherHand(op) or op.level~=UnitLevel("player") or C_Item.GetItemCount(i.item_id,false,false,false,false)~=1
         or C_Item.DoesItemExist(target)~=(old~=nil)
-        or (not old and (C_Item.GetItemGUID(target) or GetInventoryItemLink("player",op.slot))) then
+        or (not old and GetInventoryItemLink("player",op.slot)) then
         return "Item count or destination unclear. Scan again."
     end
     local source=ItemLocation:CreateFromBagAndSlot(op.bag,op.pos)
+    if C_Item.DoesItemExist(source)~=true then return "Gear changed. Scan again." end
     if C_Item.IsBound(source)~=true then return "Not confirmed bound. Review binding in the game." end
     if C_Item.GetItemGUID(source)~=i.guid or GetInventoryItemID("player",op.slot)~=(old and old.item_id)
-        or (old and C_Item.GetItemGUID(ItemLocation:CreateFromEquipmentSlot(op.slot))~=old.guid)
+        or (old and (C_Item.DoesItemExist(target)~=true or C_Item.GetItemGUID(target)~=old.guid))
         then return "Gear changed. Scan again." end
     local info=C_Container.GetContainerItemInfo(op.bag,op.pos)
     if not info or info.isLocked~=false or info.itemID~=i.item_id or info.stackCount~=1 or info.hyperlink~=i.link
@@ -210,14 +211,15 @@ end
 local function confirmed(op)
     if identity()~=op.who or not otherHand(op) or GetCursorInfo() then return false end
     local target=ItemLocation:CreateFromEquipmentSlot(op.slot)
-    if IsInventoryItemLocked(op.slot) or C_Item.GetItemGUID(target)~=op.item.guid or GetInventoryItemID("player",op.slot)~=op.item.item_id then return false end
+    if IsInventoryItemLocked(op.slot) or C_Item.DoesItemExist(target)~=true
+        or C_Item.GetItemGUID(target)~=op.item.guid or GetInventoryItemID("player",op.slot)~=op.item.item_id then return false end
     local info=C_Container.GetContainerItemInfo(op.bag,op.pos)
+    local source=ItemLocation:CreateFromBagAndSlot(op.bag,op.pos)
     if not op.old then
-        local source=ItemLocation:CreateFromBagAndSlot(op.bag,op.pos)
-        return not info and C_Item.DoesItemExist(source)==false and not C_Item.GetItemGUID(source)
+        return not info and C_Item.DoesItemExist(source)==false
     end
     return info and info.itemID==op.old.item_id and info.isLocked==false
-        and C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(op.bag,op.pos))==op.old.guid
+        and C_Item.DoesItemExist(source)==true and C_Item.GetItemGUID(source)==op.old.guid
 end
 
 local function rewardScore(item,worn,goal)

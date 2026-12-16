@@ -36,7 +36,7 @@ do
             AddWorldMapIconMap=function(_,ref,marker,map,x,y,level)
                 marker.plate.SetColorTexture=function(self,r) self.red=r end
                 placed[#placed+1]={map,x,y,level,marker.number.text,marker}
-                return true
+                return nil
             end,
             RemoveAllWorldMapIcons=function() removed=removed+1 end
         }
@@ -55,6 +55,9 @@ do
         clear:click()
         assert(removed==1 and not mapButton.enabled)
         planInput:SetText(code);load:click()
+        library.AddWorldMapIconMap=function() return false end
+        mapButton:click()
+        assert(removed==2 and feedback.text:find("without pins"))
         OpenMapAPI=nil;LibStub=nil
         mapButton:click()
         assert(feedback.text:find("without pins"))
@@ -110,28 +113,30 @@ do
     assert(follow.text=="Follow" and not follow.enabled)
     do
         local timer,stub,tom,secret=C_Timer,LibStub,TomTom,issecretvalue
-        local queue,arrows={},{}
-        local x,y,map=.1,.2,11
-        C_Timer={After=function(seconds,fn) assert(seconds==1);queue[#queue+1]=fn end}
+        local queue,arrows,clears={},{},{}
+        local x,y,map,nilDist=.0,.2,11,false
+        C_Timer={After=function(seconds,fn) assert(seconds==0.3);queue[#queue+1]=fn end}
         local function tick() table.remove(queue,1)() end
         local hbd={
             GetPlayerZonePosition=function() return x,y,map end,
             GetZoneDistance=function(_,a,u,v,b,s,t)
+                if nilDist then return nil end
                 assert(a==b and a==11)
                 return math.sqrt((u-s)^2+(v-t)^2)*1000
             end,
         }
         LibStub=function(name) assert(name=="HereBeDragons-2.0");return hbd end
         TomTom={AddWaypoint=function(_,m,u,v,opts)
-            assert(opts.arrivaldistance==8 and opts.cleardistance==8)
+            assert((opts.arrivaldistance==8 or opts.arrivaldistance==10) and (opts.cleardistance==opts.arrivaldistance or opts.cleardistance==0))
+            clears[#clears+1]=opts.cleardistance
             return {u=u,arrivaldistance=10}
-        end,SetCrazyArrow=function(_,uid,radius) assert(radius==8);arrows[#arrows+1]=uid.u end}
+        end,SetCrazyArrow=function(_,uid,radius) assert(radius==8 or radius==10);arrows[#arrows+1]=uid.u end}
         start:click()
         planInput:SetText("AR1;3;11,1000,2000,A;11,1050,2000,B;11,8000,2000,C;END")
         load:click()
         assert(follow.enabled and #arrows==0)
         follow:click()
-        assert(follow.text=="Pause" and arrows[1]==.1)
+        assert(follow.text=="Pause" and arrows[1]==.1 and clears[1]==8)
         follow:click();follow:click()
         assert(#queue==2 and #arrows==2)
         tick()
@@ -141,17 +146,48 @@ do
         map=12;tick();map=11
         issecretvalue=function(v) return v==x end
         tick();issecretvalue=secret
+        nilDist=true;x=.1;tick();nilDist=false
+        assert(follow.text=="Pause" and #arrows==2 and #queue==1)
         x=.11;tick()
         assert(#arrows==2)
         x=.1;tick();tick()
-        assert(#arrows==3 and arrows[3]==.105 and progress.text=="Route 2/3")
+        assert(#arrows==3 and arrows[3]==.105 and clears[3]==0 and progress.text=="Route 2/3")
         x=.105;tick()
-        assert(#arrows==4 and arrows[4]==.8)
+        assert(#arrows==4 and arrows[4]==.8 and clears[4]==8)
         x=.8;tick()
         assert(#queue==0 and follow.text=="Follow" and feedback.text:find("End of route"))
+        -- Perimeter arrival (2.5 yd from Stop A, motionless) must NOT auto-consume Stop B (5 yd from A).
         start:click()
+        planInput:SetText("AR1;3;11,1000,2000,A;11,1050,2000,B;11,8000,2000,C;END")
+        load:click()
+        x=.0;follow:click()
+        assert(arrows[#arrows]==.1 and clears[#clears]==8)
+        x=.0975;tick();tick()
+        assert(arrows[#arrows]==.105 and clears[#clears]==0 and progress.text=="Route 2/3")
+        local mountedSave=IsMounted
+        IsMounted=function() return true end
+        x=.791;tick()
+        assert(arrows[#arrows]==.105)
+        x=.105;tick()
+        assert(arrows[#arrows]==.8 and clears[#clears]==10)
+        x=.791;tick()
+        assert(#queue==0 and follow.text=="Follow" and feedback.text:find("End of route"))
+        IsMounted=mountedSave
+        -- Epic-mounted rider passing Stop A right onto Stop B (4 yd apart) must not strand.
+        start:click()
+        planInput:SetText("AR1;3;11,1000,2000,A;11,1040,2000,B;11,8000,2000,C;END")
+        load:click()
+        x=.0;follow:click()
+        local baseIdx=#arrows
+        assert(arrows[baseIdx]==.1 and clears[baseIdx]==8)
+        x=.104;tick()
+        assert(arrows[baseIdx+1]==.104 and clears[baseIdx+1]==0)
+        tick()
+        assert(arrows[baseIdx+2]==.8 and clears[baseIdx+2]==8)
+        x=.8;tick()
+        assert(#queue==0 and follow.text=="Follow" and feedback.text:find("End of route"))
         back:click();follow:click();forward:click();tick()
-        assert(#queue==0 and #arrows==5)
+        assert(#queue==0 and #arrows==baseIdx+3)
         follow:click();route:click();tick()
         assert(#queue==0 and follow.text=="Follow" and feedback.text:find("Paused"))
         follow:click()
@@ -161,8 +197,12 @@ do
         follow:click();clear:click();tick()
         assert(#queue==0 and not follow.enabled)
         planInput:SetText(code);load:click()
+        local beforeArrows=#arrows
+        LibStub=function() return nil end
+        follow:click()
+        assert(#queue==0 and #arrows==beforeArrows and follow.text=="Follow" and feedback.text:find("unavailable"))
         LibStub=nil;follow:click()
-        assert(#queue==0 and feedback.text:find("unavailable"))
+        assert(#queue==0 and #arrows==beforeArrows and feedback.text:find("unavailable"))
         C_Timer,LibStub,TomTom,issecretvalue=timer,stub,tom,secret
         clear:click();hide:click()
     end
@@ -510,6 +550,36 @@ do
         clear:click()
         assert(not next(events) and progress.text=="" and point.text=="Point")
         AO.collectors.talents=oldTalents
+    end
+    do
+        local guide=assert(buttons[12])
+        local oldEnum,oldTrack,oldInfo,oldNum,oldCrit,oldSecret=
+            Enum,C_ContentTracking,GetAchievementInfo,GetAchievementNumCriteria,GetAchievementCriteriaInfo,issecretvalue
+        local secretText,secretDone,secretQty,secretReq="SecretCriterion",true,42,99
+        issecretvalue=function(v) return v==secretText or v==secretDone or v==secretQty or v==secretReq end
+        Enum={ContentTrackingType={Achievement=7}}
+        C_ContentTracking={GetTrackedIDs=function() return {201} end}
+        GetAchievementInfo=function(id)
+            return id,"Secret Guard",10,false,nil,nil,nil,"Verify secret criteria.",0,0,"",false,false
+        end
+        GetAchievementNumCriteria=function() return 5 end
+        GetAchievementCriteriaInfo=function(_,i)
+            if i==1 then return "Visible",0,false,1,4 end
+            if i==2 then return secretText,0,false,1,3 end
+            if i==3 then return "SecretDone",0,secretDone,1,3 end
+            if i==4 then return "SecretQty",0,false,secretQty,3 end
+            return "SecretReq",0,false,1,secretReq
+        end
+        guide:click()
+        assert(GameTooltip.shown and GameTooltip.hint:find("Visible - 1/4 (3 left)",1,true),GameTooltip.hint)
+        assert(GameTooltip.hint:find("Criterion 2 (name unavailable) - 1/3 (2 left)",1,true),GameTooltip.hint)
+        assert(GameTooltip.hint:find("SecretDone - status unknown",1,true),GameTooltip.hint)
+        assert(GameTooltip.hint:find("SecretQty - incomplete, amount unknown",1,true),GameTooltip.hint)
+        assert(GameTooltip.hint:find("SecretReq - incomplete, amount unknown",1,true),GameTooltip.hint)
+        assert(not GameTooltip.hint:find("SecretCriterion",1,true))
+        guide.scripts.OnLeave()
+        Enum,C_ContentTracking,GetAchievementInfo,GetAchievementNumCriteria,GetAchievementCriteriaInfo,issecretvalue=
+            oldEnum,oldTrack,oldInfo,oldNum,oldCrit,oldSecret
     end
     hide:click()
     C_Container,C_Item.GetItemInfo,GetInventoryItemID=savedBags,savedInfo,savedWorn

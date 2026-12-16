@@ -429,7 +429,7 @@ pub fn verify_forever_capture_fixture(
             ContentTrackingType={Achievement=2}}
         BankFrame={IsShown=function() return bankOpen end}
         C_Bank={
-            CanViewBank=function(kind) return kind==0 or accountVisible end,
+            CanViewBank=function(kind) return bankOpen and (kind==0 or accountVisible) end,
             FetchNumPurchasedBankTabs=function(kind) return kind==0 and 1 or 0 end,
             FetchPurchasedBankTabData=function(kind)
                 return kind==0 and {{ID=6,bankType=0}} or {}

@@ -28,6 +28,7 @@ end
 function GetInventoryItemID(_,slot) if slot==8 then return target end end
 function GetInventoryItemLink(_,slot) if slot==8 and target then return "item:"..target end end
 C_Item.GetItemGUID=function(location)
+    assert(C_Item.DoesItemExist(location), "Empty ItemLocation")
     if location=="worn8" then return targetGUID end
     if location=="bag0/1" then return sourceGUID end
     if location=="bag0/2" then return "second" end
@@ -36,7 +37,10 @@ C_Item.GetItemInfoInstant=function(link)
     return tonumber(link:match("item:(%d+)")),nil,nil,"INVTYPE_FEET"
 end
 C_Item.GetItemInfo=function() return "boot",nil,nil,nil,required end
-C_Item.IsBound=function() return bound end
+C_Item.IsBound=function(location)
+    assert(C_Item.DoesItemExist(location), "Empty ItemLocation")
+    return bound
+end
 C_Item.GetItemStats=function(link)
     local new=link=="item:600"
     return {ITEM_MOD_STAMINA_SHORT=new and 4 or 2,RESISTANCE0_NAME=new and 16 or 12}
@@ -176,6 +180,7 @@ do
         return loc=="worn8" or loc=="bag0/1"
     end
     C_Item.GetItemGUID=function(loc)
+        assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
         if loc=="worn1" or loc=="bag0/2" then
             if loc=="worn1" and helmet or loc=="bag0/2" and not helmet then return "helm" end
             return
@@ -219,7 +224,10 @@ do
     assert(not apply.enabled and swaps==0 and labels[3].text:find("step 2",1,true),labels[3].text)
     planInput:SetText(arg[1])
     local originalBound=C_Item.IsBound
-    C_Item.IsBound=function(loc) return loc~="bag0/2" end
+    C_Item.IsBound=function(loc)
+        assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
+        return loc~="bag0/2"
+    end
     match:click()
     assert(not apply.enabled and swaps==0 and labels[3].text:find("Step 2 (Head)",1,true),labels[3].text)
     C_Item.IsBound=originalBound
@@ -231,7 +239,10 @@ do
     match.scripts.OnLeave(match)
     GameTooltip.IsOwned=nil
     assert(labels[5].text:find("2 left",1,true))
-    C_Item.IsBound=function(loc) return loc~="bag0/2" end
+    C_Item.IsBound=function(loc)
+        assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
+        return loc~="bag0/2"
+    end
     apply:click()
     assert(not apply.enabled and swaps==0 and labels[3].text:find("Step 2",1,true))
     C_Item.IsBound=originalBound
@@ -275,7 +286,10 @@ do
         return bag[tonumber(loc:match("^bag0/(%d+)$") or "0")]
     end
     C_Item.DoesItemExist=function(loc) return at(loc)~=nil end
-    C_Item.GetItemGUID=function(loc) return at(loc) and "copy"..at(loc) end
+    C_Item.GetItemGUID=function(loc)
+        assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
+        return "copy"..at(loc)
+    end
     C_Item.GetItemInfoInstant=function(link)
         local n=tonumber(link:match("item:(%d+)"))
         return n,nil,nil,"INVTYPE_"..(n==800 and "FINGER" or n==801 and "TRINKET" or kinds[n-700])
@@ -312,7 +326,10 @@ do
     assert(GameTooltip.hint:find("14. Back",1,true))
     match.scripts.OnLeave(match)
     local guidBefore=C_Item.GetItemGUID
-    C_Item.GetItemGUID=function(loc) return loc=="bag0/14" and "changed" or guidBefore(loc) end
+    C_Item.GetItemGUID=function(loc)
+        assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
+        return loc=="bag0/14" and "changed" or guidBefore(loc)
+    end
     apply:click()
     assert(calls==0 and not apply.enabled and labels[3].text:find("step 14",1,true),labels[3].text)
     C_Item.GetItemGUID=guidBefore
@@ -341,7 +358,10 @@ do
         if i==10 then
             -- Same item ID and link, but a different copy in the other slot.
             local current=C_Item.GetItemGUID
-            C_Item.GetItemGUID=function(loc) return loc=="worn11" and "other-copy" or current(loc) end
+            C_Item.GetItemGUID=function(loc)
+                assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
+                return loc=="worn11" and "other-copy" or current(loc)
+            end
             apply:click();assert(not apply.enabled and calls==9)
             C_Item.GetItemGUID=current
             match:click();assert(apply.enabled)
@@ -386,6 +406,18 @@ for _,condition in ipairs({"bound","duplicate","cursor","casting","lock","actor"
     actor,sourceGUID,targetGUID="A","source","target"
     bound,duplicate,cursor,casting,locked,required=true,false,nil,nil,false,22
 end
+do
+    local savedExists=C_Item.DoesItemExist
+    local calls=0
+    scan:click(); assert(apply.enabled)
+    C_Item.DoesItemExist=function(loc)
+        if loc=="bag0/1" then calls=calls+1; return calls<=1 end
+        return savedExists(loc)
+    end
+    apply:click()
+    C_Item.DoesItemExist=savedExists
+    assert(effects==0 and not apply.enabled and calls>=2 and labels[3].text:find("Gear or player changed",1,true),labels[3].text)
+end
 hidden=true; scan:click(); assert(not apply.enabled); hidden=false
 target=nil; scan:click(); assert(not apply.enabled); target=500
 local count=C_Item.GetItemCount
@@ -404,9 +436,12 @@ targetLock=true; scan:click(); assert(AO.lastGearReview.status=="outcome_unknown
 targetLock=false; level=23
 scan:click(); assert(effects==1 and AO.lastGearReview.status=="confirmed")
 scan:click(); assert(not apply.enabled and effects==1)
-source,target,sourceGUID,targetGUID,swap=600,nil,"fresh",nil,true
+source,target,sourceGUID,targetGUID,swap=600,nil,"fresh",nil,false
 scan:click(); assert(apply.enabled)
 apply:click()
+assert(effects==2 and AO.lastGearReview.status=="outcome_unknown" and not apply.enabled)
+complete()
+scan:click()
 assert(effects==2 and AO.lastGearReview.status=="confirmed" and not apply.enabled)
 
 -- No off-hand recommendation if the existing main hand cannot be identified.
@@ -428,6 +463,7 @@ C_Item.DoesItemExist=function(loc)
     return true
 end
 C_Item.GetItemGUID=function(loc)
+    assert(C_Item.DoesItemExist(loc), "Empty ItemLocation")
     if loc=="worn16" then return "main" end
     if loc=="worn17" and unseen then return "unseen" end
     if loc=="bag0/1" then return "source" end

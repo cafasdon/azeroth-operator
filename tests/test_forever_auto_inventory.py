@@ -28,7 +28,8 @@ class InventoryRefresh(unittest.TestCase):
             toc=(stage/'AzerothOperator.toc').read_text()
             self.assertIn('## SavedVariablesPerCharacter: AzerothOperatorAutoStart\n',toc)
             self.assertIn('## SavedVariables: AzerothOperatorExport\n',toc)
-            self.assertNotIn(b'AzerothOperatorAutoStart',render_entries('forever','live',16000,'test')['AzerothOperator.toc'])
+            with self.assertRaises(ValueError):
+                render_entries('forever','live',16000,'test')
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
             observer=subprocess.run([str(lua),str(ROOT/'tests/forever_fight_events.lua')],
@@ -174,7 +175,7 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(visits[-1][1][25],[dict(slot=1,price=75,size=3)])
             self.assertFalse(split_store(shops,mana_snapshot,1735689600,export_mark=alt_mark)[1])
             self.assertFalse(split_store(shops,dict(mana_snapshot,captured_at='stale'),1735689600,export_mark=mark)[1])
-            self.assertFalse(split_store(shops,mana_snapshot,1735689599,export_mark=mark)[1])
+            self.assertFalse(split_store(shops,mana_snapshot,1735689299,export_mark=mark)[1])
             self.assertFalse(split_store(shops+b'print(1)',mana_snapshot,1735689600,export_mark=mark)[1])
             from tools.spell_gear import read_rewards, reward_choices
             saved=stage/'reward-export.lua'

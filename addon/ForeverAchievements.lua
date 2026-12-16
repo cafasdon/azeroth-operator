@@ -2,12 +2,16 @@
 local _, AO = ...
 if AO.family~="forever" or AO.variant~="live" or AO.interface~=16001 then return end
 
+local function visible(v)
+    return not issecretvalue or not issecretvalue(v)
+end
+
 local function uint(n,limit)
-    return type(n)=="number" and n>=0 and n<=limit and n%1==0
+    return visible(n) and type(n)=="number" and n>=0 and n<=limit and n%1==0
 end
 
 local function plain(text,fallback)
-    if type(text)~="string" or not text:find("%S") then return fallback end
+    if not visible(text) or type(text)~="string" or not text:find("%S") then return fallback end
     return (text:gsub("[|%c]"," "))
 end
 
@@ -47,7 +51,7 @@ local function tracked()
     local kind=Enum.ContentTrackingType.Achievement
     assert(kind~=nil)
     local ids=C_ContentTracking.GetTrackedIDs(kind)
-    assert(type(ids)=="table" and #ids<=32)
+    assert(visible(ids) and type(ids)=="table" and #ids<=32)
     local seen,count={},0
     for index,id in pairs(ids) do
         assert(uint(index,#ids) and index>0 and uint(id,4294967295) and id>0 and not seen[id])
@@ -64,10 +68,11 @@ local function objectives(id)
     local rows={}
     for i=1,count do
         local read,text,_,done,quantity,required=pcall(GetAchievementCriteriaInfo,id,i)
-        if not read or done~=true then
+        local doneKnown=read and visible(done)
+        if not doneKnown or done~=true then
             local title=read and plain(text) or nil
             title=title or ("Criterion "..i.." (name unavailable)")
-            if not read or done~=false then
+            if not doneKnown or done~=false then
                 rows[#rows+1]=title.." - status unknown"
             elseif uint(quantity,4294967295) and uint(required,4294967295) and quantity<required then
                 rows[#rows+1]=title.." - "..quantity.."/"..required.." ("..(required-quantity).." left)"
@@ -81,6 +86,7 @@ local function objectives(id)
 end
 
 local function status(value,yes,no)
+    if not visible(value) then return "unknown" end
     if value==true then return yes end
     if value==false then return no end
     return "unknown"
@@ -88,13 +94,13 @@ end
 
 local function details(id)
     local ok,actual,name,_,done,_,_,_,desc,_,_,_,guild,earned=pcall(GetAchievementInfo,id)
-    if not ok or actual~=id then return "Achievement #"..id, "Details unavailable.", {} end
+    if not ok or not visible(actual) or actual~=id then return "Achievement #"..id, "Details unavailable.", {} end
     local title=plain(name,"Achievement #"..id)
     local summary=plain(desc,"Description unavailable.")
     summary=summary.."\nAchievement: "..status(done,"complete","incomplete")
-    if guild==false then
+    if visible(guild) and guild==false then
         summary=summary.."   Character credit: "..status(earned,"yes","no")
-    elseif guild==true then
+    elseif visible(guild) and guild==true then
         summary=summary.." (guild)"
     end
     return title,summary,objectives(id)

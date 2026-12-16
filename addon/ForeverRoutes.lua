@@ -5,10 +5,10 @@ if AO.family~="forever" or AO.variant~="live" or AO.interface~=16001 then return
 local function questKeys(keys,named)
     local checks,seen={},{}
     for token in (keys.."+"):gmatch("([^+]*)%+") do
-        local tag,id,n=token:match("^([IM])([1-9]%d*):([1-9]%d?)$")
+        local tag,id,n=token:match("^([IMO])([1-9]%d*):([1-9]%d?)$")
         local goal
         if not tag and named then
-            tag,id,n,goal=token:match("^([IM])([1-9]%d*):([1-9]%d?):([1-9]%d*)$")
+            tag,id,n,goal=token:match("^([IMO])([1-9]%d*):([1-9]%d?):([1-9]%d*)$")
             if not goal or #goal>7 or tonumber(n)<2 then return end
         end
         if not tag then
@@ -21,7 +21,7 @@ local function questKeys(keys,named)
         if seen[key] then return end
         seen[key]=true
         checks[#checks+1]={id=tonumber(id),count=tonumber(n),goal=tonumber(goal),
-            kind=tag=="I" and "item" or tag=="M" and "monster" or nil}
+            kind=tag=="I" and "item" or tag=="M" and "monster" or tag=="O" and "object" or nil}
     end
     return checks
 end
@@ -347,16 +347,16 @@ local function complete(row,turned,counts)
 end
 
 local arrivalRadius=8
-local function point(row,index,count,radius)
+local function point(row,index,count,radius,clearRadius)
     if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end
     if row.checklist then return "This list has no map points." end
     local title=("AO %d/%d - %s"):format(index,count,row.label)
     local uid=TomTom:AddWaypoint(row.map,row.x,row.y,
         {title=title,from="Azeroth Operator",persistent=false,crazy=false,silent=true,
-         arrivaldistance=radius,cleardistance=radius})
+         arrivaldistance=radius,cleardistance=clearRadius~=nil and clearRadius or radius})
     if not uid then return "TomTom did not confirm a pin." end
     if type(TomTom.SetCrazyArrow)=="function" then
-        TomTom:SetCrazyArrow(uid,radius or uid.arrivaldistance,title)
+        TomTom:SetCrazyArrow(uid,radius or (type(uid)=="table" and uid.arrivaldistance or nil),title)
         return "Sent stop "..index.." to TomTom. Check the arrow.",true
     end
     return "Pin added. TomTom arrow unavailable."
@@ -400,8 +400,9 @@ local function openBook(panel,button,height,launcher)
     local heading=line(-310,"GameFontNormal","Coming up")
     local upcoming=line(-334,"GameFontHighlightSmall","")
     local state=line(78-height,"GameFontHighlightSmall","")
-    local progress=launcher:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    progress:SetPoint("TOP",launcher,"BOTTOM",0,-2)
+    local anchor=type(launcher)=="function" and launcher() or launcher
+    local progress=anchor:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    progress:SetPoint("TOP",anchor,"BOTTOM",0,-2)
     local rows,index,back,nextStop,send,follow
     local following,turned,watching=false,{},false
     local counts,more,page,shopIndex,shopOpen
@@ -525,7 +526,7 @@ local function openBook(panel,button,height,launcher)
                 markers[i]=marker
             end
             marker.plate:SetColorTexture(i==index and 0.65 or 0.08,0.08,0.05,0.95)
-            if pins:AddWorldMapIconMap(markers,marker,row.map,row.x,row.y,3) then placed=placed+1 end
+            if pins:AddWorldMapIconMap(markers,marker,row.map,row.x,row.y,3)~=false then placed=placed+1 end
         end
         return placed
     end
@@ -546,7 +547,7 @@ local function openBook(panel,button,height,launcher)
             end
         end)
         local success,count=pcall(drawRoute)
-        if not success then clearMap();count=0 end
+        if not success or count==0 then clearMap();count=0 end
         feedback:SetText(count==0 and "Map opened without pins. Enable TomTom and reload." or
             ("Map pins: %d/%d. Clear removes route numbers."):format(count,#rows))
         if count==#rows then book:Hide();panel:Hide() end
@@ -614,8 +615,39 @@ local function openBook(panel,button,height,launcher)
                 end
             end
         end
-        local ok,message,sent=pcall(point,rows[index],index,#rows,
-            following and not rows[index].checks and arrivalRadius or nil)
+        local function radiusNow()
+            local mounted = type(IsMounted)=="function" and IsMounted()
+            return (not issecretvalue or not issecretvalue(mounted)) and mounted==true and 10 or arrivalRadius
+        end
+        local radius=following and not rows[index].checks and radiusNow() or nil
+        local clearRadius=radius
+        if radius then
+            local ok,near=pcall(function()
+                local hbd=LibStub and LibStub("HereBeDragons-2.0",true)
+                if type(hbd)~="table" or type(hbd.GetZoneDistance)~="function" then return false end
+                local row=rows[index]
+                if type(hbd.GetPlayerZonePosition)=="function" then
+                    local px,py,pmap=hbd:GetPlayerZonePosition()
+                    if (not issecretvalue or not issecretvalue(px) and not issecretvalue(py) and not issecretvalue(pmap))
+                        and type(px)=="number" and type(py)=="number" and pmap==row.map then
+                        local d=hbd:GetZoneDistance(pmap,px,py,row.map,row.x,row.y)
+                        if (not issecretvalue or not issecretvalue(d)) and type(d)=="number" and d>=0 and d<=radius then
+                            return true
+                        end
+                    end
+                end
+                local prev=rows[index-1]
+                if prev and prev.map==row.map then
+                    local d=hbd:GetZoneDistance(prev.map,prev.x,prev.y,row.map,row.x,row.y)
+                    if (not issecretvalue or not issecretvalue(d)) and type(d)=="number" and d>=0 then
+                        return d<=radius
+                    end
+                end
+                return false
+            end)
+            if ok and near then clearRadius=0 end
+        end
+        local ok,message,sent=pcall(point,rows[index],index,#rows,radius,clearRadius)
         if not ok or not sent then following=false end
         preview(ok and message or "TomTom unavailable. Check the map and retry.")
     end
@@ -637,7 +669,8 @@ local function openBook(panel,button,height,launcher)
             preview("Arrival unavailable. Check TomTom and HereBeDragons or use Point.")
         end
         local function sample()
-            local hbd=LibStub("HereBeDragons-2.0",true)
+            local hbd=LibStub and LibStub("HereBeDragons-2.0",true)
+            assert(type(hbd)=="table" and type(hbd.GetPlayerZonePosition)=="function" and type(hbd.GetZoneDistance)=="function")
             local x,y,map=hbd:GetPlayerZonePosition()
             local function valid(v)
                 return (not issecretvalue or not issecretvalue(v)) and type(v)=="number" and v>=0 and v<=1
@@ -646,17 +679,28 @@ local function openBook(panel,button,height,launcher)
             if not valid(x) or not valid(y) or (issecretvalue and issecretvalue(map)) or map~=row.map then return end
             local function distance(a,b)
                 local d=hbd:GetZoneDistance(map,x,y,map,a,b)
+                if (not issecretvalue or not issecretvalue(d)) and d==nil then return nil end
                 assert((not issecretvalue or not issecretvalue(d)) and type(d)=="number" and d>=0)
                 return d
             end
-            if distance(row.x,row.y)>arrivalRadius then return end
-            -- Do not consume a cluster of nearby stops while standing still.
-            if last and last.map==map and distance(last.x,last.y)<2 then return end
-            last={x=x,y=y,map=map}
+            local mounted = type(IsMounted)=="function" and IsMounted()
+            local r = (not issecretvalue or not issecretvalue(mounted)) and mounted==true and 10 or arrivalRadius
+            local dist=distance(row.x,row.y)
+            if not dist or dist>r then return end
+            -- Do not consume a cluster of nearby stops while standing still after triggering a stop.
+            if last and last.map==map then
+                local moved=distance(last.px,last.py)
+                if not moved then return end
+                if moved<2 then
+                    local fromPrevStop=distance(last.sx,last.sy)
+                    if not (dist<2 and fromPrevStop and fromPrevStop>=2) then return end
+                end
+            end
+            last={px=x,py=y,sx=row.x,sy=row.y,map=map}
             return true
         end
         local function schedule(callback)
-            if following and (not C_Timer or not pcall(C_Timer.After,1,callback)) then pause() end
+            if following and (not C_Timer or not pcall(C_Timer.After,0.3,callback)) then pause() end
         end
         local function tick()
             if token~=arrivalToken or not following or not rows or rows[1].checks then return end
@@ -675,7 +719,11 @@ local function openBook(panel,button,height,launcher)
             end
             schedule(tick)
         end
-        if not C_Timer or type(C_Timer.After)~="function" or not LibStub then pause();return end
+        local okHbd,hbd=pcall(function() return LibStub and LibStub("HereBeDragons-2.0",true) end)
+        if not C_Timer or type(C_Timer.After)~="function" or not okHbd or type(hbd)~="table"
+            or type(hbd.GetPlayerZonePosition)~="function" or type(hbd.GetZoneDistance)~="function" then
+            pause();return
+        end
         dispatch()
         schedule(tick)
     end

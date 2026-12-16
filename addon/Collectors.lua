@@ -1437,13 +1437,13 @@ AO.collectors.bag_item_cooldowns = function(bags)
 end
 
 local function bankItems(kind)
-    assert(BankFrame and BankFrame:IsShown(), "Bank is not open")
-    local bankType=Enum.BankType[kind]
-    assert(bankType~=nil and C_Bank.CanViewBank(bankType), "Bank type unavailable")
+    local bankType=Enum and Enum.BankType and Enum.BankType[kind]
+    assert(bankType~=nil and C_Bank and type(C_Bank.CanViewBank)=="function"
+        and C_Bank.CanViewBank(bankType)==true, "Bank is not open")
     local count=C_Bank.FetchNumPurchasedBankTabs(bankType)
     local tabs=C_Bank.FetchPurchasedBankTabData(bankType)
-    assert(type(count)=="number" and count>=0 and count<=64 and #tabs==count, "Bank tabs not loaded")
-    assert(kind~="Character" or count>0, "Character bank tabs not loaded")
+    assert(type(count)=="number" and count%1==0 and count>=0 and count<=64
+        and type(tabs)=="table" and #tabs==count, "Bank tabs not loaded")
     local containers={}
     for _,tab in ipairs(tabs) do
         local bag=tab.ID
@@ -2326,7 +2326,7 @@ AO.collectors.mail_attachments = function()
     end
     return result
 end
-AO.collectors.profession_spells = function()
+local function readProfessionSpells(doubleCheck)
     local api=C_TradeSkillUI
     local page=ProfessionsFrame and ProfessionsFrame.CraftingPage
     assert(AO.family=="forever" and page and page.IsVisible and Professions
@@ -2389,12 +2389,17 @@ AO.collectors.profession_spells = function()
     end
     local profession=context()
     local first=read(profession)
-    local second=read(profession)
-    assert(context()==profession, "Profession context changed")
-    for key in pairs(first) do assert(second[key], "Profession spell list changed") end
-    for key in pairs(second) do assert(first[key], "Profession spell list changed") end
+    if doubleCheck then
+        local second=read(profession)
+        assert(context()==profession, "Profession context changed")
+        for key in pairs(first) do assert(second[key], "Profession spell list changed") end
+        for key in pairs(second) do assert(first[key], "Profession spell list changed") end
+    else
+        assert(context()==profession, "Profession context changed")
+    end
     return {coverage="reported_known_profession_spells",profession_id=profession,entries=first}
 end
+AO.collectors.profession_spells = function() return readProfessionSpells(true) end
 
 AO.collectors.profession_recipe_view = function()
     local api=C_TradeSkillUI
@@ -2562,11 +2567,10 @@ local function recipeCooldown(api,id)
         and first.charges==second.charges and first.max_charges==second.max_charges then return first end
 end
 
-AO.collectors.profession_recipe_materials = function()
+AO.collectors.profession_recipe_materials = function(knownSpells)
     local api=C_TradeSkillUI
     assert(api and api.GetRecipeInfo and api.GetRecipeSchematic and Enum and Enum.TradeskillRecipeType,
         "Recipe material APIs unavailable")
-    local before=AO.collectors.profession_spells()
     local function public(value)
         assert(not issecretvalue or not issecretvalue(value), "Restricted recipe materials")
         return value
@@ -2575,6 +2579,8 @@ AO.collectors.profession_recipe_materials = function()
         value=public(value)
         return type(value)=="number" and value%1==0 and value>=1 and value<=4294967295
     end
+    local before=(type(knownSpells)=="table" and positive(knownSpells.profession_id)
+        and type(knownSpells.entries)=="table") and knownSpells or readProfessionSpells(false)
     local function array(value,maximum)
         value=public(value)
         assert(type(value)=="table" and #value<=maximum, "Recipe material array unavailable")
@@ -2668,7 +2674,7 @@ AO.collectors.profession_recipe_materials = function()
         end
         entries[tostring(id)]=row
     end
-    local after=AO.collectors.profession_spells()
+    local after=readProfessionSpells(false)
     assert(before.profession_id==after.profession_id and equal(before.entries,after.entries),
         "Recipe material context changed")
     return {coverage="reported_known_spell_schematics",profession_id=before.profession_id,entries=entries}
@@ -3930,7 +3936,7 @@ AO.collectors.currency_balances = function()
         return type(value)=="number" and value%1==0 and value>=0 and value<=maximum
     end
     local count=api.GetCurrencyListSize()
-    assert(uint(count,512) and count>0, "Currency rows unavailable")
+    assert(uint(count,512), "Currency rows unavailable")
     local rows={}
     for index=1,count do
         local row=api.GetCurrencyListInfo(index)
@@ -4281,7 +4287,9 @@ if AO.family == "forever" then
         assert(visible(api.Exists(entity)) == true)
         local area, points = only(api.Get(entity,"spawns"))
         local _, point = only(points)
+        assert(QuestieLoader and type(QuestieLoader.ImportModule)=="function")
         local zones = QuestieLoader:ImportModule("ZoneDB")
+        assert(zones and type(zones.GetUiMapIdByAreaId)=="function" and type(zones.GetAreaIdByUiMapId)=="function")
         local map = visible(zones:GetUiMapIdByAreaId(area))
         assert(visible(zones:GetAreaIdByUiMapId(map)) == area)
         local x, y = visible(point[1]), visible(point[2])
@@ -4357,10 +4365,13 @@ if AO.family == "forever" then
                 or questFlag(api,"ReadyForTurnIn",id)~=ready or InCombatLockdown() then
                 return "Quest changed. Check again."
             end
-            local uid=TomTom:AddWaypoint(map,x,y,{title="AO - "..header,from="Azeroth Operator",
+            local title="AO - "..header
+            local uid=TomTom:AddWaypoint(map,x,y,{title=title,from="Azeroth Operator",
                 persistent=false,crazy=false,silent=true})
             if not uid then return "TomTom did not confirm a pin." end
-            if type(TomTom.SetCrazyArrow)=="function" then TomTom:SetCrazyArrow(uid,uid.arrivaldistance,uid.title) end
+            if type(TomTom.SetCrazyArrow)=="function" then
+                TomTom:SetCrazyArrow(uid,type(uid)=="table" and uid.arrivaldistance or nil,title)
+            end
             return "TomTom: Quest #"..id.." - follow the game waypoint."
         end
         local lines={}
@@ -4418,12 +4429,13 @@ if AO.family == "forever" then
         end
         if not best then return "No single mapped turn-in. Check Questie or the desktop route." end
         assert(not InCombatLockdown() and questFlag(api,"ReadyForTurnIn",best.id) and questFlag(api,"IsFailed",best.id)~=true)
+        local title="AO - "..best.title
         local uid=TomTom:AddWaypoint(best.map,best.x,best.y,
-            {title="AO - "..best.title,from="Azeroth Operator",persistent=false,crazy=false,silent=true})
+            {title=title,from="Azeroth Operator",persistent=false,crazy=false,silent=true})
         if not uid then return "TomTom did not confirm a pin." end
         -- AddWaypoint may return a pre-existing pin without selecting it.
         if type(TomTom.SetCrazyArrow)=="function" then
-            TomTom:SetCrazyArrow(uid,uid.arrivaldistance,uid.title)
+            TomTom:SetCrazyArrow(uid,type(uid)=="table" and uid.arrivaldistance or nil,title)
         end
         return "TomTom: "..best.title
     end

@@ -37,9 +37,10 @@ local function json(value, encoded)
 end
 
 local function payloadMark(text)
+    local byte = string.byte
     local a,b,c,d = 17,31,47,61
     for i = 1, #text do
-        local n = text:byte(i)
+        local n = byte(text, i)
         a = (a * 257 + n) % 2147483647
         b = (b * 263 + n) % 2147483629
         c = (c * 269 + n) % 2147483587
@@ -106,18 +107,19 @@ local function questHistory()
     if #ids>0 and not InCombatLockdown() then return table.concat(ids,",") end
 end
 
-local function publishStores()
+local function publishStores(visitsList)
+    local activeVisits = visitsList or shopVisits
     local value = rewardHex
-    if shopVisits and (#shopVisits > 0 or shopOwner.mana or shopOwner.labels or shopOwner.completed) then
+    if activeVisits and (#activeVisits > 0 or shopOwner.mana or shopOwner.labels or shopOwner.completed) then
         local visits = {}
-        for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
+        for i,visit in ipairs(activeVisits) do visits[tostring(i)] = visit end
         local store = {character=shopOwner.character,client=shopOwner.client,
             captured=shopOwner.captured,export=shopOwner.export,visits=visits,mana=shopOwner.mana,
             labels=shopOwner.labels,completed=shopOwner.completed}
         local payload = json(store)
         if #payload>160000 and store.completed then
             store.completed=nil
-            if #shopVisits==0 and not store.mana and not store.labels then
+            if #activeVisits==0 and not store.mana and not store.labels then
                 AzerothOperatorRewardsData=value
                 return
             end
@@ -133,7 +135,8 @@ local function publishStores()
     AzerothOperatorRewardsData = value
 end
 
-local function rememberShop(rows, capturedAt)
+local function rememberShop(rows, capturedAt, targetVisits)
+    local list = targetVisits or shopVisits
     local entries = {}
     for slot,row in pairs(rows) do
         if row.item_id then
@@ -150,11 +153,11 @@ local function rememberShop(rows, capturedAt)
     if ok and point and (point.x>0 or point.y>0) then
         visit.place={map=point.map_id,x=math.floor(point.x*1000000+0.5),y=math.floor(point.y*1000000+0.5)}
     end
-    if #shopVisits>0 and json(shopVisits[#shopVisits].entries)==json(entries) then
-        shopVisits[#shopVisits] = visit
+    if #list>0 and json(list[#list].entries)==json(entries) then
+        list[#list] = visit
     else
-        table.insert(shopVisits,visit)
-        if #shopVisits>4 then table.remove(shopVisits,1) end
+        table.insert(list,visit)
+        if #list>4 then table.remove(list,1) end
     end
 end
 local function updatePanel()
@@ -225,6 +228,7 @@ local function capture(includeWallet, beforePublish)
         local collector = AO.collectors and AO.collectors[name]
         if collector then
             local input = (name=="pet_care" or name=="bag_item_cooldowns") and sections.bags
+                or name=="profession_recipe_materials" and sections.profession_spells
                 or name=="recipe_item_sources" and sections.profession_recipe_materials or nil
             if name=="quest_giver_references" then input=sections.quests end
             local ok, data = pcall(collector, input)
@@ -247,24 +251,40 @@ local function capture(includeWallet, beforePublish)
     local payload = json(snapshot, encoded)
     assert(#payload <= 4 * 1024 * 1024, "Export too large")
     if beforePublish and beforePublish(snapshot, encoded) == false then return nil end
-    AzerothOperatorExport = payload:gsub('.', hexByte)
-    if AO.family=="forever" and AO.variant=="live" and interface==16001 and AzerothOperatorRewardsReady==true then
-        local ok,result=pcall(AO.RewardSnapshot,snapshot,json,hexByte)
-        rewardHex=ok and result or nil
-        if not shopOwner or shopOwner.character.name~=snapshot.character.name
-            or shopOwner.character.realm~=snapshot.character.realm then shopVisits={} end
-        shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at,export=payloadMark(payload)}
-        if not (sections.player_resources and sections.player_resources.primary_power) then
-            local readable,maximum=pcall(manaLimit)
-            if readable then shopOwner.mana=maximum end
+    local rewardsEnabled = AO.family=="forever" and AO.variant=="live" and interface==16001 and AzerothOperatorRewardsReady==true
+    local exportMark = rewardsEnabled and payloadMark(payload) or nil
+    local hexExport = payload:gsub('.', hexByte)
+    AzerothOperatorExport = hexExport
+    if rewardsEnabled then
+        local rewardsOK = pcall(function()
+            local ok,result=pcall(AO.RewardSnapshot,snapshot,json,hexByte)
+            rewardHex=ok and result or nil
+            if not shopOwner or shopOwner.character.name~=snapshot.character.name
+                or shopOwner.character.realm~=snapshot.character.realm then shopVisits={} end
+            shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at,export=exportMark}
+            if not (sections.player_resources and sections.player_resources.primary_power) then
+                local readable,maximum=pcall(manaLimit)
+                if readable then shopOwner.mana=maximum end
+            end
+            local readable,labels=pcall(AO.AchievementLabels,sections.tracked_achievements)
+            if readable then shopOwner.labels=labels end
+            local historyOK,completed=pcall(questHistory)
+            if historyOK then shopOwner.completed=completed end
+            shopCapture=AzerothOperatorExport
+            local candidate={}
+            for i,visit in ipairs(shopVisits or {}) do candidate[i]=visit end
+            if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt,candidate) end
+            if pcall(publishStores,candidate) then
+                shopVisits=candidate
+            elseif not pcall(publishStores,shopVisits) then
+                shopVisits={}
+                AzerothOperatorRewardsData=rewardHex
+            end
+        end)
+        if not rewardsOK then
+            shopOwner,shopVisits,shopCapture,rewardHex=nil,nil,nil,nil
+            AzerothOperatorRewardsData=nil
         end
-        local readable,labels=pcall(AO.AchievementLabels,sections.tracked_achievements)
-        if readable then shopOwner.labels=labels end
-        local historyOK,completed=pcall(questHistory)
-        if historyOK then shopOwner.completed=completed end
-        shopCapture=AzerothOperatorExport
-        if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt) end
-        if not pcall(publishStores) then AzerothOperatorRewardsData=rewardHex end
     else
         shopOwner,shopVisits,shopCapture=nil,nil,nil
     end
@@ -358,15 +378,26 @@ if AO.family == "forever" then
         local result = capture(false, function(snapshot, encoded)
             checkInventory(state, snapshot)
             local s = snapshot.sections
-            signature = {bags=encoded[s.bags], gear=encoded[s.equipment], capacity=encoded[s.bag_capacity]}
+            local hasChar, hasAcct = s.character_bank ~= nil, s.account_bank ~= nil
+            local banks = hasChar and (hasAcct and "Both" or "Character")
+                or (hasAcct and "Account" or nil)
+            signature = {bags=encoded[s.bags], gear=encoded[s.equipment], capacity=encoded[s.bag_capacity],
+                banks=banks, char=hasChar, acct=hasAcct}
             local previous = state.banked
-            if next(s.character_bank or {}) or next(s.account_bank or {}) then return true end
+            local unchanged = previous and not state.turnedIn and previous.bags == signature.bags
+                and previous.gear == signature.gear and previous.capacity == signature.capacity
+            if banks then
+                if previous and ((previous.char and not hasChar) or (previous.acct and not hasAcct)) then
+                    assert(not bankOnly, "Incomplete bank capture")
+                    if unchanged then return false end
+                end
+                return true
+            end
             -- Opening the bank alone never replaces an export with a bankless one.
             assert(not bankOnly, "No readable bank tabs")
             -- Closing a bank can coincide with a bag notification. Preserve the
             -- whole prior export if all three carried sections are identical.
-            if previous and not state.turnedIn and previous.bags == signature.bags and previous.gear == signature.gear
-                and previous.capacity == signature.capacity then return false end
+            if unchanged then return false end
             signature = nil
         end)
         if not result then return end
@@ -415,8 +446,11 @@ if AO.family == "forever" then
                         assert(state.name==UnitName("player") and state.realm==GetRealmName())
                         local stock=AO.collectors.merchant_stock()
                         assert(json(stock)==json(AO.collectors.merchant_stock()))
-                        rememberShop(stock)
-                        publishStores()
+                        local candidate={}
+                        for i,visit in ipairs(shopVisits or {}) do candidate[i]=visit end
+                        rememberShop(stock,nil,candidate)
+                        publishStores(candidate)
+                        shopVisits=candidate
                         updatePanel()
                     end)
                 end)
@@ -635,19 +669,13 @@ if AO.family == "forever" then
         end)
         local close = button(panel, -296 - extra - guideSpace, "Close", "Hide this menu.", function() end)
         close:SetScript("OnClick", function() panel:Hide() end)
-        local launcher = button(UIParent, -175, "Azeroth", "Click to open your companion. Drag to move.", function()
-            if panel:IsShown() then panel:Hide() else panel:Show() end
-        end)
-        launcher:SetSize(112, 27)
-        launcher:ClearAllPoints()
-        launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
-        movable(launcher)
+        local launcher
         local planRow
         if AO.GearPanel then planRow=AO.GearPanel(panel,button,label,feedback) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte,function() forget("Fights") end)
         if planRow then planRow(-394-guideSpace) end
-        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,launcher) end
+        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,function() return launcher end) end
         local play
         if meter then
             play = button(panel, -432, "Start bags + fights",
@@ -761,6 +789,13 @@ if AO.family == "forever" then
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")
         end
         updatePanel()
+        launcher = button(UIParent, -175, "Azeroth", "Click to open your companion. Drag to move.", function()
+            if panel:IsShown() then panel:Hide() else panel:Show() end
+        end)
+        launcher:SetSize(112, 27)
+        launcher:ClearAllPoints()
+        launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
+        movable(launcher)
     end
     pcall(function()
         if not InCombatLockdown() then return createPanel() end

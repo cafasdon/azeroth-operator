@@ -95,8 +95,25 @@ function CreateFrame(kind,_,parent)
     if kind=="Button" then buttons[#buttons+1]=f elseif kind=="EditBox" then planInput=f elseif parent==UIParent then panel=f end
     return f
 end
+local realNextTurnIn=AO.NextTurnIn
 AO.NextTurnIn=nil
 combat=arg[3]=="combat-reload"
+if not combat then
+    local origCF,origSlash=CreateFrame,SlashCmdList
+    local orphan=0
+    SlashCmdList={}
+    function CreateFrame(kind,_,parent)
+        local f=widget()
+        if kind=="Button" and parent==UIParent then orphan=orphan+1 end
+        return f
+    end
+    local brokenAO={family="forever",variant="live",interface=16001,
+        GearPanel=function() error("simulated partial panel error") end}
+    assert(loadfile("Core.lua"))("AzerothOperator",brokenAO)
+    assert(orphan==0)
+    CreateFrame,SlashCmdList=origCF,origSlash
+    buttons,labels,plates,events={},{},{},{}
+end
 assert(loadfile("Core.lua"))("AzerothOperator", AO)
 if combat then
     assert(#buttons==0)
@@ -106,10 +123,13 @@ if combat then
     combat=false
     fire("PLAYER_REGEN_ENABLED")
     tick()
-    assert(buttons[20].text=="Auto: Bags" and events.BAG_UPDATE_DELAYED and wallet==0)
+    assert(buttons[19].text=="Auto: Bags" and buttons[20].text=="Azeroth" and events.BAG_UPDATE_DELAYED and wallet==0)
     assert(AzerothOperatorExport and buttons[1].text=="Stop inventory refresh")
     return
 end
+assert(buttons[19].text=="Remember" and buttons[20].text=="Azeroth")
+-- Re-index launcher to slot 7 so downstream read-only fragments keep fixed indices.
+table.insert(buttons,7,table.remove(buttons))
 fire("PLAYER_ENTERING_WORLD")
 local refresh,manual,includeWallet,route,paste,close,launcher=unpack(buttons)
 local remember=assert(buttons[20])
@@ -175,11 +195,12 @@ do
         GetNextWaypoint=function() return 1411,x,0.75 end,
         GetNextWaypointText=function() return "Cross the bridge" end
     }
+    local arrowDist,arrowTitle
     TomTom={AddWaypoint=function(_,map,a,b,opts)
         assert(map==1411 and a==.25 and b==.75 and not opts.persistent and not opts.crazy)
         pins=pins+1
-        return {title=opts.title,arrivaldistance=10}
-    end,SetCrazyArrow=function() arrows=arrows+1 end}
+        return {title="Stale title",arrivaldistance=10}
+    end,SetCrazyArrow=function(_,_,dist,title) arrowDist,arrowTitle=dist,title; arrows=arrows+1 end}
     local function hover()
         help.scripts.OnEnter(help)
         assert(GameTooltip.shown)
@@ -190,7 +211,7 @@ do
     assert(body:find("70 s") and body:find("1g 4s 8c") and body:find("Cross the bridge"))
     assert(pins==0 and GameTooltip.text:find("Missing pages"))
     help:click()
-    assert(pins==1 and arrows==1)
+    assert(pins==1 and arrows==1 and arrowDist==10 and arrowTitle=="AO - Quest #126 - Missing pages")
     x=.26; help:click()
     assert(labels[3].text:find("Quest changed"))
     x=.25; id=127; help:click()
@@ -213,6 +234,10 @@ do
     assert(hover():find("outside combat"))
     combat=false; hover(); help.scripts.OnLeave(help); help:click()
     assert(not GameTooltip.shown and pins==1 and arrows==1)
+    TomTom.AddWaypoint=function() return true end
+    hover(); help:click()
+    assert(arrows==2 and arrowDist==nil and arrowTitle=="AO - Quest #126 - Missing pages")
+    help.scripts.OnLeave(help)
     C_QuestLog,TomTom=oldApi,oldTom
 end
 do
@@ -370,13 +395,25 @@ do
         id=20+i
         fire("MERCHANT_SHOW");fire("MERCHANT_UPDATE");tick()
     end
-    C_Map=oldMap
     assert(AzerothOperatorExport==shopExport and wallet==0)
     assert(labels[2].text:find("Shops: 4",1,true),labels[2].text)
     local observed=assert(AzerothOperatorRewardsData)
     local output=assert(io.open("shops.lua","wb"))
     output:write('AzerothOperatorRewardsData = "'..observed..'"')
     output:close()
+    local oldStock=AO.collectors.merchant_stock
+    local huge={}
+    for slot=1,4500 do
+        huge[tostring(slot)]={item_id=10000+slot,available=-1,extended_cost=false,bundle_size=1,price_copper=75}
+    end
+    AO.collectors.merchant_stock=function() return huge end
+    fire("MERCHANT_SHOW");tick()
+    AO.collectors.merchant_stock=oldStock
+    assert(AzerothOperatorRewardsData==observed)
+    id=25
+    fire("MERCHANT_SHOW");tick()
+    assert(AzerothOperatorRewardsData==observed and labels[2].text:find("Shops: 4",1,true))
+    C_Map=oldMap
     id=88
     fire("MERCHANT_UPDATE");combat=true;tick();combat=false
     assert(AzerothOperatorRewardsData==observed)
@@ -390,14 +427,17 @@ do
 end
 -- Test the event without bag or equipment updates. Exercise the packaged
 -- bank readers, including a slot that is still locked during a transfer.
-local bankShown,bankLocked,accountVisible,accountEmpty=false,false,false,false
-BankFrame={IsShown=function() return bankShown end}
+local bankShown,bankFrameShown,bankLocked,accountVisible,accountEmpty,charEmpty=false,false,false,false,false,false
+BankFrame={IsShown=function() return bankFrameShown end}
 Enum={BankType={Character=0,Account=2}}
 C_Bank={
-    CanViewBank=function(k) return k==0 or accountVisible end,
-    FetchNumPurchasedBankTabs=function(k) return k==2 and accountEmpty and 0 or 1 end,
+    CanViewBank=function(k) return bankShown and (k==0 or accountVisible) end,
+    FetchNumPurchasedBankTabs=function(k)
+        if k==0 and charEmpty then return 0 end
+        return k==2 and accountEmpty and 0 or 1
+    end,
     FetchPurchasedBankTabData=function(k)
-        if k==2 and accountEmpty then return {} end
+        if (k==0 and charEmpty) or (k==2 and accountEmpty) then return {} end
         return {{ID=k==0 and 7 or 8,bankType=k}}
     end,
 }
@@ -444,6 +484,19 @@ fire("BAG_UPDATE_DELAYED"); fire("BANKFRAME_OPENED"); tick()
 assert(AzerothOperatorExport==bothBanks)
 fire("BAG_UPDATE_DELAYED"); tick()
 assert(AzerothOperatorExport==bothBanks)
+-- 0-tab character bank succeeds cleanly when CanViewBank is true (even with BankFrame hidden).
+bankShown,charEmpty=true,true
+local emptyChar=AO.collectors.character_bank()
+assert(type(emptyChar)=="table" and not next(emptyChar))
+charEmpty=false
+-- Partial bank capture must never overwrite Both when bankOnly or carried items are unchanged.
+bankShown,accountVisible=true,false
+fire("BANKFRAME_OPENED"); tick()
+assert(AzerothOperatorExport==bothBanks and labels[2].text:find("Banks: Both")
+    and labels[2].text:find("|cffff6060Incomplete|r",1,true))
+fire("BAG_UPDATE_DELAYED"); tick()
+assert(AzerothOperatorExport==bothBanks and labels[2].text:find("Banks: Both"))
+bankShown,accountVisible=false,true
 -- A turn-in changes the quest log even when carried items stay the same.
 do
     local oldApi=C_QuestLog
@@ -613,5 +666,58 @@ do
     assert(not next(events) and not AzerothOperatorAutoStart)
     CreateFrame,C_Item.DoesItemExist=original,exists
     AzerothOperatorMeterReady,CombatLogGetCurrentEventInfo,UnitAffectingCombat=nil,nil,nil
+end
+do
+    local oldCur=C_CurrencyInfo
+    C_CurrencyInfo={GetCurrencyListSize=function() return 0 end,GetCurrencyListInfo=function() error("should not read") end}
+    local cur=AO.collectors.currency_balances()
+    assert(cur.coverage=="visible_currency_ids_only" and type(cur.entries)=="table" and not next(cur.entries))
+    C_CurrencyInfo=oldCur
+end
+do
+    local oldFrame,oldProf,oldTrade,oldEnum=ProfessionsFrame,Professions,C_TradeSkillUI,Enum
+    local spellReads=0
+    Enum={TradeskillRecipeType={Item=1,Enchant=2}}
+    ProfessionsFrame={CraftingPage={IsVisible=function() return true end,SchematicForm={}}}
+    Professions={InLocalCraftingMode=function() return true end,
+        IsViewingExternalCraftingList=function() return false end,
+        GetProfessionInfo=function() return {professionID=164} end}
+    C_TradeSkillUI={IsNPCCrafting=function() return false end,IsDataSourceChanging=function() return false end,
+        GetProfessionSpells=function() spellReads=spellReads+1; return {2675} end,
+        GetRecipeInfo=function(id) return {recipeID=id,learned=true} end,
+        GetRecipeSchematic=function(id)
+            return {recipeID=id,isRecraft=false,recipeType=1,
+                reagentSlotSchematics={{required=true,reagents={{itemID=2840}},variableQuantities={},quantityRequired=5}}}
+        end}
+    local sp=AO.collectors.profession_spells()
+    assert(spellReads==2)
+    local mats=AO.collectors.profession_recipe_materials(sp)
+    assert(spellReads==3 and mats.entries["2675"].reagents["2840"]==5)
+    local standalone=AO.collectors.profession_recipe_materials()
+    assert(spellReads==5 and standalone.entries["2675"].reagents["2840"]==5)
+    ProfessionsFrame,Professions,C_TradeSkillUI,Enum=oldFrame,oldProf,oldTrade,oldEnum
+end
+do
+    local oldQL,oldTom,oldDB,oldLoader=C_QuestLog,TomTom,LibQuestieDB,QuestieLoader
+    C_QuestLog={
+        GetNumQuestLogEntries=function() return 1 end,
+        GetInfo=function() return {isHeader=false,questID=1,title="Quest 1"} end,
+        ReadyForTurnIn=function() return true end,IsFailed=function() return false end,
+    }
+    LibQuestieDB={
+        RequireContract=function(n) return n==1 end,
+        ModeIndicator={GetStatus=function() return {mode="source",expansion="Forever",contractVersion=4} end},
+        Quest={Exists=function() return true end,Get=function(_,k) if k=="finishedBy" then return {{1},{}} end end},
+        Npc={Exists=function() return true end,Get=function(_,k) assert(k=="spawns"); return {[331]={{20,42,0}}} end},
+    }
+    local gotUid,gotDist,gotTitle
+    TomTom={AddWaypoint=function() return true end,
+        SetCrazyArrow=function(_,uid,dist,title) gotUid,gotDist,gotTitle=uid,dist,title end}
+    QuestieLoader=nil
+    assert(realNextTurnIn():find("No single",1,true))
+    local zones={GetUiMapIdByAreaId=function() return 1440 end,GetAreaIdByUiMapId=function() return 331 end}
+    QuestieLoader={ImportModule=function(_,key) assert(key=="ZoneDB"); return zones end}
+    assert(realNextTurnIn()=="TomTom: Quest 1" and gotUid==true and gotDist==nil and gotTitle=="AO - Quest 1")
+    C_QuestLog,TomTom,LibQuestieDB,QuestieLoader=oldQL,oldTom,oldDB,oldLoader
 end
 io.write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')
