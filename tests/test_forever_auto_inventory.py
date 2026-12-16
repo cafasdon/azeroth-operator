@@ -106,49 +106,94 @@ class InventoryRefresh(unittest.TestCase):
             parsed = subprocess.run([str(binary),'decode-export',str(export)],capture_output=True,timeout=10)
             self.assertEqual(parsed.returncode,0,parsed.stderr)
             snapshot = json.loads(parsed.stdout)
-            from tools.desk_crafts import split_store
+            from tools.desk_crafts import read_export_mark, split_store
+            final_mark=read_export_mark(export,snapshot)
+            self.assertRegex(final_mark or '',r'^[a-f0-9]{32}$')
+            mana_export=stage/'mana-export.lua'
+            mana_parsed=subprocess.run([str(binary),'decode-export',str(mana_export)],capture_output=True,timeout=10)
+            self.assertEqual(mana_parsed.returncode,0,mana_parsed.stderr)
+            mana_snapshot=json.loads(mana_parsed.stdout)
+            mark=read_export_mark(mana_export,mana_snapshot)
+            self.assertRegex(mark or '',r'^[a-f0-9]{32}$')
+            self.assertNotEqual(mark,final_mark)
+            self.assertIsNone(read_export_mark(mana_export,dict(mana_snapshot,captured_at='stale')))
             mana=(stage/'mana.lua').read_bytes()
-            def resource(raw, owner=snapshot):
+            def resource(raw, owner=mana_snapshot, export_mark=mark):
                 values={}
-                self.assertEqual(split_store(raw,owner,1735689600,resources=values),(b'',[]))
+                self.assertEqual(split_store(raw,owner,1735689600,resources=values,export_mark=export_mark),(b'',[]))
                 return values
             self.assertEqual(resource(mana),{'mana':1472})
+            # Same-second export with different equipment & mana maximum (SIM-MANA-01)
+            alt_export=stage/'mana-alt-export.lua'
+            alt_parsed=subprocess.run([str(binary),'decode-export',str(alt_export)],capture_output=True,timeout=10)
+            self.assertEqual(alt_parsed.returncode,0,alt_parsed.stderr)
+            alt_snapshot=json.loads(alt_parsed.stdout)
+            alt_mark=read_export_mark(alt_export,alt_snapshot)
+            self.assertRegex(alt_mark or '',r'^[a-f0-9]{32}$')
+            self.assertEqual(alt_snapshot['captured_at'],mana_snapshot['captured_at'])
+            self.assertEqual(alt_snapshot['character'],mana_snapshot['character'])
+            self.assertNotEqual(alt_mark,mark)
+            mana_alt=(stage/'mana-alt.lua').read_bytes()
+            self.assertEqual(resource(mana_alt,alt_snapshot,alt_mark),{'mana':1100})
+            self.assertEqual(resource(mana,alt_snapshot,alt_mark),{})
+            self.assertEqual(resource(mana,snapshot,final_mark),{})
+            self.assertEqual(resource(mana_alt,mana_snapshot,mark),{})
+            self.assertEqual(resource(mana,mana_snapshot,None),{})
+            unbound=json.loads(bytes.fromhex(mana.decode().split(':')[1].strip('"')))
+            unbound.pop('export')
+            unbound_raw=b'AzerothOperatorRewardsData = ":'+json.dumps(unbound).encode().hex().encode()+b'"'
+            self.assertEqual(resource(unbound_raw,mana_snapshot,mark),{})
             history=(stage/'history.lua').read_bytes()
             self.assertEqual(resource(history),{'completed':{155,167,4294967295}})
-            self.assertFalse(resource(history,dict(snapshot,captured_at='stale')))
-            self.assertFalse(resource(history,dict(snapshot,character={})))
+            self.assertFalse(resource(history,dict(mana_snapshot,captured_at='stale')))
+            self.assertFalse(resource(history,dict(mana_snapshot,character={})))
             for invalid in ('0','0001','4294967296','-1','167','a','1,'):
                 self.assertFalse(resource(history.replace(b'155'.hex().encode(),invalid.encode().hex().encode())))
+            ach_export=stage/'achievement-export.lua'
+            ach_parsed=subprocess.run([str(binary),'decode-export',str(ach_export)],capture_output=True,timeout=10)
+            self.assertEqual(ach_parsed.returncode,0,ach_parsed.stderr)
+            ach_snapshot=json.loads(ach_parsed.stdout)
+            ach_mark=read_export_mark(ach_export,ach_snapshot)
             tracked=(stage/'achievement.lua').read_bytes()
-            self.assertEqual(resource(tracked),{'mana':1472,'labels':{
+            self.assertEqual(resource(tracked,ach_snapshot,ach_mark),{'mana':1472,'labels':{
                 '101:1':dict(name='Wolf',id=77,kind=0,asset=99)}})
-            self.assertFalse(resource(tracked,dict(snapshot,captured_at='stale')))
-            self.assertFalse(resource(mana,dict(snapshot,captured_at='stale')))
-            self.assertFalse(resource(mana,dict(snapshot,character={})))
+            self.assertFalse(resource(tracked,mana_snapshot,mark))
+            self.assertFalse(resource(tracked,dict(ach_snapshot,captured_at='stale'),ach_mark))
+            self.assertFalse(resource(mana,dict(mana_snapshot,captured_at='stale')))
+            self.assertFalse(resource(mana,dict(mana_snapshot,character={})))
             for kind in (0,1):
-                sections=dict(snapshot['sections'],player_resources={'primary_power':{'power_type':kind}})
-                self.assertFalse(resource(mana,dict(snapshot,sections=sections)))
+                sections=dict(mana_snapshot['sections'],player_resources={'primary_power':{'power_type':kind}})
+                self.assertFalse(resource(mana,dict(mana_snapshot,sections=sections)))
             for value in ('true','-1','0','100001','1.5','"123"'):
                 self.assertFalse(resource(mana.replace(b'1472'.hex().encode(),value.encode().hex().encode())))
             shops=(stage/'shops.lua').read_bytes()
-            empty,visits=split_store(shops,snapshot,1735689600)
+            empty,visits=split_store(shops,mana_snapshot,1735689600,export_mark=mark)
             self.assertEqual(empty,b'')
             self.assertEqual([list(v) for _,v,_ in visits],[[22],[23],[24],[25]])
             self.assertEqual(visits[-1][2],dict(map=84,x=123456,y=780000))
             self.assertEqual(visits[-1][1][25],[dict(slot=1,price=75,size=3)])
-            self.assertFalse(split_store(shops,dict(snapshot,captured_at='stale'),1735689600)[1])
-            self.assertFalse(split_store(shops,snapshot,1735689599)[1])
-            self.assertFalse(split_store(shops+b'print(1)',snapshot,1735689600)[1])
+            self.assertFalse(split_store(shops,mana_snapshot,1735689600,export_mark=alt_mark)[1])
+            self.assertFalse(split_store(shops,dict(mana_snapshot,captured_at='stale'),1735689600,export_mark=mark)[1])
+            self.assertFalse(split_store(shops,mana_snapshot,1735689599,export_mark=mark)[1])
+            self.assertFalse(split_store(shops+b'print(1)',mana_snapshot,1735689600,export_mark=mark)[1])
             from tools.spell_gear import read_rewards, reward_choices
             saved=stage/'reward-export.lua'
             reward=subprocess.run([str(binary),'decode-export',str(saved)],capture_output=True,timeout=10)
             self.assertEqual(reward.returncode,0,reward.stderr)
             capture=json.loads(reward.stdout)
+            reward_mark=read_export_mark(saved,capture)
+            self.assertRegex(reward_mark or '',r'^[a-f0-9]{32}$')
             raw=read_rewards(saved)
             report=reward_choices(capture,raw)
             self.assertIsNotNone(report)
-            combined=raw.rstrip()[:-1]+shops.split(b'"')[1]+b'"'
-            restored,visits=split_store(combined,capture,1735689600)
+            mismatched_combined=raw.rstrip()[:-1]+shops.split(b'"')[1]+b'"'
+            restored_mismatch,visits_mismatch=split_store(mismatched_combined,capture,1735689600,export_mark=reward_mark)
+            self.assertEqual(reward_choices(capture,restored_mismatch),report)
+            self.assertEqual(visits_mismatch,[])
+            shop_obj=json.loads(bytes.fromhex(shops.decode().split(':')[1].strip('"')))
+            shop_obj['export']=reward_mark
+            combined=raw.rstrip()[:-1]+b':'+json.dumps(shop_obj).encode().hex().encode()+b'"'
+            restored,visits=split_store(combined,capture,1735689600,export_mark=reward_mark)
             self.assertEqual(reward_choices(capture,restored),report)
             self.assertEqual(len(visits),4)
             self.assertEqual([(g['options'][0]['choice'],g['options'][0]['power'],g['options'][0]['mana'])

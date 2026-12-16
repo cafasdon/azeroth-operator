@@ -475,8 +475,9 @@ def publish(source,sync):
     quest_json=json.dumps(quests,sort_keys=True,separators=(',',':'))
     now=int(datetime.now(timezone.utc).timestamp())
     stores_raw=spell_gear.read_rewards(source.export)
+    export_mark=desk_crafts.read_export_mark(source.export,snapshot)
     resources={}
-    rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now,resources=resources)
+    rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now,resources=resources,export_mark=export_mark)
     history=quote_history(snapshot,scope,previous,now,visits)
     save_history=bool(history['rows'] or previous) and history!=previous
     encoded=json.dumps(history,sort_keys=True,separators=(',',':'))
@@ -489,6 +490,8 @@ def publish(source,sync):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
     key.update(hashlib.sha256(stores_raw).digest())
+    if export_mark:
+        key.update(export_mark.encode())
     key.update(hashlib.sha256(meter_raw).digest())
     key.update(TEMPLATE.read_bytes())
     try:
@@ -533,6 +536,8 @@ def publish(source,sync):
     page=html(report)
     if spell_gear.read_rewards(source.export)!=stores_raw:
         raise ValueError("Quest choices changed")
+    if desk_crafts.read_export_mark(source.export,snapshot)!=export_mark:
+        raise ValueError("Export changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
     if (reference_state(addons)!=references or atlas_materials.reference(addons)!=atlas

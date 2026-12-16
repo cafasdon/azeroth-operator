@@ -266,13 +266,33 @@ do
     end
     AO.Capture(false)
     local mana=assert(AzerothOperatorRewardsData)
+    local exp0=assert(io.open("mana-export.lua","wb"))
+    exp0:write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')
+    exp0:close()
     local file=assert(io.open("mana.lua","wb"))
     file:write('AzerothOperatorRewardsData = "'..mana..'"')
     file:close()
     do
+        local savedEquipped,savedPower=equipped,UnitPowerMax
+        equipped=702
+        UnitPowerMax=function(unit,kind,raw)
+            assert(unit=="player" and kind==0 and raw==nil)
+            return 1100
+        end
+        AO.Capture(false)
+        local altExport=assert(io.open("mana-alt-export.lua","wb"))
+        altExport:write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')
+        altExport:close()
+        local altMana=assert(io.open("mana-alt.lua","wb"))
+        altMana:write('AzerothOperatorRewardsData = "'..assert(AzerothOperatorRewardsData)..'"')
+        altMana:close()
+        equipped,UnitPowerMax=savedEquipped,savedPower
+    end
+    do
         local original,api=AO.collectors.tracked_achievements,GetAchievementCriteriaInfo
         AO.collectors.tracked_achievements=function()
-            return {entries={["101"]={criteria={
+            return {coverage="tracked_player_achievements_only",entries={["101"]={
+                name="Hunter",points=10,completed=false,earned_by_character=false,account_wide=false,criteria={
                 ["1"]={completed=false,criterion_id=77},["2"]={completed=false,criterion_id=78},
                 ["3"]={completed=true,criterion_id=77},["4"]={completed=false,criterion_id=77}}}}}
         end
@@ -281,6 +301,9 @@ do
             return index==4 and "|unsafe" or "Wolf",0,false,0,1,"Private contributor",0,99,nil,77
         end
         AO.Capture(false)
+        local exp=assert(io.open("achievement-export.lua","wb"))
+        exp:write('AzerothOperatorExport = "'..AzerothOperatorExport..'"\n')
+        exp:close()
         local out=assert(io.open("achievement.lua","wb"))
         out:write('AzerothOperatorRewardsData = "'..AzerothOperatorRewardsData..'"')
         out:close()

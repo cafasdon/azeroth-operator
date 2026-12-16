@@ -216,6 +216,77 @@ class MerchantHistoryTests(unittest.TestCase):
             desk.publish(source,True)
             self.assertIn('"previousOffers":{"10":[',desk.OUTPUT.read_text(encoding='utf8'))
 
+    def test_publish_rejects_same_second_mismatched_mana_in_sim(self):
+        import json
+        captured=desk.datetime.now(desk.timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z')
+        base_client=dict(family='forever',variant='live',build='70938',interface=16001)
+        actor=dict(name='SameSec',realm='Offline')
+        snap_a=dict(schema_version=1,source='addon',captured_at=captured,client=base_client,character=actor,
+                    sections=dict(stats={'level':22,'class':'SHAMAN'},equipment={'16':dict(item_id=700)}))
+        snap_b=dict(schema_version=1,source='addon',captured_at=captured,client=base_client,character=actor,
+                    sections=dict(stats={'level':22,'class':'SHAMAN'},equipment={'16':dict(item_id=702)}))
+        payload_a=json.dumps(snap_a,sort_keys=True,separators=(',',':')).encode()
+        payload_b=json.dumps(snap_b,sort_keys=True,separators=(',',':')).encode()
+        mark_a=desk.desk_crafts.payload_mark(payload_a)
+        mark_b=desk.desk_crafts.payload_mark(payload_b)
+        self.assertNotEqual(mark_a,mark_b)
+        def store_bytes(mark,mana):
+            store=dict(client=base_client,character=actor,captured=captured,export=mark,visits={},mana=mana)
+            return b'AzerothOperatorRewardsData = ":'+json.dumps(store,separators=(',',':')).encode().hex().encode()+b'"\n'
+        seen_mana=[]
+        def fake_build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None,display_mana=None,completed=()):
+            lab=dict(spells=[dict(id=403,name='Lightning Bolt',rank=1)],mana=None)
+            if lab.get('spells') and lab.get('mana') is None and display_mana is not None:
+                lab.update(mana=display_mana,manaSource='display')
+            seen_mana.append((lab.get('mana'),lab.get('manaSource')))
+            return dict(crafts=dict(recipes=[],components=[],offers={}),lab=lab)
+        with TemporaryDirectory(dir=desk.ROOT) as temp:
+            root=Path(temp)/'WTF/Account/ACC/SavedVariables'
+            root.mkdir(parents=True)
+            export_file=root/'AzerothOperator.lua'
+            rewards_file=root/'AzerothOperatorRewards.lua'
+            export_file.write_bytes(b'AzerothOperatorExport = "'+payload_b.hex().encode()+b'"\n')
+            # Mixed same-second files: export B with earlier capture A's mana maximum (1472)
+            rewards_file.write_bytes(store_bytes(mark_a,1472))
+            source=Mock(config={'account_key':'owner'},export=export_file)
+            source.select.return_value=dict(snapshot_id='b'*64,snapshot=snap_b)
+            with patch.object(desk,'OUTPUT',Path(temp)/'out.html'), \
+                    patch.object(desk.refresh_owned,'_private'), \
+                    patch.object(desk,'build',side_effect=fake_build), \
+                    patch.object(desk,'reference_state',return_value=b''), \
+                    patch.object(desk.atlas_materials,'reference',return_value=b''), \
+                    patch.object(desk.fight_meter,'read',return_value=b''), \
+                    patch('builtins.print'):
+                desk.publish(source,True)
+                # Matched same-second files: export B with capture B's mana maximum (1100) rebuilds even with sync=True
+                rewards_file.write_bytes(store_bytes(mark_b,1100))
+                desk.publish(source,True)
+                # TOCTOU: mutating AzerothOperator.lua during build() aborts publication
+                def tamper_build(*args,**kwargs):
+                    export_file.write_bytes(b'AzerothOperatorExport = "'+payload_a.hex().encode()+b'"\n')
+                    return fake_build(*args,**kwargs)
+                with patch.object(desk,'build',side_effect=tamper_build),self.assertRaisesRegex(ValueError,'Export changed'):
+                    desk.publish(source,False)
+                # Tampered AzerothOperator.lua (code injection / extra statement) must fail closed
+                export_file.write_bytes(b'AzerothOperatorExport = "'+payload_b.hex().encode()+b'" print(1)\n')
+                self.assertIsNone(desk.desk_crafts.read_export_mark(export_file,snap_b))
+                # Valid BOM + AzerothOperatorOperations = nil or quoted receipt string still yield exact mark
+                export_file.write_bytes(b'\xef\xbb\xbfAzerothOperatorOperations = nil\nAzerothOperatorExport = "'+payload_b.hex().encode()+b'"\r\n')
+                self.assertEqual(desk.desk_crafts.read_export_mark(export_file,snap_b),mark_b)
+                export_file.write_bytes(b'AzerothOperatorOperations = "'+b'a'*64+b':applied:move;"\nAzerothOperatorExport = "'+payload_b.hex().encode()+b'"\n')
+                self.assertEqual(desk.desk_crafts.read_export_mark(export_file,snap_b),mark_b)
+                # Duplicate AzerothOperatorExport, odd hex, uppercase hex, or non-string captured_at fail closed
+                export_file.write_bytes(b'AzerothOperatorExport = "'+payload_b.hex().encode()+b'"\nAzerothOperatorExport = "'+payload_b.hex().encode()+b'"\n')
+                self.assertIsNone(desk.desk_crafts.read_export_mark(export_file,snap_b))
+                export_file.write_bytes(b'AzerothOperatorExport = "'+payload_b.hex()[:-1].encode()+b'"\n')
+                self.assertIsNone(desk.desk_crafts.read_export_mark(export_file,snap_b))
+                export_file.write_bytes(b'AzerothOperatorExport = "'+payload_b.hex().upper().encode()+b'"\n')
+                self.assertIsNone(desk.desk_crafts.read_export_mark(export_file,snap_b))
+                bad_snap=json.dumps(dict(snap_b,captured_at=123),separators=(',',':')).encode()
+                export_file.write_bytes(b'AzerothOperatorExport = "'+bad_snap.hex().encode()+b'"\n')
+                self.assertIsNone(desk.desk_crafts.read_export_mark(export_file,snap_b))
+        self.assertEqual(seen_mana[:2],[(None,None),(1100,'display')])
+
 
 class QuestComparisonTests(unittest.TestCase):
     def setUp(self):

@@ -15,7 +15,77 @@ def shop_place(place):
         return place
 
 
-def split_store(raw, snapshot, now, *, resources=None):
+WIRE_LIMIT = 4 * 1024 * 1024 * 2 + 32768
+
+
+def payload_mark(data):
+    """Compact 124-bit export-binding digest shared with addon/Core.lua, never authorisation."""
+    a, b, c, d = 17, 31, 47, 61
+    for n in data:
+        a = (a * 257 + n) % 2147483647
+        b = (b * 263 + n) % 2147483629
+        c = (c * 269 + n) % 2147483587
+        d = (d * 271 + n) % 2147483579
+    return f'{a:08x}{b:08x}{c:08x}{d:08x}'
+
+
+def read_export_mark(export_path, snapshot):
+    """Read AzerothOperatorExport as data and return its mark when it matches snapshot."""
+    from datetime import datetime
+    from tools.fight_meter import check, mapping
+    from tools.sync_exports import ordinary
+    try:
+        path = ordinary(export_path)
+        if not path.is_file() or path.stat().st_nlink != 1:
+            return None
+        with path.open('rb') as stream:
+            raw = stream.read(WIRE_LIMIT + 1)
+        check(len(raw) <= WIRE_LIMIT)
+        remaining = raw.decode('utf-8-sig')
+        export_hex = None
+        ops_seen = False
+        while remaining.strip():
+            left, sep, rest = remaining.lstrip().partition('=')
+            check(sep == '=')
+            name = left.strip()
+            rest = rest.lstrip()
+            if name == 'AzerothOperatorOperations' and rest.startswith('nil'):
+                tail = rest[3:]
+                check(not ops_seen and (not tail or tail[0].isspace()))
+                ops_seen = True
+                remaining = tail
+                continue
+            check(rest.startswith('"'))
+            value, quote, tail = rest[1:].partition('"')
+            check(quote == '"' and (not tail or tail[0].isspace()))
+            if name == 'AzerothOperatorExport':
+                check(export_hex is None)
+                export_hex = value
+            elif name == 'AzerothOperatorOperations':
+                check(not ops_seen and len(value) <= 16384)
+                ops_seen = True
+            else:
+                raise ValueError('Unexpected SavedVariables entry')
+            remaining = tail
+        check(export_hex is not None and len(export_hex) % 2 == 0
+              and 2 <= len(export_hex) <= 8 * 1024 * 1024
+              and bool(re.fullmatch(r'[a-f0-9]+', export_hex)))
+        payload = bytes.fromhex(export_hex)
+        def reject_constant(_):
+            raise ValueError('Invalid JSON constant')
+        exported = json.loads(payload.decode('utf-8'), object_pairs_hook=mapping, parse_constant=reject_constant)
+        check(type(exported) is dict and type(exported.get('captured_at')) is str
+              and type(snapshot.get('captured_at')) is str)
+        stamp = datetime.fromisoformat(snapshot['captured_at'].replace('Z', '+00:00'))
+        check(datetime.fromisoformat(exported['captured_at'].replace('Z', '+00:00')) == stamp)
+        check(dict(exported, captured_at=None, unavailable=exported.get('unavailable', {}))
+              == dict(snapshot, captured_at=None, unavailable=snapshot.get('unavailable', {})))
+        return payload_mark(payload)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, UnicodeError):
+        return None
+
+
+def split_store(raw, snapshot, now, *, resources=None, export_mark=None):
     """Read the optional character resource suffix without interpreting SavedVariables as code."""
     from tools.fight_meter import check, integer, mapping
     if b':' not in raw:
@@ -29,11 +99,15 @@ def split_store(raw, snapshot, now, *, resources=None):
         if match[1]:
             rewards=f'AzerothOperatorRewardsData = "{match[1]}"'.encode()
         data=json.loads(bytes.fromhex(match[2]),object_pairs_hook=mapping)
-        check(type(data) is dict and set(data)-{'mana','labels','completed'}=={'client','character','captured','visits'})
+        check(type(data) is dict and set(data)-{'mana','labels','completed','export'}=={'client','character','captured','visits'})
         client=snapshot['client']
         check((client['family'],client['variant'],client['interface'])==('forever','live',16001))
         check(data['client']==client and data['character']==snapshot['character']
               and data['captured']==snapshot['captured_at'])
+        if 'export' in data:
+            store_export=data['export']
+            check(type(store_export) is str and bool(re.fullmatch(r'[a-f0-9]{32}',store_export)))
+            check(type(export_mark) is str and store_export==export_mark)
         visits=data['visits']
         check(type(visits) is dict and len(visits)<=4 and (visits or 'mana' in data or 'labels' in data or 'completed' in data))
         result=[]
@@ -65,6 +139,7 @@ def split_store(raw, snapshot, now, *, resources=None):
             resources['labels']=data['labels']
         mana=data.get('mana')
         if (resources is not None and type(mana) is int and 1<=mana<=100000
+                and 'export' in data
                 and 'primary_power' not in snapshot['sections'].get('player_resources',{})):
             resources['mana']=mana
         return rewards,result

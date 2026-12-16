@@ -36,6 +36,18 @@ local function json(value, encoded)
     return '{' .. table.concat(parts, ',') .. '}'
 end
 
+local function payloadMark(text)
+    local a,b,c,d = 17,31,47,61
+    for i = 1, #text do
+        local n = text:byte(i)
+        a = (a * 257 + n) % 2147483647
+        b = (b * 263 + n) % 2147483629
+        c = (c * 269 + n) % 2147483587
+        d = (d * 271 + n) % 2147483579
+    end
+    return string.format("%08x%08x%08x%08x", a, b, c, d)
+end
+
 local lastCapture, redraw
 local capturedBanks = "None"
 -- The optional Rewards store also carries the last four merchant observations.
@@ -100,8 +112,8 @@ local function publishStores()
         local visits = {}
         for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
         local store = {character=shopOwner.character,client=shopOwner.client,
-            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana,labels=shopOwner.labels,
-            completed=shopOwner.completed}
+            captured=shopOwner.captured,export=shopOwner.export,visits=visits,mana=shopOwner.mana,
+            labels=shopOwner.labels,completed=shopOwner.completed}
         local payload = json(store)
         if #payload>160000 and store.completed then
             store.completed=nil
@@ -241,7 +253,7 @@ local function capture(includeWallet, beforePublish)
         rewardHex=ok and result or nil
         if not shopOwner or shopOwner.character.name~=snapshot.character.name
             or shopOwner.character.realm~=snapshot.character.realm then shopVisits={} end
-        shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at}
+        shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at,export=payloadMark(payload)}
         if not (sections.player_resources and sections.player_resources.primary_power) then
             local readable,maximum=pcall(manaLimit)
             if readable then shopOwner.mana=maximum end

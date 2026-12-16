@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.96.0-dev · interface 16001
+16 December 2026 · 0.97.0-dev · interface 16001
 
 With **Azeroth Operator Rewards** enabled, the add-on reads the game's
 completed quest IDs outside combat. It saves positive flags alongside the
@@ -52,6 +52,7 @@ No click crafts an item. Use **Capture now** with the recipe open and reload or 
 With the Rewards add-on active, a refresh can save maximum mana even if current mana changes.
 The add-on checks for mana as the primary resource and reads the public maximum twice outside combat.
 Both readings must match. The next refresh discards the old reading if the check fails.
+From 0.97.0-dev, the Rewards side store also records a 124-bit content mark of the matching character export so desktop Sim rejects mixed saves from the same second.
 The Quest rewards button skips failed quests and points you back to the quest log.
 
 After the updated addon loads, click **Azeroth** below the minimap outside
