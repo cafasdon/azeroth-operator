@@ -22,7 +22,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.69.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.70.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -55,6 +55,15 @@ class InventoryRefresh(unittest.TestCase):
             parsed = subprocess.run([str(binary),'decode-export',str(export)],capture_output=True,timeout=10)
             self.assertEqual(parsed.returncode,0,parsed.stderr)
             snapshot = json.loads(parsed.stdout)
+            from tools.desk_crafts import split_store
+            shops=(stage/'shops.lua').read_bytes()
+            empty,visits=split_store(shops,snapshot,1735689600)
+            self.assertEqual(empty,b'')
+            self.assertEqual([list(v) for _,v in visits],[[22],[23],[24],[25]])
+            self.assertEqual(visits[-1][1][25],[dict(slot=1,price=75,size=3)])
+            self.assertFalse(split_store(shops,dict(snapshot,captured_at='stale'),1735689600)[1])
+            self.assertFalse(split_store(shops,snapshot,1735689599)[1])
+            self.assertFalse(split_store(shops+b'print(1)',snapshot,1735689600)[1])
             from tools.spell_gear import read_rewards, reward_choices
             saved=stage/'reward-export.lua'
             reward=subprocess.run([str(binary),'decode-export',str(saved)],capture_output=True,timeout=10)
@@ -63,6 +72,10 @@ class InventoryRefresh(unittest.TestCase):
             raw=read_rewards(saved)
             report=reward_choices(capture,raw)
             self.assertIsNotNone(report)
+            combined=raw.rstrip()[:-1]+shops.split(b'"')[1]+b'"'
+            restored,visits=split_store(combined,capture,1735689600)
+            self.assertEqual(reward_choices(capture,restored),report)
+            self.assertEqual(len(visits),4)
             self.assertEqual([(g['options'][0]['choice'],g['options'][0]['power'],g['options'][0]['mana'])
                               for g in report['groups']],[(1,8,0),(2,0,60)])
             self.assertIsNone(reward_choices(snapshot,raw))

@@ -35,7 +35,7 @@ C_Container = {
     end,
 }
 C_Timer={After=function(delay, callback)
-    assert(delay==5); timers[#timers+1]=callback
+    assert(delay==5 or delay==0.5); timers[#timers+1]=callback
 end}
 local function fire(event) assert(events[event]); events[event](nil,event) end
 local function tick() assert(#timers==1); table.remove(timers,1)() end
@@ -133,6 +133,40 @@ refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
 local initial=AzerothOperatorExport
+do
+    assert(not events.MERCHANT_SHOW)
+    toggle("off")
+    AzerothOperatorRewardsReady=true
+    toggle("on")
+    local shopExport=AzerothOperatorExport
+    MerchantFrame={IsVisible=function() return true end,selectedTab=1}
+    local id=20
+    function GetMerchantNumItems() return 1 end
+    function GetMerchantItemID() return id end
+    C_MerchantFrame={GetItemInfo=function()
+        return {price=75,stackCount=3,numAvailable=-1,hasExtendedCost=false}
+    end}
+    for i=1,5 do
+        id=20+i
+        fire("MERCHANT_SHOW");fire("MERCHANT_UPDATE");tick()
+    end
+    assert(AzerothOperatorExport==shopExport and wallet==0)
+    assert(labels[2].text:find("Shops: 4",1,true),labels[2].text)
+    local observed=assert(AzerothOperatorRewardsData)
+    local output=assert(io.open("shops.lua","wb"))
+    output:write('AzerothOperatorRewardsData = "'..observed..'"')
+    output:close()
+    id=88
+    fire("MERCHANT_UPDATE");combat=true;tick();combat=false
+    assert(AzerothOperatorRewardsData==observed)
+    fire("MERCHANT_SHOW");toggle("off");tick()
+    assert(AzerothOperatorRewardsData==observed)
+    MerchantFrame=nil
+    AzerothOperatorRewardsReady=nil
+    AzerothOperatorRewardsData=nil
+    toggle("on")
+    assert(AzerothOperatorExport==initial)
+end
 -- Test the event without bag or equipment updates. Exercise the packaged
 -- bank readers, including a slot that is still locked during a transfer.
 local bankShown,bankLocked,accountVisible,accountEmpty=false,false,false,false

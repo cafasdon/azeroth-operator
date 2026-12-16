@@ -2086,8 +2086,8 @@ function materialPrices(c,stock){
   <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`).join('');
  return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(Object.keys(offers).length+' merchant items · '+manualPrices.size+' manual')}</div>
  <p>Capture with the merchant goods tab open. Only unlimited coin offers count. Check stock and prices before travel.</p>
- ${Object.keys(c.dates).length?`<p class="gold">${Object.keys(c.dates).length} earlier quotes · up to seven days old · ${includeHistory?'included':'excluded'}</p>
- ${btn(includeHistory?'Use current save only':'Include earlier quotes','priceHistory')}`:''}
+ ${Object.keys(c.dates).length?`<p class="gold">${Object.keys(c.dates).length} saved shop quotes · up to seven days old · ${includeHistory?'included':'excluded'}</p>
+ ${btn(includeHistory?'Use current save only':'Include saved shop quotes','priceHistory')}`:''}
  <details><summary>Enter your own prices</summary>
  <p>Enter copper for one item. A manual price replaces all saved bundles for that item until you clear it or reload. Blank restores the saved offers.</p>
  <form id="priceForm"><div class="grid">${editor}</div><button class="go" type="submit">Apply prices</button></form></details>

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.70.0-dev records the last four shop observations during inventory refresh with the Rewards add-on. Craft uses the latest price per item.
+
 - Craft remembers dated merchant quotes across desktop refreshes for up to seven days. Players can switch to the current save alone.
 
 - Craft now estimates shopping costs from saved merchant bundles and optional session prices. Skill-up plans can prioritise lower additional costs.

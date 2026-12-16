@@ -255,16 +255,17 @@ craft because difficulty and availability can change.
 
 ### Material prices
 
-For a saved quote, select **Capture now** with the merchant goods tab
-open. Reload the interface or log out to save. Let the desk refresh
-before you replace the capture. It remembers unlimited coin offers even
+With **AzerothOperatorRewards** enabled, click **Azeroth → Start inventory
+refresh**. Leave the merchant goods tab open for a moment outside combat.
+The add-on keeps four recent stock observations. You can also select
+**Capture now** at a merchant. Reload the interface or log out to save.
+Let the desk refresh before you replace the capture. It remembers unlimited coin offers even
 if the profession window was closed. It excludes sale prices, auction
 listings and token costs.
 
-The current snapshot takes priority. For missing items, Craft uses the
-latest recorded offers from the previous seven days. **Use current save
-only** excludes earlier prices. Earlier quotes show the capture time in
-UTC. A newer limited or token-only listing clears that item's earlier
+The latest observation per item takes priority. Craft remembers shop quotes
+for seven days and shows their times in UTC. **Use current save only**
+excludes separate shop quotes, including visits after the inventory save. A newer limited or token-only listing clears that item's earlier
 quote. Bundles for one item always come from one capture. Different items
 can come from different visits. Slot numbers refer to that visit only.
 The game can change stock, discounts and prices between visits.

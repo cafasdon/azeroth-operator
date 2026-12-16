@@ -38,6 +38,42 @@ end
 
 local lastCapture, redraw
 local capturedBanks = "None"
+-- The optional Rewards store also carries the last four merchant observations.
+-- Leave the character export untouched when only a merchant window changes.
+local shopOwner, shopVisits, rewardHex, shopCapture
+local function publishStores()
+    local value = rewardHex
+    if shopVisits and #shopVisits > 0 then
+        local visits = {}
+        for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
+        local payload = json({character=shopOwner.character,client=shopOwner.client,
+            captured=shopOwner.captured,visits=visits})
+        assert(#payload <= 160000)
+        value = (value or "") .. ":" .. payload:gsub(".",hexByte)
+    end
+    AzerothOperatorRewardsData = value
+end
+
+local function rememberShop(rows, capturedAt)
+    local entries = {}
+    for slot,row in pairs(rows) do
+        if row.item_id then
+            local item = {id=row.item_id}
+            if row.available == -1 and row.extended_cost == false then
+                item.size,item.price = row.bundle_size,row.price_copper
+            end
+            entries[slot] = item
+        end
+    end
+    if not next(entries) then return end
+    local visit = {at=capturedAt or GetServerTime(),entries=entries}
+    if #shopVisits>0 and json(shopVisits[#shopVisits].entries)==json(entries) then
+        shopVisits[#shopVisits] = visit
+    else
+        table.insert(shopVisits,visit)
+        if #shopVisits>4 then table.remove(shopVisits,1) end
+    end
+end
 local function updatePanel()
     if redraw then pcall(redraw) end
 end
@@ -118,9 +154,10 @@ local function capture(includeWallet, beforePublish)
             else unavailable[name] = "api_unavailable_or_failed" end
         else unavailable[name] = "collector_not_implemented" end
     end
+    local capturedAt = GetServerTime()
     local snapshot = {
         schema_version = 1, source = "addon",
-        captured_at = date("!%Y-%m-%dT%H:%M:%SZ", GetServerTime()),
+        captured_at = date("!%Y-%m-%dT%H:%M:%SZ", capturedAt),
         client = {family = AO.family, variant = AO.variant, build = tostring(build), interface = interface},
         character = {name = UnitName("player"), realm = GetRealmName()}, sections = sections, unavailable = unavailable
     }
@@ -128,9 +165,17 @@ local function capture(includeWallet, beforePublish)
     assert(#payload <= 4 * 1024 * 1024, "Export too large")
     if beforePublish and beforePublish(snapshot, encoded) == false then return nil end
     AzerothOperatorExport = payload:gsub('.', hexByte)
-    if AO.family=="forever" and AzerothOperatorRewardsReady==true then
+    if AO.family=="forever" and AO.variant=="live" and interface==16001 and AzerothOperatorRewardsReady==true then
         local ok,result=pcall(AO.RewardSnapshot,snapshot,json,hexByte)
-        AzerothOperatorRewardsData=ok and result or nil
+        rewardHex=ok and result or nil
+        if not shopOwner or shopOwner.character.name~=snapshot.character.name
+            or shopOwner.character.realm~=snapshot.character.realm then shopVisits={} end
+        shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at}
+        shopCapture=AzerothOperatorExport
+        if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt) end
+        if not pcall(publishStores) then AzerothOperatorRewardsData=rewardHex end
+    else
+        shopOwner,shopVisits,shopCapture=nil,nil,nil
     end
     lastCapture = snapshot.captured_at
     capturedBanks = sections.character_bank and (sections.account_bank and "Both" or "Character")
@@ -256,6 +301,25 @@ if AO.family == "forever" then
         frame = frame or CreateFrame("Frame")
         frame:SetScript("OnEvent", function(_, event)
             if not session then return end
+            if event=="MERCHANT_SHOW" or event=="MERCHANT_UPDATE" then
+                local state=session
+                if state.shopPending or InCombatLockdown() then return end
+                state.shopPending=true
+                C_Timer.After(0.5,function()
+                    state.shopPending=false
+                    if session~=state or InCombatLockdown() then return end
+                    pcall(function()
+                        assert(shopOwner and shopCapture==AzerothOperatorExport and AzerothOperatorRewardsReady==true)
+                        assert(state.name==UnitName("player") and state.realm==GetRealmName())
+                        local stock=AO.collectors.merchant_stock()
+                        assert(json(stock)==json(AO.collectors.merchant_stock()))
+                        rememberShop(stock)
+                        publishStores()
+                        updatePanel()
+                    end)
+                end)
+                return
+            end
             if event == "PLAYER_LOGOUT" then
                 -- The player initiated this save. Cover the debounce interval
                 -- only when the inventory is still accessible outside combat.
@@ -276,6 +340,10 @@ if AO.family == "forever" then
             if session.dirty then schedule(session) end
         end)
         frame:RegisterEvent("BANKFRAME_OPENED")
+        if AO.variant=="live" and AO.interface==16001 and AzerothOperatorRewardsReady==true then
+            frame:RegisterEvent("MERCHANT_SHOW")
+            frame:RegisterEvent("MERCHANT_UPDATE")
+        end
         frame:RegisterEvent("BAG_UPDATE_DELAYED")
         frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -426,7 +494,7 @@ if AO.family == "forever" then
             return b
         end
         local refreshButton = button(panel, -82, "Inventory refresh",
-            "Capture now, after gear or bag changes and on bank visits. Keep the bank open until Pending clears. Excludes wallet. Click again to stop.", function()
+            "Refresh bags, gear and bank visits. Keep the bank open until Pending clears. With Rewards enabled, keep shops open briefly to save prices. Excludes wallet. Click again to stop.", function()
                 local start = not session
                 toggle(start and "on" or "off")
                 if start and not session then return "Refresh unavailable. Check your inventory and try again." end
@@ -467,7 +535,8 @@ if AO.family == "forever" then
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
-            status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. "\nLast capture: " .. (lastCapture or "None this session"))
+            local shops=shopVisits and ("   Shops: "..#shopVisits) or ""
+            status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. shops .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
             route:SetEnabled(type(AO.NextTurnIn) == "function")
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")

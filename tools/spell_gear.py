@@ -121,7 +121,7 @@ def read_rewards(export):
         if not path.is_file() or path.stat().st_nlink!=1:
             return b''
         with path.open('rb') as stream:
-            return stream.read(66561)
+            return stream.read(386561)
     except (OSError,ValueError):
         return b''
 

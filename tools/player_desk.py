@@ -156,16 +156,17 @@ def quote_scope(snapshot, account_key):
     return hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
 
 
-def quote_history(snapshot, scope, previous, now):
+def quote_history(snapshot, scope, previous, now, visits=()):
     """Keep one complete offer group per item. Never mix shops or refresh an old date."""
     stamp = int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     cutoff = now - 7*86400
+    latest = max([stamp]+[at for at,_ in visits])
     rows = {}
     if isinstance(previous,dict) and previous.get('scope') == scope and isinstance(previous.get('rows'),dict):
         for key, group in previous['rows'].items():
             if not (key.isascii() and key.isdigit() and len(key)<=10 and 0<int(key)<2**32
                     and isinstance(group,list) and 2<=len(group)<=257
-                    and type(group[0]) is int and cutoff<=group[0]<=stamp):
+                    and type(group[0]) is int and cutoff<=group[0]<=latest):
                 continue
             if all(type(x) is dict and set(x)=={'slot','size','price'}
                    and all(type(n) is int for n in x.values()) and 1<=x['slot']<=256
@@ -173,11 +174,19 @@ def quote_history(snapshot, scope, previous, now):
                 rows[key] = group
     sections = snapshot['sections']
     # A new limited, empty or token-only listing supersedes the old quote too.
-    for row in sections.get('merchant_stock',{}).values():
-        rows.pop(str(row.get('item_id')),None)
-    if cutoff<=stamp<=now:
-        for item, offers in desk_crafts.merchant_offers(sections).items():
-            rows[str(item)] = [stamp,*offers]
+    current = {r['item_id']:[] for r in sections.get('merchant_stock',{}).values() if 'item_id' in r}
+    current.update(desk_crafts.merchant_offers(sections))
+    for at,stock in sorted([(stamp,current),*visits],key=lambda pair:pair[0]):
+        if not cutoff<=at<=now:
+            continue
+        for item,offers in stock.items():
+            key=str(item)
+            if key in rows and rows[key][0]>at:
+                continue
+            if offers:
+                rows[key]=[at,*offers]
+            else:
+                rows.pop(key,None)
     recent = sorted(rows,key=lambda k:(rows[k][0],int(k)),reverse=True)
     kept = {}
     budget = 2048
@@ -187,6 +196,16 @@ def quote_history(snapshot, scope, previous, now):
         kept[key] = rows[key]
         budget -= len(rows[key])-1
     return dict(scope=scope,rows=kept)
+
+
+def remove_superseded(offers, stamp, visits):
+    latest = {}
+    for at, stock in sorted(visits, key=lambda pair:pair[0]):
+        if at >= stamp:
+            latest.update({item:(at, group) for item, group in stock.items()})
+    for item, (at, group) in latest.items():
+        if at > stamp or group != offers.get(item):
+            offers.pop(item, None)
 
 
 def previous_quotes(crafts, history):
@@ -255,7 +274,10 @@ def publish(source,sync):
             previous=read_json(path,256*1024)
         except (ValueError,RecursionError):
             previous={}
-    history=quote_history(snapshot,scope,previous,int(datetime.now(timezone.utc).timestamp()))
+    now=int(datetime.now(timezone.utc).timestamp())
+    stores_raw=spell_gear.read_rewards(source.export)
+    rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now)
+    history=quote_history(snapshot,scope,previous,now,visits)
     save_history=bool(history['rows'] or previous) and history!=previous
     encoded=json.dumps(history,sort_keys=True,separators=(',',':'))
     key=hashlib.sha256(selected['snapshot_id'].encode())
@@ -265,8 +287,7 @@ def publish(source,sync):
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
-    rewards_raw=spell_gear.read_rewards(source.export)
-    key.update(hashlib.sha256(rewards_raw).digest())
+    key.update(hashlib.sha256(stores_raw).digest())
     key.update(hashlib.sha256(meter_raw).digest())
     key.update(TEMPLATE.read_bytes())
     try:
@@ -294,9 +315,11 @@ def publish(source,sync):
                 print('unchanged')
                 return
     report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw))
+    stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
+    remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
     page=html(report)
-    if spell_gear.read_rewards(source.export)!=rewards_raw:
+    if spell_gear.read_rewards(source.export)!=stores_raw:
         raise ValueError("Quest choices changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")

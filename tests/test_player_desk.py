@@ -45,6 +45,30 @@ class MerchantHistoryTests(unittest.TestCase):
         crafts['offers'][10]=[dict(slot=1,size=1,price=9)]
         self.assertFalse(desk.previous_quotes(crafts,first))
 
+    def test_shops_after_inventory_update_replace_and_invalidate_separately(self):
+        price=dict(slot=3,size=2,price=30)
+        visits=[(self.start+1,{10:[price]}),(self.start+2,{11:[]})]
+        history=desk.quote_history(self.snapshot,self.scope,{},self.start+3,visits)
+        self.assertEqual(history['rows'],{'10':[self.start+1,price]})
+        self.assertEqual(desk.quote_history(self.snapshot,self.scope,history,self.start+3,visits),history)
+
+    def test_latest_same_second_visit_preserves_current_bundles(self):
+        import json
+        self.snapshot['client']['interface']=16001
+        entries={'10':dict(id=10,size=3,price=50),'2':dict(id=10,size=1,price=20)}
+        data=dict(client=self.snapshot['client'],character=self.snapshot['character'],
+                  captured=self.snapshot['captured_at'],
+                  visits={str(i):dict(at=self.start,entries=rows)
+                          for i,rows in enumerate([entries,{'1':dict(id=10)},entries],1)})
+        raw=b'AzerothOperatorRewardsData = ":'+json.dumps(data).encode().hex().encode()+b'"'
+        _,visits=desk.desk_crafts.split_store(raw,self.snapshot,self.start)
+        self.assertEqual(len(visits),3)
+        current={10:[dict(slot=2,size=1,price=20),dict(slot=10,size=3,price=50)]}
+        desk.remove_superseded(current,self.start,visits)
+        self.assertIn(10,current)
+        desk.remove_superseded(current,self.start,visits[:2])
+        self.assertFalse(current)
+
     def test_invalid_cached_prices_are_ignored(self):
         first=self.history()
         del self.section['merchant_stock']

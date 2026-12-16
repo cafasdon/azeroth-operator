@@ -1,6 +1,53 @@
 """Explain the last saved profession schematics and their uses for carried items."""
 from collections import Counter, defaultdict
 from functools import lru_cache
+import json
+import re
+
+
+def split_store(raw, snapshot, now):
+    """Read the optional merchant suffix without interpreting SavedVariables as code."""
+    from tools.fight_meter import check, integer, mapping
+    if b':' not in raw:
+        return raw, []
+    rewards = b''
+    try:
+        check(len(raw)<=386560)
+        match=re.fullmatch(r'\s*AzerothOperatorRewardsData\s*=\s*"([a-f0-9]{0,65536}):([a-f0-9]{2,320000})"\s*',
+                           raw.decode('utf-8-sig'))
+        check(match)
+        if match[1]:
+            rewards=f'AzerothOperatorRewardsData = "{match[1]}"'.encode()
+        data=json.loads(bytes.fromhex(match[2]),object_pairs_hook=mapping)
+        check(type(data) is dict and set(data)=={'client','character','captured','visits'})
+        client=snapshot['client']
+        check((client['family'],client['variant'],client['interface'])==('forever','live',16001))
+        check(data['client']==client and data['character']==snapshot['character']
+              and data['captured']==snapshot['captured_at'])
+        visits=data['visits']
+        check(type(visits) is dict and 1<=len(visits)<=4)
+        result=[]
+        for index in range(1,len(visits)+1):
+            visit=visits[str(index)]
+            check(type(visit) is dict and set(visit)=={'at','entries'})
+            at=integer(visit['at'],0,now)
+            entries=visit['entries']
+            check(type(entries) is dict and 1<=len(entries)<=256)
+            offers=defaultdict(list)
+            for key,row in entries.items():
+                check(key.isascii() and key.isdigit() and 1<=int(key)<=256 and str(int(key))==key)
+                check(type(row) is dict and set(row) in ({'id'},{'id','size','price'}))
+                item=integer(row['id'],1,4294967295)
+                group=offers[item]
+                if 'size' in row:
+                    group.append(dict(slot=int(key),size=integer(row['size'],1,4294967295),
+                                      price=integer(row['price'],0,9999999999999)))
+            for group in offers.values():
+                group.sort(key=lambda offer:offer['slot'])
+            result.append((at,dict(offers)))
+        return rewards,result
+    except (ValueError,KeyError,TypeError,RecursionError):
+        return rewards,[]
 
 
 def _sources(world, fields, opposite):
