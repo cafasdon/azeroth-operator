@@ -219,6 +219,20 @@ class AcquisitionTests(unittest.TestCase):
             self.assertEqual([s['index'] for s in plan['steps']],[1,0])
             self.assertEqual(plan['steps'][-1]['dps'],self.plan(items)['steps'][-1]['dps'])
 
+    def test_instant_bags_first_and_strongest_swap_breaks_tie(self):
+        items=[self.item(1,power=100),self.item(2,power=5,bag=1),self.item(3,power=20,bag=0)]
+        plan=self.plan(items,effort=[2,0,0])
+        self.assertEqual([step['index'] for step in plan['steps']],[2,1,0])
+        self.assertEqual(self.plan(items,effort=[2,2,2])['steps'][0]['index'],0)
+
+    def test_route_plan_only_offers_profitable_prefix_from_original_save(self):
+        result=js('trailBagSteps','gearChecklist',"""(()=>{
+            const steps=[11,10,14,13,20,40].map((dps,i)=>({dps,item:{id:i,bag:i===4?null:0}}));
+            const take=(steps,checked=[],baseline=10)=>trailBagSteps({steps,baseline},new Set(checked)).map(s=>s.item.id);
+            return [take(steps),take(steps,[0]),take(steps,[],14),take(steps.slice(4)),trailBagSteps(null,new Set())]
+        })()""",{})
+        self.assertEqual(result,[[0,1,2],[],[],[],[]])
+
     def test_collection_changes_baseline_and_keeps_original_indexes(self):
         items=[self.item(1,power=8),self.item(2,mana=30),self.item(3,mana=30)]
         plan=self.plan(items,checked=[2])

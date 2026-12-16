@@ -978,8 +978,9 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
    set.items.push(item);
    if(!prior)continue;
    const total=prior.total+prior.dps*(effort[i]??2);
-   if(!previous||total>previous.total||
-      total===previous.total&&item.bag==null&&previous.item.bag!=null){
+   // For equal waiting time, prefer the strongest intermediate sets.
+   if(!previous||total>previous.total||total===previous.total&&
+      (prior.sum>previous.sum||prior.sum===previous.sum&&item.bag==null&&previous.item.bag!=null)){
     previous={...prior,item,index:i,total}
    }
   }
@@ -987,7 +988,7 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
   const row=scoreSets(priority,f,t,[set],cache).rows[0];
   if(!row)continue;
   const dps=row.dps;
-  paths[mask]={dps,total:previous?.total??0,steps:previous?
+  paths[mask]={dps,sum:(previous?.sum??0)+dps,total:previous?.total??0,steps:previous?
    [...previous.steps,{item:previous.item,index:previous.index,dps,gain:dps-previous.dps}]:[]}
  }
  return paths[full]?{baseline:paths[start].dps,steps:paths[full].steps}:null
@@ -1796,12 +1797,13 @@ function upgradeBoard(report,owned,inventory){
  ${delta>0?'':delta===0?'No extra spell damage.':'Less spell damage than '+baseline+'.'}`:'No valid stat totals. Check starting mana, power and MP5.'}
  ${rewardDestination(item)}
  ${origin(item,slot)}
+ ${winner?`<button type="button" data-single-route="${i}">Track this option in Routes</button>`:''}
  ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`).join('')}</div></section>`
 }
-function bagHandoff(row,marks,heading=null){
+function bagHandoff(row,marks,heading=null,showItems=!heading){
  const items=row.set.items,code=reviewCodes(marks,items);
  return `<article id="bagHandoff"><div class="label">${esc(heading||'Best owned · review in game')}</div>
- ${heading?'<p>Follow the slot order above. Rings and trinkets need add-on 0.73 or later. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
+ ${!showItems?'<p>Follow the slot order above. Rings and trinkets need add-on 0.73 or later. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
  ${code?`<button class="go" data-copy-plan>Copy gear plan</button>
  <p>Paste into Azeroth → Match plan. Review each item, then click Equip item. Match again after each confirmed swap. Only bound, unique copies qualify.</p>
  <textarea readonly rows="2" aria-label="Gear plan">${code}</textarea><small role="status"></small>`:
@@ -1817,13 +1819,14 @@ let gearTrail=null;
 function trackGear(button,row,priority,f,t){
  if(!button)return;
  button.onclick=()=>{
-  const plan=acquisitionOrder(row.set.items,priority,f,t);
+  const effort=row.set.items.map(item=>item.bag!=null?0:2);
+  const plan=acquisitionOrder(row.set.items,priority,f,t,new Set(),effort);
   if(!plan){
    button.textContent='No valid one-slot path · check baseline stats';button.disabled=true;return
   }
   const move=f.trial>=0?talentChanges()[f.trial]:null;
   const build=move?changeLabel(move):f.trial===-2?'Character plan':'Saved build';
-  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort:[],checked:new Set()};
+  gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set()};
   tab=2;render();$('gearTrail').scrollIntoView()
  }
 }
@@ -1851,10 +1854,22 @@ function rewardDestination(item){
  return `${stock}<p class="gold">${quest}${names[item.slot]} · ${old?'Replaces ':''}${esc(label)}</p>
  <small>Base change · ${signed(item.mana)} mana · ${signed(item.power)} spell power · ${signed(item.mp5)} MP5</small>`
 }
+function trailBagSteps(plan,checked){
+ // Plan codes start at the actual saved outfit, never a hypothetical checkpoint.
+ if(!plan||checked.size)return [];
+ const ready=[];
+ let peak=plan.baseline,count=0;
+ for(const step of plan.steps){
+  if(step.item.bag==null)break;
+  ready.push(step);
+  if(step.dps>peak){peak=step.dps;count=ready.length}
+ }
+ return ready.slice(0,count)
+}
 function gearChecklist(){
  if(!gearTrail)return '';
  const {priority,steps,checked,plan,effort}=gearTrail;
- const recipes=trailRecipes();
+ const recipes=trailRecipes(),ready=trailBagSteps(plan,checked);
  const remaining=plan?.steps??steps.map((s,index)=>({...s,index})).filter(s=>!checked.has(s.index));
  const left=plan?.steps[0]?.index;
  const ordered=[...remaining,...[...checked].map(index=>({...steps[index],index}))];
@@ -1867,7 +1882,10 @@ function gearChecklist(){
  ${remaining.length?`<p class="mint">Next · ${esc(remaining[0].item.name)} · ${difference(remaining[0].gain)} DPS</p>`:''}`:
  '<p class="neg">No valid one-slot path from this selection. Check baseline stats or undo a collection. Estimates are hidden.</p>'}
  <p>Collected pieces count as equipped in this preview only. Each step uses the same spells, talents and fight settings. No changes in game.</p>
- <details><summary>How effort changes the order</summary><p>The trail maximises average DPS while you work towards the set. Effort compares time per item. Long takes five times as long as Quick. All pieces start at Normal. Instant adds no wait.</p>
+ ${ready.length?bagHandoff({set:{items:ready.map(s=>s.item)}},data.lab.review,'From your bags now · '+difference(ready.at(-1).dps-plan.baseline)+' DPS',true):''}
+ ${ready.some(s=>s.gain<0)?'<p class="gold">One swap lowers DPS temporarily. Review the whole sequence first.</p>':''}
+ ${checked.size&&remaining.some(s=>s.item.bag!=null)?'<p>Gear codes need the original outfit. Reset preview progress or refresh your save after real swaps and compare again.</p>':''}
+ <details><summary>How effort changes the order</summary><p>The trail maximises average DPS while you work towards the set. Effort compares time per item. Long takes five times as long as Quick. Bag swaps start at Instant. Other pieces start at Normal. Equal effort sets every piece to Normal.</p>
  <p>These are your estimates. Check access and drop rates in game. A new plan or page reload clears the trail.</p></details>
  <div class="tools">${btn('Save item targets','watchTrail')} ${recipes.length?btn('Plan '+recipes.length+' learned craft'+(recipes.length===1?'':'s'),'trailCraft','go'):''}
  ${btn('Equal effort','trailEqual')} ${btn('Reset progress','trailReset')} ${btn('Clear gear trail','trailClear')}</div>
@@ -2152,6 +2170,7 @@ function runSpells(form){
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
+ for(const button of box.querySelectorAll('[data-single-route]'))trackGear(button,report.targets[button.dataset.singleRoute].winner,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
  bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,wide?widePool:null);

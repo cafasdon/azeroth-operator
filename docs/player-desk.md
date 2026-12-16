@@ -840,19 +840,31 @@ gear plan for that priority. The plan always excludes hypothetical gear.
 ### Turn a simulated set into a gear trail
 
 Select **Track this set in Routes** for the selected priority or **Track
-optimised set in Routes** after the joint search. The trail starts from
+optimised set in Routes** after the joint search. To plan a specific
+alternative, expand its single-item comparison and choose **Track this
+option in Routes**. This includes the compatible bag swaps for that item.
+The trail starts from
 equipped gear with the final spell priority. Its starting DPS can differ
 from the best priority for equipped gear alone. The planner tests subsets
 of the winning changes, one slot at a time. It maximises average DPS
 during acquisition. For each step it credits the DPS of the previous set
 for the time it takes to obtain the next item. Some steps can reduce DPS.
 
+If the first steps use carried items, **From your bags now** shows the
+highest DPS you can reach along those steps before the first new item.
+**Copy gear plan** uses the exact slot order up to that improvement.
+Review temporary losses before you equip anything. The code needs the
+original saved outfit. A collection checkmark hides this action. After
+real equipment changes, refresh the save and run the comparison again.
+
+Carried pieces start at Instant. New items start at Normal.
 Set **Effort** for each piece to compare relative acquisition times.
 Instant costs no time, Quick costs one unit, Normal two, Long five and Very
 long ten. These are manual estimates. The app does not measure travel time,
 price or drop chance. **Equal effort** restores Normal for every piece,
 including collected pieces. With equal times the order maximises the sum of
-intermediate DPS values. With all times set to Instant, all valid orders tie.
+intermediate DPS values. When time scores tie, the planner favours
+the path with the highest sum of intermediate DPS values.
 
 Each step shows the bag position or acquisition leads. **Copy pin** uses
 the same cross-checked NPC waypoints as Gear. The item guide can list

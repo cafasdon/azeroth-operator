@@ -1,5 +1,7 @@
 # Changelog
 
+- Routes can prepare immediate bag upgrades from a simulated gear trail. Each valid single-item comparison now has its own route.
+
 - Forever 0.74.0-dev flags already equipped quest rewards. Sim excludes known class, faction and profession mismatches and checks armour against worn gear.
 
 - Full gear searches can now compare spell priorities and one-point talent changes across every eligible set. Select a winner to refresh the gear plan.
