@@ -4,14 +4,15 @@ import asyncio
 import hashlib
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from tools import level_spells, spell_gear
+from tools import level_spells, spell_gear, desk_crafts
 from tools import upgrade_finder as finder, fight_meter, level_gear, refresh_owned, companion_routes
 from tools.owned_build_source import OwnedBuildSource, read_json
 from tools.owned_build_optimizer import OwnedBuildOptimizer, locations
-from tools.sync_exports import ordinary
+from tools.sync_exports import ordinary, exclusive
 
 ROOT=Path(__file__).resolve().parents[1]
 LOCAL=ROOT/'local-data'
@@ -119,7 +120,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             for x in g['options']]) for g in lab['jewellery']]))
     pins=companion_routes.gear_pins(pin_views,
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
-    from tools import quest_guide, desk_crafts, desk_library
+    from tools import quest_guide, desk_library
     try:
         world=companion_routes.World(LOCAL/'world-reference/forever-world.jsonl')
     except (OSError,ValueError):
@@ -149,17 +150,62 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
                 talents=result['talents'],views=views,level=level)
 
 
-def write(data):
-    refresh_owned._private(OUTPUT.parent,directory=True)
-    if ordinary(OUTPUT).exists():
-        refresh_owned._private(OUTPUT)
+def quote_scope(snapshot, account_key):
+    identity = [tracked_inventory(snapshot,account_key)['scope'], snapshot['client'],
+                snapshot['sections']['stats'].get('faction')]
+    return hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
+
+
+def quote_history(snapshot, scope, previous, now):
+    """Keep one complete offer group per item. Never mix shops or refresh an old date."""
+    stamp = int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
+    cutoff = now - 7*86400
+    rows = {}
+    if isinstance(previous,dict) and previous.get('scope') == scope and isinstance(previous.get('rows'),dict):
+        for key, group in previous['rows'].items():
+            if not (key.isascii() and key.isdigit() and len(key)<=10 and 0<int(key)<2**32
+                    and isinstance(group,list) and 2<=len(group)<=257
+                    and type(group[0]) is int and cutoff<=group[0]<=stamp):
+                continue
+            if all(type(x) is dict and set(x)=={'slot','size','price'}
+                   and all(type(n) is int for n in x.values()) and 1<=x['slot']<=256
+                   and 1<=x['size']<2**32 and 0<=x['price']<=9999999999999 for x in group[1:]):
+                rows[key] = group
+    sections = snapshot['sections']
+    # A new limited, empty or token-only listing supersedes the old quote too.
+    for row in sections.get('merchant_stock',{}).values():
+        rows.pop(str(row.get('item_id')),None)
+    if cutoff<=stamp<=now:
+        for item, offers in desk_crafts.merchant_offers(sections).items():
+            rows[str(item)] = [stamp,*offers]
+    recent = sorted(rows,key=lambda k:(rows[k][0],int(k)),reverse=True)
+    kept = {}
+    budget = 2048
+    for key in recent[:1024]:
+        if len(rows[key])-1 > budget:
+            break
+        kept[key] = rows[key]
+        budget -= len(rows[key])-1
+    return dict(scope=scope,rows=kept)
+
+
+def previous_quotes(crafts, history):
+    ids = {str(m['id']) for r in crafts['recipes']+crafts['components'] for m in r['materials']}
+    return {k:v for k,v in history['rows'].items() if k in ids and int(k) not in crafts['offers']}
+
+
+def write(data, destination=None):
+    destination = destination or OUTPUT
+    refresh_owned._private(destination.parent,directory=True)
+    if ordinary(destination).exists():
+        refresh_owned._private(destination)
     pending=None
     try:
-        with NamedTemporaryFile(dir=OUTPUT.parent,delete=False) as temp:
+        with NamedTemporaryFile(dir=destination.parent,delete=False) as temp:
             pending=Path(temp.name)
             refresh_owned._private(pending)
             temp.write(data.encode('utf8'))
-        os.replace(pending,OUTPUT)
+        os.replace(pending,destination)
     finally:
         if pending:
             pending.unlink(missing_ok=True)
@@ -190,8 +236,30 @@ def main():
     refresh_owned._check_reader(source)
     if args.sync:
         refresh_owned.refresh(CONFIG)
+    lock=ordinary(OUTPUT.parent/'sync.lock')
+    if lock.exists():
+        refresh_owned._private(lock)
+    with exclusive(OUTPUT.parent):
+        publish(source,args.sync)
+
+
+def publish(source,sync):
     selected=source.select()
+    snapshot=selected['snapshot']
+    scope=quote_scope(snapshot,source.config['account_key'])
+    path=ordinary(OUTPUT.parent/('quotes-'+scope+'.json'))
+    previous={}
+    if path.exists():
+        refresh_owned._private(path)
+        try:
+            previous=read_json(path,256*1024)
+        except (ValueError,RecursionError):
+            previous={}
+    history=quote_history(snapshot,scope,previous,int(datetime.now(timezone.utc).timestamp()))
+    save_history=bool(history['rows'] or previous) and history!=previous
+    encoded=json.dumps(history,sort_keys=True,separators=(',',':'))
     key=hashlib.sha256(selected['snapshot_id'].encode())
+    key.update(encoded.encode())
     key.update(source.config['account_key'].encode())
     for name in ('player_desk','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
@@ -216,7 +284,7 @@ def main():
     references=reference_state(addons)
     key.update(references)
     marker='<!-- saved:'+key.hexdigest()+' -->'
-    if args.sync and ordinary(OUTPUT).exists():
+    if sync and not save_history and ordinary(OUTPUT).exists():
         refresh_owned._private(OUTPUT)
         with OUTPUT.open('rb') as stream:
             start=stream.read(180)
@@ -225,13 +293,17 @@ def main():
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    page=html(asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw)))
+    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw))
+    report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
+    page=html(report)
     if spell_gear.read_rewards(source.export)!=rewards_raw:
         raise ValueError("Quest choices changed")
     if fight_meter.read(source.export)!=meter_raw:
         raise ValueError("Fight sample changed")
     if reference_state(addons)!=references or source.select()['snapshot_id']!=selected['snapshot_id']:
         raise ValueError('Capture changed')
+    if save_history:
+        write(encoded,path)
     write(page.replace('<!doctype html>','<!doctype html>'+marker,1))
     print('updated')
 

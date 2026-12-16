@@ -1,8 +1,92 @@
 import unittest
-from unittest.mock import patch
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 from pathlib import Path
 from tools import player_desk as desk
 from tests.test_desk_models import js
+
+
+class MerchantHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.snapshot=dict(character=dict(name='Pilot',realm='Home'),
+            client=dict(family='forever',variant='live',build=1),captured_at='2026-01-01T00:00:00Z',
+            sections=dict(stats={'class':'MAGE','faction':'Alliance'}))
+        self.section=self.snapshot['sections']
+        self.start=1767225600
+        self.scope=desk.quote_scope(self.snapshot,'owner')
+        self.offer=dict(item_id=10,bundle_size=3,price_copper=50,extended_cost=False,available=-1)
+        self.section['merchant_stock']={'1':self.offer,'2':dict(self.offer,item_id=11)}
+
+    def history(self,previous=None,elapsed=0):
+        return desk.quote_history(self.snapshot,self.scope,previous,self.start+elapsed)
+
+    def test_quote_replacement_and_expiry(self):
+        first=self.history()
+        self.snapshot['captured_at']='2026-01-02T00:00:00Z'
+        self.section['merchant_stock']={'1':dict(self.offer,bundle_size=5,price_copper=100)}
+        second=self.history(first,86400)
+        self.assertEqual(second['rows']['10'],[self.start+86400,dict(slot=1,size=5,price=100)])
+        self.assertEqual(second['rows']['11'],first['rows']['11'])
+        del self.section['merchant_stock']
+        self.assertEqual(set(self.history(second,7*86400+1)['rows']),{'10'})
+        self.assertFalse(self.history(second,8*86400+1)['rows'])
+        self.section['merchant_stock']={'1':dict(self.offer,available=0)}
+        self.assertNotIn('10',self.history(second,86400)['rows'])
+
+    def test_scope_and_material_filters(self):
+        first=self.history()
+        del self.section['merchant_stock']
+        self.assertNotEqual(self.scope,desk.quote_scope(self.snapshot,'other'))
+        self.snapshot['client']['build']=2
+        self.scope=desk.quote_scope(self.snapshot,'owner')
+        self.assertFalse(self.history(first)['rows'])
+        crafts=dict(recipes=[],components=[dict(materials=[dict(id=10)])],offers={})
+        self.assertEqual(list(desk.previous_quotes(crafts,first)),['10'])
+        crafts['offers'][10]=[dict(slot=1,size=1,price=9)]
+        self.assertFalse(desk.previous_quotes(crafts,first))
+
+    def test_invalid_cached_prices_are_ignored(self):
+        first=self.history()
+        del self.section['merchant_stock']
+        first['rows']['10'][1]['price']=-5
+        first['rows']['11'][1]['slot']='bad'
+        self.assertFalse(self.history(first)['rows'])
+
+    def test_desk_toggle_and_old_open_page(self):
+        result=js('pricedCrafts','materialPrices','''[true,false].map(enabled=>
+            [0,604801].map(age=>pricedCrafts(d,enabled,age).offers))''',
+            dict(offers={'11':['current']},previousOffers={'10':[0,'old'],'11':[0,'prior']}))
+        self.assertEqual(result[0][0],{'10':['old'],'11':['current']})
+        self.assertEqual(result[0][1],{'11':['current']})
+        self.assertEqual(result[1],[{'11':['current']}]*2)
+
+    def test_publish_repairs_missing_history_even_with_matching_page(self):
+        source=Mock(config={'account_key':'owner'},export=desk.ROOT/'a/b/c/d/e.lua')
+        self.snapshot['captured_at']=desk.datetime.now(desk.timezone.utc).isoformat()
+        selected=dict(snapshot_id='a'*64,snapshot=self.snapshot)
+        source.select.return_value=selected
+        def report(*args):
+            return dict(crafts=dict(recipes=[dict(materials=[dict(id=10)])],components=[],
+                                    offers=desk.desk_crafts.merchant_offers(self.section)))
+        with TemporaryDirectory(dir=desk.ROOT) as temp, \
+                patch.object(desk,'OUTPUT',Path(temp)/'test.html'), \
+                patch.object(desk.refresh_owned,'_private'), \
+                patch.object(desk,'build',side_effect=report) as build, \
+                patch.object(desk,'reference_state',return_value=b''), \
+                patch.object(desk.fight_meter,'read',return_value=b''), \
+                patch.object(desk.spell_gear,'read_rewards',return_value=b''), \
+                patch('builtins.print'):
+            desk.publish(source,True)
+            path,=Path(temp).glob('quotes-*.json')
+            path.unlink()
+            desk.publish(source,True)
+            self.assertTrue(path.exists())
+            desk.publish(source,True)
+            self.assertEqual(build.call_count,2)
+            del self.section['merchant_stock']
+            selected['snapshot_id']='b'*64
+            desk.publish(source,True)
+            self.assertIn('"previousOffers":{"10":[',desk.OUTPUT.read_text(encoding='utf8'))
 
 
 class TrackedItemsTests(unittest.TestCase):

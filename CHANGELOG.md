@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft remembers dated merchant quotes across desktop refreshes for up to seven days. Players can switch to the current save alone.
+
 - Craft now estimates shopping costs from saved merchant bundles and optional session prices. Skill-up plans can prioritise lower additional costs.
 
 - Craft ranks skill-up options against the current shopping list, selected bank stock, learned parts and saved cooldowns. One click adds the selected plan.

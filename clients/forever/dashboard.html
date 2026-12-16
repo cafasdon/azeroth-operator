@@ -1684,6 +1684,7 @@ let basket=new Map(),makeParts=false;
 const sourceParts=new Set();
 const manualPrices=new Map();
 let preferCost=false;
+let includeHistory=true;
 function recipeActions(itemId){
  return data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===itemId).map(r=>
   `<p>${esc(r.name)} · recipe #${r.id} · ${r.ready?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>${btn('Plan materials','planRecipe'+r.id)}`).join('')
@@ -2066,23 +2067,34 @@ function coins(value){
  const g=Math.floor(value/10000),s=Math.floor(value/100)%100;
  return (g?g+'g ':'')+(s?s+'s ':'')+(value%100)+'c'
 }
+function pricedCrafts(c,enabled,now){
+ const offers={...c.offers},dates={};
+ for(const [id,[at,...rows]] of Object.entries(c.previousOffers||{})){
+  if(offers[id]||at>now||now-at>7*86400||!rows.length)continue;
+  dates[id]=new Date(at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  if(enabled)offers[id]=rows
+ }
+ return {...c,offers,dates}
+}
 function materialPrices(c,stock){
  const items=new Map();
  for(const r of [...c.recipes,...(c.components||[])])for(const m of r.materials)items.set(m.id,m.name);
  if(!items.size)return '';
  const offers=c.offers||{},bill=shoppingCost(stock,offers,manualPrices);
  const editor=[...items].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>
-  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}</small>
+  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}${c.dates[id]&&includeHistory?' · '+c.dates[id]:''}</small>
   <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`).join('');
  return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(Object.keys(offers).length+' merchant items · '+manualPrices.size+' manual')}</div>
- <p>Only unlimited coin offers from this save count. Capture with the merchant goods tab open. Sales and auction listings are excluded.</p>
+ <p>Capture with the merchant goods tab open. Only unlimited coin offers count. Check stock and prices before travel.</p>
+ ${Object.keys(c.dates).length?`<p class="gold">${Object.keys(c.dates).length} earlier quotes · up to seven days old · ${includeHistory?'included':'excluded'}</p>
+ ${btn(includeHistory?'Use current save only':'Include earlier quotes','priceHistory')}`:''}
  <details><summary>Enter your own prices</summary>
  <p>Enter copper for one item. A manual price replaces all saved bundles for that item until you clear it or reload. Blank restores the saved offers.</p>
  <form id="priceForm"><div class="grid">${editor}</div><button class="go" type="submit">Apply prices</button></form></details>
  ${btn(preferCost?'Sort by difficulty':'Prefer lower cost','priceOrder')}
  ${basket.size?`<h3 class="gold">${bill.total==null?'Total too large':(bill.unknown?'Known subtotal':'Shopping total')+' · '+coins(bill.total)}</h3>
  ${bill.unknown?`<p>${bill.unknown} materials with unknown stock or cost. Merchant estimates cover up to 1,000 units per material.</p>`:''}
- ${bill.lines.map(({name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quote.manual?count+' at your unit price':quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+' · '+(quote.units-count)+' spare'}</small></p>`).join('')}`:''}</article>`
+ ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quote.manual?count+' at your unit price':quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+' · '+(quote.units-count)+' spare · '+(c.dates[id]||'current save')}</small></p>`).join('')}`:''}</article>`
 }
 function skillPanel(c){
  if(!c.recipes.length)return '';
@@ -2124,7 +2136,7 @@ function partStep({recipe:r,count},stock){
  ${btn('Source this part instead','sourcePart'+output.id)} ${lookup('i'+output.id,'Item guide')}</article></li>`
 }
 function workshop(){
- const c=data.crafts,{stock,steps,overflow}=currentMaterials();
+ const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)),{stock,steps,overflow}=currentMaterials();
  const missing=[...stock.values()].filter(m=>m.have!=null&&m.total>m.have+m.made)
   .map(m=>(m.total-m.have-m.made)+' × '+m.name+' (#'+m.id+')').join('\n');
  const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?m.withdrawals?.length?'After withdrawal':'In bags':'Need '+(n-m.have))}</div>
@@ -2383,6 +2395,7 @@ document.addEventListener('click',e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
  if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}
+ if(act==='priceHistory'){includeHistory=!includeHistory;render();$('prices').scrollIntoView({block:'center'});return}
  if(act==='huntMode'||act==='huntReset'||act.startsWith('huntAvoid')){
   if(act==='huntMode')targetVendors=!targetVendors;
   if(act==='huntReset'){skippedTargets.clear();targetVendors=false}

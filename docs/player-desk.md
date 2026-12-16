@@ -256,9 +256,23 @@ craft because difficulty and availability can change.
 ### Material prices
 
 For a saved quote, select **Capture now** with the merchant goods tab
-open. Save the snapshot and refresh the desk. Craft uses only unlimited
-coin offers for ingredients in that same snapshot. It does not use sale
-prices, auction listings, token costs or earlier merchant visits.
+open. Reload the interface or log out to save. Let the desk refresh
+before you replace the capture. It remembers unlimited coin offers even
+if the profession window was closed. It excludes sale prices, auction
+listings and token costs.
+
+The current snapshot takes priority. For missing items, Craft uses the
+latest recorded offers from the previous seven days. **Use current save
+only** excludes earlier prices. Earlier quotes show the capture time in
+UTC. A newer limited or token-only listing clears that item's earlier
+quote. Bundles for one item always come from one capture. Different items
+can come from different visits. Slot numbers refer to that visit only.
+The game can change stock, discounts and prices between visits.
+
+The private player-desk directory stores a local quote file per account,
+character, faction and client build. It keeps up to 1,024 items and 2,048
+offers. Refresh prunes old quotes for that character and build. No wallet
+balance or merchant name is stored in this file.
 
 Open **Enter your own prices** to fill gaps or replace a merchant quote.
 Enter copper per item and select **Apply prices**. Blank restores the

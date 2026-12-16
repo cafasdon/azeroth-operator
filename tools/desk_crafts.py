@@ -24,6 +24,18 @@ def _sources(world, fields, opposite):
     return [group[i] for i in range(3) for group in leads if i < len(group)][:3]
 
 
+def merchant_offers(sections):
+    """Match the native unlimited coin-only bundle planner."""
+    offers = defaultdict(list)
+    for slot, row in sorted(sections.get('merchant_stock', {}).items(), key=lambda pair: int(pair[0])):
+        item = row.get('item_id')
+        if (item and row.get('available') == -1 and row.get('extended_cost') is False
+                and 'currency_id' not in row and type(row.get('bundle_size')) is int
+                and row['bundle_size'] > 0 and type(row.get('price_copper')) is int and row['price_copper'] >= 0):
+            offers[item].append(dict(slot=int(slot), size=row['bundle_size'], price=row['price_copper']))
+    return dict(offers)
+
+
 def guide(snapshot, world, *, compare=None):
     sections = snapshot['sections']
     opposite = {'Horde':'A','Alliance':'H'}.get(sections.get('stats',{}).get('faction'))
@@ -172,13 +184,7 @@ def guide(snapshot, world, *, compare=None):
         limits.append('Some material uses are omitted.')
     # Same eligibility as cheapest_merchant_bundle_mix. Never infer a buy
     # price from the amount a merchant would pay for the player's item.
-    offers = defaultdict(list)
-    for slot, row in sorted(sections.get('merchant_stock', {}).items(), key=lambda pair: int(pair[0])):
-        item = row.get('item_id')
-        if (item in consumers and row.get('available') == -1 and row.get('extended_cost') is False
-                and 'currency_id' not in row and type(row.get('bundle_size')) is int
-                and row['bundle_size'] > 0 and type(row.get('price_copper')) is int and row['price_copper'] >= 0):
-            offers[item].append(dict(slot=int(slot), size=row['bundle_size'], price=row['price_copper']))
+    offers = {k:v for k,v in merchant_offers(sections).items() if k in consumers}
     return dict(status='ready' if recipes else 'no_schematics', profession_id=profession, offers=dict(offers),
                 profession_name=profession_name, rank=view.get('rank_observation'),
                 recipes=recipes, components=components, uses=uses, truncated=truncated, limits=limits, crafted=crafted)
