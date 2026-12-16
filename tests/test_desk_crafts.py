@@ -258,6 +258,18 @@ class SupplyRouteTests(unittest.TestCase):
         })()""",{})
         self.assertEqual(result,[['Tailoring',[[1,[17]]]],['Saved recipes',[[4,[33]]]]])
 
+    def test_hunt_respects_source_choices_for_each_item(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const items=['drop','soldBy','crafted','quest'].map((kind,i)=>({id:i+1,sourceKinds:[kind]}));
+          const shop={name:'Shop',spot:['Home',1,10,10,'pin']};
+          const records={n1:shop,n2:{...shop,name:'Drop'},n3:{...shop,name:'Node'}};
+          for(const item of items)records['i'+item.id]={name:'Item '+item.id,
+              links:{'Buy from':['n1'],'Loot from':['n2'],'Gather from':['n3']}};
+          const route=itemRoute(items,{records},22);
+          return [route.steps.flatMap(s=>s.items.map(x=>[x.id,x.method])).sort(),route.unmapped.map(x=>x.id)]
+        })()""",{})
+        self.assertEqual(result,[[[1,'Loot from'],[2,'Buy from']],[3,4]])
+
     def test_item_hunt_exact_variant_level_and_alternate_stops(self):
         def point(name,**kw):
             return dict(name=name,spot=['Home',1,10,10,name],**kw)

@@ -1,5 +1,7 @@
 # Changelog
 
+- Best spell outfit can restrict new items by activity. Gear trails keep the selected source types for direct item stops and craft suggestions.
+
 - Skip unavailable catalogue items in Best spell outfit and routine upgrades. The optimiser checks alternatives with the same fight settings. Restore individual items or all exclusions.
 
 - Routine comparisons show how many new pieces deliver a chosen share of the DPS gain. Inspect each alternative and plan it in Routes.

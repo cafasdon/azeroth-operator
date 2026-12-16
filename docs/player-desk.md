@@ -226,6 +226,21 @@ limit can change the other slots. Select a bar to see the item sources,
 inspect the pieces or send that outfit to Routes. The comparison omits
 limits that do not improve DPS.
 
+### Choose activities for new gear
+
+In **Best spell outfit**, open **Choose activities for new gear**. Clear
+unwanted activities and select **Find best outfit**. One matching catalogue
+source is enough for ordinary alternatives. Excluding PvP or reputation
+removes any item with that tag, even if a vendor also sells it. These tags
+do not replace an excluded vendor. Saved bag copies remain eligible. Quest conflicts still
+apply, even if an item also has another source. Leave **Known catalogue
+sources only** on to exclude pieces without a source. The activity choices
+last until page reload and apply to outfit comparisons and their gear trails.
+
+Routes limits direct gear stops to the selected source types for each piece.
+Guide pages, separate tracked targets and ingredient routes remain independent.
+A listed source does not guarantee a mapped stop, access or stock.
+
 ### Replace an unavailable upgrade
 
 Select **Skip item** on a catalogue piece in **Best spell outfit** or in a

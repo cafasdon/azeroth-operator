@@ -190,7 +190,7 @@ const bar=(n,color='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(
 const btn=(label,action,cls='')=>`<button class="${cls}" data-act="${esc(action)}">${esc(label)}</button>`;
 const tag=v=>`<span class="tag">${esc(v)}</span>`;
 const craftJobs={1:'Alchemy',2:'Blacksmithing',3:'Enchanting',4:'Engineering',5:'Herbalism',6:'Inscription',8:'Leatherworking',9:'Mining',10:'Skinning',11:'Tailoring'};
-const src=s=>{let d=s.detail||{};return ({crafted:(craftJobs[d.profession]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId,pvp:'PvP',unknown:'No catalogue source'})[s.kind]||s.kind};
+const src=s=>{let d=s.detail||{};return ({crafted:(craftJobs[d.profession]||'Craft')+' · recipe '+d.spellId,drop:[s.npc||d.otherName||'Drop',s.zone].filter(Boolean).join(' · '),quest:'Quest · '+(d.name||d.id),soldBy:'Vendor · '+(s.npc||d.npcName||d.npcId||'unknown'),rep:'Reputation · '+d.repFactionId+(d.repLevel?' · rank '+d.repLevel:''),pvp:'PvP',unknown:'No catalogue source'})[s.kind]||s.kind};
 const hills=`<svg class="hills" aria-hidden="true" viewBox="0 0 600 180" preserveAspectRatio="xMidYMax slice">
  <defs><linearGradient id="mist"><stop stop-color="#875226" stop-opacity="0"/><stop offset=".43" stop-color="#71411b" stop-opacity=".46"/><stop offset="1" stop-color="#402511" stop-opacity=".8"/></linearGradient>
  <path id="fir" d="M0 0l-5 14 3-1-6 11 5-2-8 13 9-2v7h4v-7l9 2-8-13 5 2-6-11 3 1z"/></defs>
@@ -304,6 +304,7 @@ function trailCraftGroups(items,view,recipes){
  const groups=new Map();
  for(const item of items){
   const entry=view?.slots?.find(s=>s.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
+  if(item.sourceKinds&&!item.sourceKinds.includes('crafted'))continue;
   const routes=(item.sources||entry?.sources||[]).filter(s=>s.kind==='crafted'&&s.detail?.spellId);
   const known=recipes.filter(r=>r.output_item_id===item.id&&r.learned===true);
   if(!routes.length&&!known.length)continue;
@@ -389,7 +390,10 @@ function trailCraftPanel(groups,controls){
 }
 function trackedRoute(items,hunt=null){
  if(!items.length)return '';
- const vendors=hunt?hunt.vendors:targetVendors;
+ const filtered=hunt&&items.every(item=>item.sourceKinds);
+ const kinds=filtered?[...new Set(items.flatMap(item=>item.sourceKinds))]:[];
+ const allowShop=!filtered||kinds.includes('soldBy'),allowLoot=!filtered||kinds.includes('drop');
+ const vendors=hunt?allowShop&&hunt.vendors:targetVendors;
  const {steps,unmapped}=itemRoute(items,library,L,hunt?hunt.skip:skippedTargets,vendors,!!hunt&&!hunt.nearby);
  const byId=new Map(items.map(m=>[m.id,m]));
  const crafts=hunt?trailCraftGroups(unmapped.map(m=>byId.get(m.id)),data.views.caster?.levels[L],data.crafts.recipes):new Map();
@@ -402,11 +406,14 @@ function trackedRoute(items,hunt=null){
  };
  const lines=steps.map(s=>s.spot[4]).join('\n');
  return `<article id="${hunt?'gearHunt':'targetRoute'}"><div class="pair"><h3>${hunt?'Hunt this set':'Item hunt'} · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>${tag('Guide · level '+L)}</div>
+ ${filtered?`<p class="gold">Sources for this set · ${kinds.map(k=>esc(activityNames[k]||k)).join(' / ')||'Unknown'}</p>`:''}
  <p>${hunt&&!hunt.nearby?'First mapped upgrade in trail order. One stop can cover several pieces.':'Uncollected items near your saved map first.'} These are possible sources. Check access, stock and drop rates in game. Shared bank stock stays on the list.</p>
  ${hunt?`<div class="pair">${tag((items.length-unmapped.length)+' mapped')} ${tag(crafted.size+' craft options')} ${tag(missing.length+' to check')}</div>
  ${bar(100*(items.length-unmapped.length)/items.length)}
  <small>Missing gear only. Personal stock and quest choices stay off this hunt. Saved targets stay separate. Copy again after route changes.</small>`:''}
- <div class="tools">${hunt?btn(hunt.nearby?'Use upgrade order':'Prefer nearby sources','huntOrder'):''} ${btn(vendors?'Include loot and gathering':'Vendors only','huntMode')} ${btn('Reset stops','huntReset')}</div>
+ ${allowShop||allowLoot?`<div class="tools">${hunt?btn(hunt.nearby?'Use upgrade order':'Prefer nearby sources','huntOrder'):''}
+ ${allowShop&&allowLoot?btn(vendors?filtered?'Include loot':'Include loot and gathering':'Vendors only','huntMode'):''}
+ ${btn('Reset stops','huntReset')}</div>`:''}
  ${steps.map(({key,name,spot,items},i)=>`<div class="point"><span class="pin">${i+1}</span><div>
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
  ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>${controls(m.id)}`).join('')}
@@ -1415,15 +1422,27 @@ function armScores(priority,f,t,targets){
  rows.sort((a,b)=>b.dps-a.dps);
  return {current,rows,invalid}
 }
-function outfitStock(targets,bags,stock,sourced,heldQuests=[],skipped=new Set()){
+function outfitStock(targets,bags,stock,sourced,heldQuests=[],skipped=new Set(),excluded=new Set()){
  // A matching saved item must use its own stats, including random variants.
  // Never reintroduce excluded or skipped copies as catalogue purchases.
  const held=new Set([...(stock.bags||[]),...(stock.equipped||[]),...bags].map(x=>x.id));
  // Already owned rewards may coexist. Only new acquisitions consume a quest.
  const claimed=new Set([...heldQuests,...bags.flatMap(x=>x.questIds||[])]);
- return [...bags.map(x=>({...x,questIds:[]})),
-  ...targets.filter(x=>!skipped.has(x.id)&&!held.has(x.id)&&!x.questIds?.some(q=>claimed.has(q))&&
-   (!sourced||x.sources.some(s=>s.kind!=='unknown')))]
+ const items=bags.map(x=>({...x,questIds:[]}));
+ for(const x of targets){
+  if(skipped.has(x.id)||held.has(x.id)||x.questIds?.some(q=>claimed.has(q)))continue;
+  const known=(x.sources||[]).filter(s=>s.kind!=='unknown');
+  if(sourced&&!known.length)continue;
+  if(!excluded.size){items.push(x);continue}
+  // PvP and reputation tags can gate a vendor purchase, not replace it.
+  const requirement=s=>s.kind==='rep'||s.kind==='pvp';
+  if(known.some(s=>requirement(s)&&excluded.has(s.kind)))continue;
+  const sources=known.filter(s=>!excluded.has(s.kind));
+  if(known.some(s=>!requirement(s))&&!sources.some(s=>!requirement(s)))continue;
+  // Keep original quest restrictions, even if another source is selected.
+  items.push({...x,sources,sourceKinds:[...new Set(sources.map(s=>s.kind))]})
+ }
+ return items
 }
 function manaLimits(sets){
  return [...new Set(sets.map(s=>s.items.filter(x=>x.bag==null).length))].sort((a,b)=>a-b)
@@ -2731,7 +2750,7 @@ function trailRecipes(){
  const ids=[];
  const remaining=gearTrail.plan?.steps??gearTrail.steps.filter((_,i)=>!gearTrail.checked.has(i));
  remaining.forEach(({item})=>{
-  if(item.bag!=null)return;
+  if(item.bag!=null||item.sourceKinds&&!item.sourceKinds.includes('crafted'))return;
   const options=data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===item.id);
   if(options.length===1&&!options[0].ambiguous_output)ids.push(options[0].id)
  });
@@ -2793,7 +2812,7 @@ function gearChecklist(){
   const owned=item.bag!=null,key='i'+item.id;
   const entry=item.sources?{item_id:item.id,sources:item.sources}:view?.slots?.find(x=>x.slot===item.slot)?.choices.find(c=>c.item_id===item.id&&c.name===item.name);
   const sources=entry?.sources||[];
-  const craft=recipeActions(item.id);
+  const craft=item.sourceKinds&&!item.sourceKinds.includes('crafted')?'':recipeActions(item.id);
   const ambiguous=craft&&data.crafts.recipes.some(r=>r.output_item_id===item.id&&r.ambiguous_output);
   const record=book[key]?.name===item.name?book[key]:null;
   const leads=['Buy from','Loot from','Gather from','Quest reward','Open']
@@ -2992,6 +3011,27 @@ function toggleTrinket(form){
 }
 let armFocus=null,armBagsOnly=false;
 const armSkipped=new Map();
+const excludedActivities=new Set();
+const activityNames={drop:'Drops',soldBy:'Vendors',crafted:'Crafting',quest:'Quests',pvp:'PvP',rep:'Reputation'};
+function outfitSourceText(x){
+ const checks=x.sources.filter(s=>s.kind==='rep'||s.kind==='pvp');
+ const first=x.sources.find(s=>s.kind!=='unknown'&&!checks.includes(s));
+ return [first?esc(src(first)):'',...checks.map(s=>'Check '+esc(src(s)))].filter(Boolean).join(' · ')||'Catalogue source unknown'
+}
+function outfitActivities(targets){
+ const rows=Object.entries(activityNames).map(([kind,name])=>{
+  const count=new Set(targets.filter(x=>x.sources.some(s=>s.kind===kind)).map(x=>x.id)).size;
+  if(!count&&!excludedActivities.has(kind))return '';
+  return `<label><input type="checkbox" data-activity="${kind}" ${excludedActivities.has(kind)?'':'checked'}> ${name} · ${count}</label>`
+ });
+ return `<details data-activities ${excludedActivities.size?'open':''}>
+ <summary>Choose activities for new gear</summary>
+ <p>Keep any source you can use. Excluding PvP or reputation also removes items tagged with that requirement. Counts include all listed items before exclusions. Your bag copies stay eligible.</p>
+ <div class="tools">${rows.join('')}</div>
+ <small>Applies to Best spell outfit until reload. Guide pages and ingredient routes can show other sources.</small></details>
+ <p class="gold" data-activity-note></p>`
+}
+
 function armTargets(lab,views,level){
  const targets=[];
  for(const g of [...(lab.armoury||[]),...(lab.jewellery||[])]){
@@ -3168,8 +3208,7 @@ function bindRoutineUpgrades(box,best,priority,f,t,preference){
   ${row.set.items.map(x=>{
    const slot=names[x.slot]+' · '+esc(x.name);
    if(x.bag!=null)return `<p>${slot} · bag ${x.bag}, slot ${x.index}</p>`;
-   const source=x.sources.find(s=>s.kind!=='unknown');
-   return `<div class="pair"><span><b class="gold">${slot}</b><br><small>${source?esc(src(source)):'Catalogue source unknown'}</small></span>
+   return `<div class="pair"><span><b class="gold">${slot}</b><br><small>${outfitSourceText(x)}</small></span>
     <span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)} ${skipTargetButton(x,preference.pinned)}</span></div>`
   }).join('')}
   <button type="button" class="go" data-tier-route>Plan this outfit in Routes</button>`;
@@ -3463,19 +3502,32 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
  const bagsOnly=panel.querySelector('[data-bags-only]');
+ const activities=panel.querySelectorAll('[data-activity]');
+ function activityState(){
+  for(const el of activities)el.disabled=bagsOnly.checked||!!active;
+  const names=[...excludedActivities].map(k=>activityNames[k]);
+  panel.querySelector('[data-activity-note]').textContent=bagsOnly.checked?'Bags only · activities ignored':
+   names.length?'Excluded · '+names.join(' / '):'';
+ }
+ for(const el of activities)el.addEventListener('change',()=>{
+  if(el.checked)excludedActivities.delete(el.dataset.activity);
+  else excludedActivities.add(el.dataset.activity);
+  activityState()
+ });
  bagsOnly.checked=armBagsOnly;
- bagsOnly.addEventListener('change',()=>{armBagsOnly=bagsOnly.checked});
+ bagsOnly.addEventListener('change',()=>{armBagsOnly=bagsOnly.checked;activityState()});
  let active=null;
+ activityState();
  function reset(){
   for(const button of skips.querySelectorAll('button'))button.disabled=false;
-  active=null;start.textContent='Find best outfit';bagsOnly.disabled=source.disabled=false;if(pin)pin.disabled=false
+  active=null;activityState();start.textContent='Find best outfit';bagsOnly.disabled=source.disabled=false;if(pin)pin.disabled=false
  }
  start.onclick=()=>{
   if(active){reset();output.textContent='Search stopped. No partial recommendation.';return}
   if(bagsOnly.checked&&!bags.length){
    output.textContent='No eligible bag swaps. Check the saved inventory, slot locks and skipped copies.';return
   }
-  const items=outfitStock(bagsOnly.checked?[]:targets,bags,inventory,source.checked,data.lab.heldQuests,armSkipped);
+  const items=outfitStock(bagsOnly.checked?[]:targets,bags,inventory,source.checked,data.lab.heldQuests,armSkipped,excludedActivities);
   const required=pin?.checked?selected:null;
   prefs.pinned=required?.id;
   if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
@@ -3485,6 +3537,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   const cap=Number(panel.dataset.retestLimit??Infinity);
   delete panel.dataset.retestLimit;
   const job=active=armOutfits(priority,f,t,items,required,80000,profiles);
+  activityState();
   for(const button of skips.querySelectorAll('button'))button.disabled=true;
   start.textContent='Stop search';bagsOnly.disabled=source.disabled=true;if(pin)pin.disabled=true;
   output.textContent='Preparing slots…';
@@ -3533,8 +3586,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   ${plan?.steps.some(s=>s.gain<0)?'<p class="gold">A swap temporarily lowers DPS. Review the whole sequence first.</p>':''}
   <div class="list">${items.map(x=>{
    if(x.bag!=null)return plan?'':`<div><b>${names[x.slot]} · ${esc(x.name)}</b> · bag ${x.bag}, slot ${x.index}</div>`;
-   const s=x.sources.find(s=>s.kind!=='unknown');
-   return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span><span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)} ${skipTargetButton(x,prefs.pinned)}</span></div>`
+   return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${outfitSourceText(x)}</small></span><span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)} ${skipTargetButton(x,prefs.pinned)}</span></div>`
   }).join('')}</div>`;
    trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
    bindOutfitRange(choice,priority,f,t,sets,cost,true,prefs);
@@ -3622,6 +3674,7 @@ function armResults(box,lab,priority,f,t,saved){
  <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
  <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
  <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
+ ${outfitActivities(targets)}
  <div class="tools"><label><input type="checkbox" data-bags-only> Bags only</label><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${selected?'<label><input type="checkbox" data-pin-swap> Include '+esc(selected.name)+'</label>':''}
  <button type="button" class="go">Find best outfit</button></div>
@@ -4865,6 +4918,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   }
   const links=guide.records['i'+m.id]?.links||{};
   for(const method of vendorsOnly?['Buy from']:['Buy from','Gather from','Loot from']){
+   if(m.sourceKinds&&!m.sourceKinds.includes({'Buy from':'soldBy','Loot from':'drop'}[method]))continue;
    for(const key of links[method]||[]){
     const r=guide.records[key];
     if(!r?.spot?.[4])continue;
@@ -4879,7 +4933,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
    }
   }
   if(!eligible)item.reason=avoided?'Stop avoided · reset the route to restore it':
-   vendorsOnly?'No mapped vendor · include gathering and loot':
+   vendorsOnly?(m.sourceKinds?'No mapped vendor · check selected sources':'No mapped vendor · include gathering and loot'):
    Number.isFinite(minLevel)?'Lowest mapped loot source is level '+minLevel+' · check other sources':
    'No eligible map pin · check sources'
  }
@@ -4918,7 +4972,7 @@ function itemRoute(items,guide,level,skip=new Set(),vendors=false,inOrder=false)
   const reason=!record?'No Guide record':item.name&&record.name!==item.name?'Guide name differs':
    record.level>level?'Guide level '+record.level:item.level>level?'Catalogue level '+item.level:'';
   if(reason){blocked.push({...item,reason});continue}
-  stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0})
+  stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0,sourceKinds:item.sourceKinds})
  }
  const priority=inOrder?new Map(items.map((m,i)=>[m.id,i])):null;
  const route=supplyRoute(stock,guide,level,skip,new Set(),vendors,{},priority);

@@ -320,6 +320,36 @@ class ArmourySimTests(unittest.TestCase):
         self.assertEqual({x['id'] for x in pinned['best']['set']['items']},{10,13})
         self.assertIn('error',self.outfit(targets,limit=1))
 
+    def test_vendor_requirements_are_not_alternative_acquisition_routes(self):
+        rows=js('castSequence','spellTalents',"""(()=>{
+          const item=(id,...kinds)=>({id,slot:1,sources:kinds.map(kind=>({kind}))});
+          const targets=[item(20068,'rep','soldBy'),item(16341,'pvp','soldBy'),
+            item(3,'rep','pvp','soldBy'),item(4,'pvp'),item(5,'rep','soldBy','drop')];
+          return ['rep','pvp','soldBy','crafted'].map(kind=>
+            outfitStock(targets,[],{},true,[],new Set(),new Set([kind])).map(x=>[x.id,x.sourceKinds]))
+        })()""",{})
+        self.assertEqual(rows[0],[[16341,['pvp','soldBy']],[4,['pvp']]])
+        self.assertEqual(rows[1],[[20068,['rep','soldBy']],[5,['rep','soldBy','drop']]])
+        self.assertEqual(rows[2],[[4,['pvp']],[5,['rep','drop']]])
+        self.assertEqual(rows[3][2],[3,['rep','pvp','soldBy']])
+
+    def test_outfit_activities_filter_sources_without_relaxing_quest_conflicts(self):
+        rows=js('castSequence','spellTalents',"""(()=>{
+          const item=(id,kinds,questIds=[])=>({id,slot:id,sources:kinds.map(kind=>({kind})),questIds});
+          const targets=[item(1,['quest','soldBy'],[7]),item(2,['drop','crafted']),
+                         item(3,['crafted','unknown']),item(4,['unknown']),item(5,['quest','drop'],[8])];
+          const bags=[{id:6,slot:6,bag:0,index:1}];
+          const run=sourced=>outfitStock(targets,bags,{},sourced,[8],new Set(),new Set(['quest','crafted']));
+          return [run(true),run(false).map(x=>x.id),targets[0].sources.length]
+        })()""",{})
+        known,all_ids,original=rows
+        self.assertEqual([x['id'] for x in known],[6,1,2])
+        self.assertEqual(known[1]['questIds'],[7])
+        self.assertEqual(known[1]['sources'],[dict(kind='soldBy')])
+        self.assertEqual(known[2]['sourceKinds'],['drop'])
+        self.assertEqual(all_ids,[6,1,2,4])
+        self.assertEqual(original,2)
+
     def test_skip_before_profile_grouping_keeps_equal_alternatives_and_owned_items(self):
         result=js('castSequence','spellTalents',"""(()=>{
           const item=(id,slot)=>({id,slot,power:12,intellect:0,mana:0,mp5:0,
@@ -569,6 +599,16 @@ class AcquisitionTests(unittest.TestCase):
     @staticmethod
     def item(slot,mana=0,power=0,**rest):
         return dict(id=slot,slot=slot,mana=mana,power=power,mp5=0,intellect=0,**rest)
+
+    def test_bulk_craft_respects_activity_filters_even_for_known_recipes(self):
+        result=js('trailRecipes','gearChecklist',"""(()=>{
+            globalThis.data={crafts:{recipes:d}};
+            globalThis.gearTrail={checked:new Set(),steps:[
+              {item:{id:11,sourceKinds:['drop']}},{item:{id:12,sourceKinds:['crafted']}},
+              {item:{id:13,sourceKinds:[]}},{item:{id:14}}]};
+            return trailRecipes()
+        })()""",[dict(id=i,learned=True,output_item_id=i+10) for i in range(1,5)])
+        self.assertEqual(result,[2,4])
 
     def test_bulk_craft_skips_hidden_alternatives_owned_and_collected(self):
         recipes=[dict(id=i,learned=True,output_item_id=i+10,ambiguous_output=i==1)
