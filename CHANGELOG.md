@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim compares DPS variation across equipped, bag and target gear with 2,000 repeatable fight plans per set and percentile charts.
+
 - Gear, Quest and Craft supply routes export exact-name Auctionator shopping lists with missing quantities and a filter for items without stops.
 
 - Gear hunts can fill gaps in a TomTom route with component recipes, show the craft order and recalculate shared supplies.

@@ -628,8 +628,10 @@ function castSequence(priority,f,t,state=null){
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
   const miss=Math.max(0,f.miss-(m.hit||0))/100;
   const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
-  const crit=1+Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/200*(1+(m.criticalBonus||0)/100);
-  return {...s,miss,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
+  const chance=Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/100;
+  const bonus=.5*(1+(m.criticalBonus||0)/100),crit=1+chance*bonus;
+  const roll=f.rolls?{chance,bonus,scale:(1-miss)*crit}:null;
+  return {...s,miss,roll,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
    tick:hit*amount(s.dot)*crit*(m.periodic??1),
    extraHit:hit*(s.direct?.coef||0)*crit*(m.direct??1),
    extraTick:hit*(s.dot?.coef||0)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
@@ -656,20 +658,27 @@ function castSequence(priority,f,t,state=null){
    const phaseHit=!!(s.hasDirect&&inPhase(impact));
    let phaseTicks=0;
    if(phaseHit)amount*=phase.factor;
+   const roll=f.rolls?{miss:s.miss,...s.roll,index:f.rolls.length,hits:[]}:null;
+   if(roll){
+    f.rolls.push(roll);
+    if(s.hasDirect&&roll.scale)roll.hits.push({base:amount/roll.scale})
+   }
    if(s.name!=='Fireball'){
-    if(!phase&&!infusion)amount+=tickPower*ticks;
+    if(!phase&&!infusion&&!roll)amount+=tickPower*ticks;
     else for(let i=1;i<=ticks;i++){
      const at=impact+i*s.period,active=infused(s,at),changed=inPhase(at);
      if(active)boostedTicks++;
      if(changed)phaseTicks++;
-     amount+=tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1)
+     const value=tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1);
+     amount+=value;
+     if(roll?.scale)roll.hits.push({base:value/roll.scale})
     }
    }
    total+=amount;
    parts[s.name]=(parts[s.name]||0)+amount;
    mana=recover(time,finish)-s.cost;
    events.push({time,finish,id:s.id,name:s.name,rank:s.rank,ticks,amount,phaseHit,phaseTicks,boostedTicks,boosted:!!boosted,usePower});
-   if(s.name==='Fireball')burns.push({impact,s,tickPower,event:events.at(-1)});
+   if(s.name==='Fireball')burns.push({impact,s,tickPower,roll,event:events.at(-1)});
    if(s.shared)locks[s.category]=finish+s.shared;
    // Cooldowns belong to the caster. The wait for a DoT to expire belongs to this target.
    cooldowns[s.name]=finish+s.cd;
@@ -682,7 +691,7 @@ function castSequence(priority,f,t,state=null){
   time=next;
  }
  // Each later successful Fireball replaces the burn. A miss preserves it.
- for(const [i,{impact,s,tickPower,event}] of burns.entries()){
+ for(const [i,{impact,s,tickPower,roll,event}] of burns.entries()){
   for(let tick=1,j=i+1;tick<=event.ticks;tick++){
    while(j<burns.length&&burns[j].impact<impact+tick*s.period)j++;
    const active=infused(s,impact+tick*s.period);
@@ -690,6 +699,10 @@ function castSequence(priority,f,t,state=null){
    const surviving=tickPower*s.miss**(j-i-1);
    if(changed&&surviving>0)event.phaseTicks++;
    const value=(active?1+infusion.value/100:1)*surviving*(changed?phase.factor:1);
+   if(roll?.scale)roll.hits.push({
+    base:tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1)/roll.scale,
+    replaced:burns.slice(i+1,j).map(b=>b.roll.index-roll.index)
+   });
    if(active&&value>0)event.boostedTicks++;
    event.amount+=value;
    total+=value;
@@ -951,6 +964,51 @@ function fightScore(priority,f,t){
   return {dps:run.dps,casts:run.events.length,mana:run.mana}
  });
  return {dps:damage/time,samples}
+}
+// Cast timing is fixed in this model. Compile once and roll only damage outcomes.
+function damageRolls(priority,f,t){
+ const rolls=[],plan={...f,rolls};
+ let seconds=0;
+ if(f.multi===2){
+  pullSequence(priority,plan,t);
+  seconds=f.mix.reduce((sum,m)=>sum+m.seconds*m.count,0)
+ }else for(const m of f.mix?.length?f.mix:[{seconds:f.seconds,count:1}]){
+  const start=rolls.length;
+  castSequence(priority,{...plan,seconds:m.seconds},t);
+  const pull=rolls.slice(start);
+  for(let i=1;i<m.count;i++)for(const cast of pull)rolls.push(cast);
+  seconds+=m.seconds*m.count
+ }
+ return {rolls,seconds}
+}
+function damageTrials(plan,seed){
+ const {rolls,seconds}=plan,landed=new Uint8Array(rolls.length);
+ // Xorshift32. Use the same stream for matching cast schedules.
+ function random(){
+  seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+  return (seed>>>0)/4294967296
+ }
+ return ()=>{
+  let damage=0;
+  for(let i=0;i<rolls.length;i++)landed[i]=random()>=rolls[i].miss;
+  for(let i=0;i<rolls.length;i++){
+   const cast=rolls[i];
+   for(const hit of cast.hits){
+    const bonus=random()<cast.chance?cast.bonus:0;
+    if(!landed[i])continue;
+    // Only later successful Fireballs before this tick replace its burn.
+    if(hit.replaced?.some(offset=>landed[i+offset]))continue;
+    damage+=hit.base*(1+bonus)
+   }
+  }
+  return damage/seconds
+ }
+}
+function trialSummary(values){
+ const sorted=[...values].sort((a,b)=>a-b);
+ const percentile=p=>sorted[Math.ceil(p*sorted.length)-1];
+ return {low:percentile(.1),median:percentile(.5),high:percentile(.9),
+  mean:values.reduce((a,b)=>a+b,0)/values.length}
 }
 function reviewCodes(marks,items){
  if(!marks||!items.length||items.length>14)return '';
@@ -1664,6 +1722,55 @@ function replayPanel(f,leaders,saved,trial){
  }).join('')}
  <p>Uses starting school power from each fight. Gear changes apply after talents. No extra casts, manual effects, trinket activations or mana checks. Use the full simulation for those trade-offs.</p></article>`
 }
+function bindDamageTrials(box,priority,f,t,leaders){
+ const button=box.querySelector('[data-trials]'),out=box.querySelector('[data-spread]');
+ const count=2000,seed=0x51a7e;
+ let active=null;
+ button.onclick=()=>{
+  if(active){
+   active=null;
+   out.textContent='Trials stopped.';
+   button.textContent='Run 2,000 trials';
+   return
+  }
+  const runs=leaders.map(([label,r])=>{
+   const plan=damageRolls(priority,{...f,mana:r.mana,power:r.power,mp5:r.mp5,trinketActive:r.trinketActive},t);
+   return {label,r,draw:damageTrials(plan,seed),values:[]}
+  });
+  active=runs;
+  button.textContent='Stop trials';
+  out.innerHTML='<div class="bar"><i style="width:0"></i></div><small></small>';
+  let n=0;
+  function advance(){
+   if(!out.isConnected||active!==runs)return;
+   const until=performance.now()+12;
+   do{
+    for(const run of runs)run.values.push(run.draw());
+    n++
+   }while(n<count&&performance.now()<until);
+   if(n<count){
+    out.querySelector('small').textContent=n+' / '+count+' fight plans per set';
+    out.querySelector('i').style.width=100*n/count+'%';
+    setTimeout(advance,0);return
+   }
+   active=null;
+   button.hidden=true;
+   const results=runs.map(run=>trialSummary(run.values));
+   const max=Math.max(1,...results.map(r=>r.high));
+   out.innerHTML='<p>Middle 80% of simulated DPS · blue band with a gold median. Rare outcomes can fall outside the band.</p>'+
+    results.map(({low,high,median,mean},i)=>{
+     const {label,r}=runs[i];
+     return `<div class="pair"><b>${label}</b><strong class="gold">${fmt(median)} median DPS</strong></div>
+     <small>${r.set.items.map(x=>comparedItem(x)).join(' + ')||'Current gear'}</small>
+     <svg role="img" aria-label="${label} DPS range from ${fmt(low)} to ${fmt(high)}" viewBox="-2 0 504 16" preserveAspectRatio="none" style="display:block;width:100%;height:18px;background:#171413;margin:5px 0">
+     <rect x="${500*low/max}" y="3" width="${500*(high-low)/max}" height="10" fill="#5089b3"/>
+     <rect x="${500*median/max-1}" width="2" height="16" fill="#ffda71"/></svg>
+     <p>10th–90th percentile · ${fmt(low)}–${fmt(high)} DPS · trial mean ${fmt(mean)} · expected ${fmt(r.dps)}</p>`
+    }).join('')+'<small>2,000 trials per set · fixed seed '+seed+'. Each trial repeats the whole fight plan. These ranges show combat variation, not uncertainty in the gear ranking.</small>'
+  }
+  setTimeout(advance,0)
+ }
+}
 function phasePanel(priority,f,t,leaders){
  const phase=targetPhase(f);
  if(!phase)return '';
@@ -2254,6 +2361,9 @@ function runSpells(form){
  ${report.pairLimit?'<p class="gold">Quick search limit reached. Only single upgrades are shown.</p><button type="button" class="go" data-wide>Run full gear search including pairs</button>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ <article id="damageSpread"><h3>How consistent is this gear?</h3>
+ <p>Roll misses and critical hits for the same spell order and fight plan. A missed spell loses its ticks. Each landed hit and tick can crit separately. Cast times, base damage and decisions stay fixed.</p>
+ <button type="button" class="go" data-trials>Run 2,000 trials</button><div data-spread aria-live="polite"></div></article>
  ${replayPanel(f,leaders,saved,t)}
  ${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}
@@ -2283,6 +2393,7 @@ function runSpells(form){
  <div class="row">${best.set.items.filter(x=>x.bag==null).map(x=>(report.targets?'':recipeActions(x.id))+(book['i'+x.id]?.name===x.name?lookup('i'+x.id,'Find '+x.name):'')).join('')}</div>
  ${chain?'':castLog(castSequence(priority,setup,t),'Top result · '+f.seconds+' s main fight')}
  ${rankAdvice(lab.spells,leaders,f,t)}`;
+ bindDamageTrials(box,priority,f,t,leaders);
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  for(const button of box.querySelectorAll('[data-single-route]'))trackGear(button,report.targets[button.dataset.singleRoute].winner,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);

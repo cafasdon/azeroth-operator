@@ -996,6 +996,31 @@ single unambiguous learned recipe. It preserves existing quantities.
 Choose among multiple recipes manually. Check material stock and cooldowns
 in Craft. The quest turn-in list remains separate.
 
+### Check combat variation
+
+In **Sim**, choose a spell priority and fight plan. Select **Compare sets**,
+then **Run 2,000 trials**. The panel compares equipped gear, the leading
+bag alternative and the leading target alternative where available. Each
+trial covers the whole plan. Separate fights reset mana. Consecutive pulls
+carry mana, rest recovery and cooldowns across the sequence.
+
+The blue band shows the 10th to 90th percentile of DPS on a common scale.
+The gold line marks the median. Compare the trial mean with the expected
+DPS. A wide band means the same gear can give different results across
+fights. The band does not measure confidence in the ranking.
+
+The desk compiles the selected cast schedule once per set. It rolls a miss
+per cast and a separate critical chance per landed direct hit and tick.
+A missed spell loses all its ticks. A later Fireball replaces a burn only
+on a successful hit before the tick. Repeated fights use fresh rolls.
+The fixed seed (334462) makes a comparison repeatable. Sets with matching
+schedules share the same random sequence.
+
+These trials hold base damage, movement, enemy phases and spell decisions
+fixed. They do not model reactive casts, random damage within a spell's
+base range, or extra procs. Expected damage still determines the gear
+plan. **Stop trials** discards partial samples.
+
 ### Quick spell comparisons
 
 The quick **Optimise your spell priority** section tests every ordered selection of one to

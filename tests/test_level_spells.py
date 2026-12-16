@@ -504,6 +504,51 @@ class CastPaceTests(unittest.TestCase):
         self.assertEqual([e['time'] for e in result['events']],[0,6000])
 
 
+class DamageTrialTests(unittest.TestCase):
+    def sample(self, spell, **options):
+        snapshot=save(spell)
+        if spell==133:
+            snapshot['sections']['stats']['class']='MAGE'
+        spells=[s for s in level_spells.profile(snapshot)['spells'] if s['id']==spell]
+        f=dict(mana=1000,seconds=2.5,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
+        f.update(options)
+        return js('castSequence','spellTalents',"""(()=>{
+          const {s,f}=d,t=talentEffects({},{});
+          const plan=damageRolls(s,f,t),draw=damageTrials(plan,0x51a7e);
+          const values=Array.from({length:20000},draw);
+          return {expected:fightScore(s,f,t).dps,...trialSummary(values),
+            same:damageTrials(plan,0x51a7e)()===values[0],casts:plan.rolls.length,
+            zero:values.filter(v=>!v).length,seconds:plan.seconds}
+        })()""",dict(s=spells,f=f))
+
+    def test_one_cast_distribution(self):
+        result=self.sample(915,miss=25,crit=50)
+        self.assertTrue(result['same'])
+        self.assertEqual([result[k] for k in ('low','median','high')],[0,74/2.5,111/2.5])
+        self.assertAlmostEqual(result['mean'],74*.75*1.25/2.5,delta=.4)
+
+    def test_periodic_ticks_share_a_hit_roll_and_keep_timed_modifiers(self):
+        result=self.sample(8052,seconds=9,miss=50,crit=20,phaseAt=3,phaseFor=3,phaseTaken=200,
+                           effects=dict(infusion=dict(value=20,mask=4,duration=6000)))
+        self.assertAlmostEqual(result['zero']/20000,.5,delta=.015)
+        self.assertAlmostEqual(result['mean'],(55*1.2+12*2*1.2+12*2)*.5*1.1/9,delta=.2)
+
+    def test_fireball_replacement_is_local_to_each_independent_pull(self):
+        result=self.sample(133,miss=50,phaseAt=3.5,phaseFor=1,phaseTaken=200,
+                           multi=1,mix=[dict(seconds=4,count=3)])
+        self.assertEqual(result['seconds'],12)
+        self.assertEqual(result['casts'],6)
+        self.assertAlmostEqual(result['mean'],19.3/4,delta=.06)
+        self.assertAlmostEqual(result['expected'],19.3/4,places=5)
+
+    def test_chain_keeps_mana_and_rest_across_pulls(self):
+        for recovery,casts in [(0,1),(60,2)]:
+            result=self.sample(915,multi=2,mana=60,mix=[dict(seconds=3,count=2,gap=1)],restMana=recovery)
+            self.assertEqual(result['casts'],casts)
+            self.assertAlmostEqual(result['median'],74*casts/6)
+            self.assertEqual(result['median'],result['expected'])
+
+
 class TargetPhaseTests(unittest.TestCase):
     def test_flight_and_half_open_repeat_window(self):
         # Cast ends at 2.5s, then travels 10 yards in 0.5s.
