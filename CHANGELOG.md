@@ -1,5 +1,7 @@
 # Changelog
 
+- Combine multiple gathering sources in one World atlas trip. Select possible sources from craft shortages and inspect each resource at shared stops.
+
 - Forever 0.96.0-dev adds optional TomTom directions on arrival for ordered routes. Follow waits during combat and pauses when you request other directions in the companion.
 
 - Plan a continuous atlas trip for one source. Copy up to 64 stops per part or select smaller groups of ten without changing the route.

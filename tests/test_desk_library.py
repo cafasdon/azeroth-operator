@@ -111,6 +111,25 @@ class GuideTests(unittest.TestCase):
         })()""",dict(records=records,here=1))
         self.assertEqual(result,[['n8'],['o7'],[],[],[],['n8'],[],['n8'],[[1,1],[1,1],[2,2]],[],['n8','o7'],[],'Vendors · Ore'])
 
+    def test_mixed_atlas_materials_and_shared_stops(self):
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const stock=new Map([[1,{id:1,name:'Ore',total:8,have:3,made:1}],
+                [2,{id:2,name:'Hide',total:4,have:3,made:1}],
+                [3,{id:3,name:'Herb',total:5,have:null,made:0}],
+                [4,{id:4,name:'Dust',total:7,have:0,made:0}]]);
+            const source=(key,id,places,kind='Gathering')=>({key,label:key.repeat(15),ui_map_id:id,
+                places,kinds:[kind],targets:[1,2,3,4].map(i=>({kind,key:'i'+i}))});
+            const zone={id:1,points:[source('o1',1,[[10,10],[40,40]]),source('o2',1,[[40,40],[70,70]]),
+                source('n3',1,[[25,25]],'Loot'),source('o4',1,[[40,40]])]};
+            const choices=atlasMaterials(zone,stock,new Set([4]),new Set(['o2']));
+            zone.points.push(source('o5',2,[[10,10]]));
+            const route=atlasCombined(zone,new Set(['o1','o2','o4','n3','o5']),[0,0]);
+            return [choices.map(r=>r.suggest),choices[0].items,route.map(p=>p.x_percent),
+                route[1].sources.map(p=>p.key),routeBookCode(route).includes('+2 more'),
+                atlasCombined(zone,new Set(),null).length]
+        })()""",{},extra=[('orderMapStops','zonePlanner'),('routeBookCode','routeBook(')])
+        self.assertEqual(result,[[True,True,False],['4 × Ore'],[10,40,70],['o1','o2','o4'],True,0])
+
     def test_atlas_continuous_walk_across_export_sizes(self):
         result=js('atlasIndex','atlasPage',"""(()=>{
             const coords=Array.from({length:131},(_,i)=>[(i*17)%83+1,(i*19)%89+1]);

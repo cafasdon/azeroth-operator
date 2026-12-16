@@ -79,6 +79,15 @@ Pin numbers restart at one for each part. **Guide** retains the selected spot. C
 page to Route book for matching pin numbers. These are possible locations,
 not live sightings.
 
+Open **Gather together** to combine herbs, deposits and containers in one
+area. Tick the sources or use **Select craft shortages** to replace the
+selection with possible sources for missing materials. This uses the craft
+list, its bank and component settings, quest reserves and checked supplies.
+It skips unknown counts and sources you chose to avoid. Check your skill
+and the source list before you select **Plan gathering route**. A shared
+spot has one pin and a separate Guide link for each possible source.
+Selections stay in this tab per area. Reapply the shortcut after a list change.
+
 From a Guide item or quest, use **Find on the map** to select an area
 for each method. The saved area comes first when available. Other areas
 sort by the number of possible locations. This count does not measure
