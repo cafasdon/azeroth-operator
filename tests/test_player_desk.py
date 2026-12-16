@@ -6,6 +6,53 @@ from tools import player_desk as desk
 from tests.test_desk_models import js
 
 
+class OwnedReviewTests(unittest.TestCase):
+    def review(self,raw):
+        swaps=[]
+        views={goal:dict(owned=desk.level_gear.optimise(raw,22,weights,
+                     direct_swaps=swaps if goal=='balanced' else None))
+               for goal,weights in desk.finder.PRESETS.items()}
+        report=desk.owned_review(raw,views,swaps)
+        for goal,plan in report['plans'].items():
+            self.assertAlmostEqual(plan['gains'][goal],views[goal]['owned']['gain'])
+        return report
+
+    def item(self,number,slot,**stats):
+        return dict(item_id=number,required_level=22,equip_location='INVTYPE_'+slot,
+                    native_stats={f'ITEM_MOD_{k}_SHORT':v for k,v in stats.items()}),1
+
+    def test_two_hand_swap_accounts_for_shield_and_role_losses(self):
+        raw={('equipment',None,'16'):self.item(1,'WEAPON',STRENGTH=3),
+             ('equipment',None,'17'):self.item(2,'SHIELD',STAMINA=5),
+             ('character_bank','5','2'):self.item(3,'2HWEAPON',STRENGTH=7)}
+        report=self.review(raw)
+        swap,=report['swaps']
+        self.assertEqual(swap,report['plans']['melee'])
+        self.assertFalse(report['plans']['survival']['rows'])
+        self.assertEqual(swap['gains'],dict(balanced=-10,melee=25,caster=-15,survival=-75))
+        self.assertEqual(swap['rows'][0]['after'],dict(id=3,storage='character_bank',container='5',slot='2'))
+        self.assertIsNone(swap['rows'][1]['after'])
+
+    def test_each_ring_copy_before_pruning_and_no_duplicate_ids(self):
+        raw={('equipment',None,'11'):self.item(1,'FINGER',AGILITY=1),
+             ('equipment',None,'12'):self.item(2,'FINGER',AGILITY=2)}
+        for i,number in enumerate([1,3,3,4,5]):
+            raw['bags','0',str(i)]=self.item(number,'FINGER',AGILITY=i+1)
+        report=self.review(raw)
+        rows=[swap['rows'][0] for swap in report['swaps']]
+        self.assertEqual(len(rows),9)
+        self.assertEqual([r['slot'] for r in rows if r['after']['id']==1],[11])
+        self.assertEqual({r['after']['slot'] for r in rows if r['after']['id']==3},{'1','2'})
+        self.assertEqual(report['plans']['melee']['gains']['melee'],48)
+
+    def test_unknown_baseline_locks_group_and_above_level_excluded(self):
+        raw={('equipment',None,'11'):(dict(item_id=1,equip_location='INVTYPE_FINGER'),1),
+             ('bags','0','1'):self.item(2,'FINGER',INTELLECT=8),
+             ('bags','0','2'):self.item(3,'HEAD',STAMINA=5)}
+        raw['bags','0','2'][0]['required_level']=23
+        self.assertEqual(self.review(raw),dict(plans={},swaps=[]))
+
+
 class MerchantHistoryTests(unittest.TestCase):
     def setUp(self):
         self.snapshot=dict(character=dict(name='Pilot',realm='Home'),

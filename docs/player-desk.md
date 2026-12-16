@@ -42,6 +42,27 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## Compare gear you own
+
+In **Gear**, choose a goal. **Owned gear** uses the saved level even when
+the catalogue shows a later level. It starts with the selected goal’s best
+plan if that plan changes any slots. Otherwise it previews a single swap
+if available. Use the menu to inspect another plan or spare item. The
+preview leaves equipped gear and the selected goal unchanged.
+
+Each plan compares the same changes with the saved set under Balanced,
+Melee, Caster and Survival weights. Gold shows the equipped baseline and
+blue the preview. Compare bars within one goal only. The stats below the
+bars include reported changes outside the score weights. Missing values
+contribute zero. A goal without any observed matching stat has no score.
+
+Single swaps include lower-scoring copies, eligible ring and trinket
+positions, and the loss of an off-hand item for a two-handed replacement.
+A change that needs another item first can appear in a combined plan only.
+The menu shows saved bag or character bank locations. The shared bank is
+excluded. Confirm class, training, binding and unique restrictions in game.
+Use **Sim** for modelled damage. Weighted points do not predict DPS.
+
 ## Find a source, a use or an achievement
 
 **Guide** works offline. Search by item, quest, NPC or object name or ID.

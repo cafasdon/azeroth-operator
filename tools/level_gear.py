@@ -18,7 +18,7 @@ SLOTS.update(ROBE=(5,), FINGER=(11, 12), TRINKET=(13, 14), CLOAK=(15,), WEAPONMA
 GROUPS = [(i,) for i in (1, 2, 3, 5, 6, 7, 8, 9, 10, 15, 18)] + [(11, 12), (13, 14), (16, 17)]
 
 
-def optimise(raw, level, weights=None):
+def optimise(raw, level, weights=None, *, direct_swaps=None):
     wire.integer(level, 60)
     if weights is None:
         weights = DEFAULT.copy()
@@ -103,6 +103,16 @@ def optimise(raw, level, weights=None):
         if slot == 17 and before:
             yield None
 
+    def compatible(group, before, pair):
+        if len(group) == 2 and pair[0] and pair[1] and row(pair[0])['item_id'] == row(pair[1])['item_id']:
+            return False
+        if group == (16, 17):
+            if two_hand(pair[0]) and pair[1] or not pair[0] and pair[1]:
+                return False
+            if before[1] and not pair[1] and not two_hand(pair[0]):
+                return False
+        return True
+
     before_total = after_total = Decimal(0)
     changes, compared, comparisons = [], 0, []
     for group in GROUPS:
@@ -114,6 +124,19 @@ def optimise(raw, level, weights=None):
                 observed.update(row(key)['native_stats'])
         for key in before:
             observed.update(row(key).get('native_stats', {}))
+        # The desk also compares each spare copy, before best-per-ID pruning.
+        if direct_swaps is not None:
+            for i, slot in enumerate(group):
+                for key in options[slot]:
+                    if key[0] == 'equipment':
+                        continue
+                    pair = list(before)
+                    pair[i] = key
+                    if slot == 16 and two_hand(key):
+                        pair[1] = None
+                    if compatible(group, before, pair):
+                        direct_swaps.append([(s, old, new) for s, old, new in zip(group, before, pair)
+                                             if old != new])
         best = before
         best_score = sum(map(score, before))
         initial = best_score
@@ -121,13 +144,8 @@ def optimise(raw, level, weights=None):
         for pair in product(*(choices(slot, old) for slot, old in zip(group, before))):
             if pair == before:
                 continue
-            if len(group) == 2 and pair[0] and pair[1] and row(pair[0])['item_id'] == row(pair[1])['item_id']:
+            if not compatible(group, before, pair):
                 continue
-            if group == (16, 17):
-                if two_hand(pair[0]) and pair[1] or not pair[0] and pair[1]:
-                    continue
-                if before[1] and not pair[1] and not two_hand(pair[0]):
-                    continue
             compared += 1
             value = sum(map(score, pair))
             if len(comparisons) < 20:

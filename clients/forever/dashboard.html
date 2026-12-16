@@ -357,6 +357,47 @@ function pinButtons(c){
   return pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+key):'';
  }).join('');
 }
+let ownedPick='';
+function ownedPanel(){
+ const review=data.ownedReview,owned=data.views[preset].owned;
+ if(!review||!owned.status)return '<p>Owned comparison unavailable.</p>';
+ const {plans,swaps}=review;
+ const title=k=>k[0].toUpperCase()+k.slice(1);
+ const item=x=>{
+  if(!x)return 'Empty';
+  const name=book['i'+x.id]?.name||'Item';
+  return name.endsWith(' #'+x.id)?name:name+' #'+x.id
+ };
+ const place=x=>x.storage==='equipment'?names[+x.slot]:
+  (x.storage==='bags'?'Bag ':'Character bank ')+x.container+' · slot '+x.slot;
+ const options=Object.keys(plans).map(k=>[k,title(k)+' plan · '+plans[k].rows.length+' changes']);
+ const singles=swaps.map(({rows,gains},i)=>{
+  const x=rows[0].after;
+  return [String(i),names[rows[0].slot]+' · '+item(x)+' · '+place(x)+(owned.status==='ranked'?' · '+signed(gains[preset])+' pts':'')]
+ }).sort(([a],[b])=>swaps[b].gains[preset]-swaps[a].gains[preset]);
+ const selected=ownedPick|| (plans[preset]?.rows.length?preset:singles[0]?.[0]||preset);
+ const plan=plans[selected]||swaps[selected];
+ const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
+ const status=owned.status!=='ranked'?'No matching stats for this goal.':
+  owned.changes.length?'Best '+preset+' plan · '+owned.changes.length+' changes.':'Keep the scored gear for '+preset+'. Preview alternatives below.';
+ return `<article id="ownedPanel"><div class="pair"><h3>Owned gear · level ${L}</h3>${tag(swaps.length+' direct swaps')}</div>
+ <p>${status} ${inventory.bags?'Bags saved.':'Bags not captured.'} ${inventory.character_bank?'Character bank saved.':'Character bank not captured.'}</p>
+ ${plan?`<label>Inspect a plan or a single swap<select id="ownedPick" style="width:100%;min-width:0;max-width:100%">
+ <optgroup label="Best owned plans">${opts(options,selected)}</optgroup>
+ ${singles.length?`<optgroup label="Single swaps · ${title(preset)} points">${opts(singles,selected)}</optgroup>`:''}</select></label>
+ ${!plan.rows.length?'<p>No changes from equipped gear.</p>':`<div class="list">${plan.rows.map(({slot,before,after})=>`<div class="pair"><span><small>${names[slot]}</small><br>${esc(item(before))} → <b class="gold">${after?esc(item(after)):'Clear slot'}</b>
+ ${after?`<br><small>${esc(place(after))}</small>`:''}</span>${after?lookup('i'+after.id,'Guide'):''}</div>`).join('')}</div>
+ <div class="grid">${Object.entries(plan.gains).map(([k,n])=>{
+  if(data.views[k].owned.status!=='ranked')return `<div><b>${title(k)}</b><p>No matching stats</p></div>`;
+  const base=data.views[k].owned.baseline_score,peak=Math.max(1,base,base+n);
+  return `<div><div class="pair"><b>${title(k)}</b><strong class="${n>0?'mint':n<0?'neg':''}">${signed(n)} pts</strong></div>
+  <small>${fmt(base)} → ${fmt(base+n)}</small>${bar(100*base/peak,'var(--gold)')}${bar(100*(base+n)/peak,'var(--sky)')}</div>`
+ }).join('')}</div>
+ <small>Gold · equipped. Blue · preview. Each goal uses its own weights and scale.</small>
+ <p>${Object.entries(plan.stats).map(([k,n])=>tag(stat(k)+' '+signed(n))).join(' ')||'No change in reported stats.'}</p>`}`:''}
+ <small>Observed points only. Missing values contribute zero. Confirm proficiency, binding, unique restrictions and effects in game. Shared bank excluded. Nothing is equipped automatically.</small>
+ ${owned.locked_slots.length?`<p>Incomplete gear data · skipped groups with ${owned.locked_slots.map(s=>names[s]).join(', ')}</p>`:''}</article>`
+}
 function gear(v){
  const owned=data.views[preset].owned, rows=v.slots||[];
  const list=rows.filter(r=>!slot||slot===r.slot).map(r=>{
@@ -374,9 +415,8 @@ function gear(v){
  <div>${Object.entries(c.stats).map(([k,n])=>tag(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase()+' '+fmt(n))).join('')}</div>
  <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${c.effects_unscored?' · effects or set excluded':''}</p>${mappedSource(c.lead)} ${targetButton(c.item_id)} ${pinButtons(c)}${recipeActions(c.item_id)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`).join('')}</details>`;
  }).join('');
- return `<section><div class="pair"><h2>Gear planner</h2><strong class="mint">${signed(owned.gain)} owned points</strong></div>
- <p>${owned.changes?.length?owned.changes.map(r=>names[r.target_slot]+' → '+(r.after?'#'+r.after.item_id+' · '+esc(r.after.storage)+' '+esc(r.after.container??'')+' / '+esc(r.after.slot):'clear')).join(', '):owned.status==='ranked'?'Keep the scored gear you own. No higher-scoring swap found.':'Owned comparison unavailable.'}</p>
- ${controls(v)}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
+ return `<section><div class="pair"><h2>Gear planner</h2><strong class="mint">${owned.status==='ranked'?signed(owned.gain)+' owned points':'No owned score'}</strong></div>
+ ${controls(v)}${ownedPanel()}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
  <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. No set, proc, training, availability or full build guarantee.</small></details></section>
  ${outfit(v)}<section id="choices"><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
  <label>Source<select id="method">${opts([['','All sources'],['drop','Drops'],['crafted','Crafting'],['quest','Quests'],['soldBy','Vendors'],['pvp','PvP'],['rep','Reputation'],['mapped','Mapped Guide leads'],['unknown','No catalogue source']],method)}</select></label>
@@ -3213,7 +3253,10 @@ document.addEventListener('change',e=>{
  }
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
  if(el.id==='encounter')encounter=Number(el.value);
- if(el.id==='goal')preset=el.value;if(el.id==='level')target=Number(el.value);
+ if(el.id==='ownedPick'){
+  ownedPick=el.value;$('ownedPanel').outerHTML=ownedPanel();$('ownedPick').focus({preventScroll:true});return
+ }
+ if(el.id==='goal'){preset=el.value;ownedPick=''}if(el.id==='level')target=Number(el.value);
  if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
 });
 document.addEventListener('input',e=>{

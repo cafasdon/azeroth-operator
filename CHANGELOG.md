@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear compares owned plans and individual bag or character bank swaps across all four goals. Each preview shows the items, saved locations and observed stat changes at the saved level.
+
 - Sim now compares gear with and without a gap between casts. Players can use a manual gap or an estimate from repeated casts in recorded fights.
 
 - Sim can now search one-point talent changes, gear and spell priorities together. Compare the result with the best saved build, use the winning setup in Sim and see its talent choice in Routes.

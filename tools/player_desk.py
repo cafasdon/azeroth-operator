@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -79,6 +80,35 @@ def tracked_inventory(snapshot, account_key):
     return result
 
 
+def owned_review(raw,views,swaps):
+    """Score the same physical changes under each goal without exposing links or GUIDs."""
+    def key(record):
+        return (record['storage'],record['container'],record['slot']) if record else None
+
+    def describe(location):
+        if not location:
+            return None
+        storage,container,slot=location
+        return dict(id=raw[location][0]['item_id'],storage=storage,container=container,slot=slot)
+
+    def compare(changes):
+        stats={}
+        rows=[]
+        for slot,old,new in changes:
+            rows.append(dict(slot=slot,before=describe(old),after=describe(new)))
+            for location,sign in ((old,-1),(new,1)):
+                if location:
+                    for token,value in raw[location][0]['native_stats'].items():
+                        stats[token]=stats.get(token,Decimal(0))+sign*Decimal(str(value))
+        gains={goal:float(sum(value*weights.get(token,0) for token,value in stats.items()))
+               for goal,weights in finder.PRESETS.items()}
+        return dict(rows=rows,gains=gains,stats={k:float(v) for k,v in sorted(stats.items()) if v})
+
+    plans={goal:compare((x['target_slot'],key(x['before']),key(x['after'])) for x in view['owned']['changes'])
+           for goal,view in views.items() if view['owned'].get('status')=='ranked'}
+    return dict(plans=plans,swaps=[compare(changes) for changes in swaps])
+
+
 async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b''):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
@@ -97,8 +127,9 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         meter['names']={str(s['id']):s['name'] for s in catalogue['spellIcons'] if s['id'] in ids and s.get('name')}
         del catalogue
     views={}
+    swaps=[]
     for preset,weights in finder.PRESETS.items():
-        views[preset]=dict(owned=level_gear.optimise(raw,level,weights) if 'equipment' in snapshot['sections'] else {},
+        views[preset]=dict(owned=level_gear.optimise(raw,level,weights,direct_swaps=swaps if preset=="balanced" else None) if 'equipment' in snapshot['sections'] else {},
                            levels={})
         for target in sorted({level,min(60,level+5)}):
             view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights,
@@ -149,7 +180,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
-                talents=result['talents'],views=views,level=level)
+                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps))
 
 
 def quote_scope(snapshot, account_key):
