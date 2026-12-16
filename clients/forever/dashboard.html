@@ -3901,6 +3901,61 @@ function questRecovery(q){
  ${alternatives?'<p>Possible alternatives</p>'+refs(alternatives):''}</details>`:''}
  </article>`
 }
+function questSearchRoute(q,pins){
+ if(!q.matched||q.failed||!q.readiness_known)return null;
+ const groups=[];
+ let missing=0,grouped=false;
+ for(const t of q.targets){
+  if(t.state!=='open')continue;
+  const quest={id:q.id,target:t.name,category:t.category,categoryCount:t.categoryCount,requiredCount:t.requiredCount};
+  const options=[],seen=new Map();
+  const ambiguous=t.categoryCount>1&&!t.requiredCount;
+  for(const source of t.sources){
+   const pin=pins[source.pin];
+   if(!pin)continue;
+   const points=[[pin.x_percent,pin.y_percent],...(pin.spots||[])];
+   // Walk the spread of one source before moving on to another.
+   let x=pin.x_percent,y=pin.y_percent;
+   while(points.length){
+    const distance=([a,b])=>(a-x)**2+(b-y)**2;
+    points.sort((a,b)=>distance(a)-distance(b));
+    [x,y]=points.shift();
+    const key=[pin.ui_map_id,Math.round(x*100),Math.round(y*100)].join('/');
+    if(seen.has(key)){seen.get(key).sources.add(source.label);continue}
+    const label=source.label==='Look for · '+t.name?t.name:source.label;
+    const row={ui_map_id:pin.ui_map_id,x_percent:x,y_percent:y,zone:pin.zone,
+     label,sources:new Set([source.label]),kind:'objective',quests:[quest]};
+    seen.set(key,row);
+    options.push(row)
+   }
+  }
+  if(!options.length){missing++;continue}
+  if(ambiguous){grouped=true;options.length=1}
+  groups.push(options)
+ }
+ if(!groups.length)return null;
+ // Reserve the first lead of every target before spending the 64-stop budget.
+ const selected=groups.map(()=>[]);
+ let used=0;
+ for(let i=0;i<Math.max(...groups.map(g=>g.length));i++){
+  for(const [j,g] of groups.entries())if(g[i]&&used<64){selected[j].push(g[i]);used++}
+ }
+ return {groups:selected,steps:selected.flat(),missing,grouped,omitted:groups.flat().length-used}
+}
+function questSearchPanel(q){
+ const route=questSearchRoute(q,data.pins);
+ if(!route)return '';
+ const {groups,steps,missing,grouped,omitted}=route;
+ return `<details class="questSearchRoute"><summary>Follow this quest · ${groups.length} mapped ${groups.length===1?'target':'targets'} · ${steps.length} ${steps.length===1?'spot':'spots'}</summary>
+ <p>Check the objective names and quantities in your log. Follow skips the remaining spots when the matching counter is complete.</p>
+ ${groups.some(g=>g.length>1)?'<p class="gold">Nothing here? While following, click Try next spot in Route book for another lead on the same objective. Requires add-on 0.89 or later.</p>':''}
+ ${grouped?'<p>Shared counters use one lead per target. Use Next, then Follow until all counters of that type are complete.</p>':''}
+ ${missing?tag(missing+' open targets without a map point'):''}${omitted?tag(omitted+' extra spots beyond the route limit'):''}
+ ${routeBook(steps,'objective')}
+ ${groups.map(group=>`<details><summary>${esc(group[0].quests[0].target)} · ${group.length} ${group.length===1?'location':'locations'}</summary>
+ <ol>${group.map(s=>`<li>${[...s.sources].map(esc).join(' / ')}<br><small>${esc(s.zone)} · ${fmt(s.x_percent)}, ${fmt(s.y_percent)}</small></li>`).join('')}</ol></details>`).join('')}
+ </details>`
+}
 function questSearch(q,trip){
  if(q.failed||!q.readiness_known)return '';
  const same=data.unchangedQuests?.[q.id];
@@ -4040,6 +4095,7 @@ function journal(){
  ${q.targets.some(t=>t.requiredCount)?'<small>Names matched by distinct quantities in the guide. Check your quest log before travel.</small>':''}
  ${q.progress.map(o=>`<div class="pair"><span>${esc(q.targets.find(t=>t.requiredCount&&t.category===o.kind&&t.requiredCount===o.required)?.name||o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
+ ${questSearchPanel(q)}
  ${questSearch(q,trip)}
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
  <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)} ${tag(t.state==='done'?'Done':t.state==='open'?(t.remaining?t.remaining+' left':'Open'):'Check in log')}</h3>

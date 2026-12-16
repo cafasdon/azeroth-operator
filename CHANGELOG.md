@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.89.0-dev adds Try next spot. Quests now builds a separate search route per quest. Follow pauses before a new objective pin if the quest is inactive, failed or unavailable.
+
 - Forever 0.88.0-dev adds Remember. Each character can resume inventory refresh, fight recording or both on login and reload.
 
 - Forever 0.87.0-dev records spell failures. Sim can test observed miss rates for direct spell ranks with matching talents and sufficient data.

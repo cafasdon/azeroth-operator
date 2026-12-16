@@ -1,6 +1,13 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.88.0-dev · interface 16001
+16 December 2026 · 0.89.0-dev · interface 16001
+
+**Try next spot** appears in **Route book** while Follow has another
+location for the same identifiable quest objective. Click it outside combat
+to send that location to TomTom and keep Follow active. A complete counter
+skips its unused locations. The add-on checks the quest before it sends a
+new objective pin in Follow mode. A failed, absent or unreadable quest
+pauses the route. Existing pins stay on the map. Point remains manual.
 
 **Talent path**. Plan points in Character or preview a path from Sim in Character.
 Use **Copy talent path**, then paste into **Azeroth → Route book** and click **Load**.

@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.88.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.89.0-dev').items():
                 (stage/name).write_bytes(data)
             toc=(stage/'AzerothOperator.toc').read_text()
             self.assertIn('## SavedVariablesPerCharacter: AzerothOperatorAutoStart\n',toc)
@@ -35,6 +35,16 @@ class InventoryRefresh(unittest.TestCase):
                                     cwd=stage,env={'SystemRoot':os.environ['SystemRoot']},
                                     capture_output=True,timeout=10)
             self.assertEqual(observer.returncode,0,observer.stderr)
+            search=js('questSearchRoute','questSearchPanel',"""(()=>{
+                const target=(pin,requiredCount)=>({state:'open',name:pin,category:'monster',categoryCount:2,
+                    requiredCount,sources:[{label:pin,pin}]});
+                const quest={id:8,matched:true,readiness_known:true,targets:[target('Egg',6),target('Spider',12)]};
+                const pin=(ui_map_id,spots)=>({ui_map_id,x_percent:1,y_percent:2,spots});
+                const route=questSearchRoute(quest,{Egg:pin(44,[[6,7],[3,4]]),Spider:pin(55,[[8,9]])});
+                return routeBookCode(route.steps,'objective')
+            })()""",{},extra=[('routeBookCode','routeBook(')])
+            self.assertTrue(search.startswith('AR4;5;'))
+            (stage/'search.txt').write_text(search,encoding='ascii')
             fixture=stage/'menu_test.lua'
             fixture.write_bytes((ROOT/'tests/forever_auto_inventory.lua').read_bytes()+b'\n'+
                                 (ROOT/'tests/forever_gear.lua').read_bytes()+b'\n'+

@@ -464,6 +464,23 @@ continent. On the saved map it uses the closest listed point in the
 selected group by map coordinates. Elsewhere it uses a listed point
 near the group centre. These estimates ignore terrain and travel time.
 
+### Search one quest at a time
+
+Open **Quests → Follow this quest** under an unfinished quest. Expand a
+target to see its sources and coordinates. Copy the quest route into
+**Azeroth → Route book** and select **Load → Follow**. If the first spot
+is empty, **Try next spot** sends another location for the same objective
+to TomTom without pausing Follow. This button needs add-on 0.89 or later.
+When the counter completes, Follow skips its remaining locations.
+
+The route uses the saved guide leads for each open target. It keeps each
+source's nearby alternatives together and combines matching coordinates
+within a target. It reserves one location per mapped target before adding
+extra spots, up to 64 stops. Shared counters without distinct quantities
+get one lead per target. Use **Next → Follow** to change their location.
+The search skips ambiguous progress, failed quests and unknown readiness.
+Reference points do not guarantee a spawn, a drop or a traversable path.
+
 ### Check stock before you travel
 
 Open **Quests → If you are stuck** to find objective items and quest

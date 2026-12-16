@@ -161,9 +161,13 @@ function AO.ReadTalentPath(plan)
     return done,level
 end
 
+local function activeQuest(id)
+    return public(C_QuestLog.IsOnQuest(id))==true and public(C_QuestLog.IsFailed(id))==false
+end
+
 local function objectiveDone(check)
     local api=C_QuestLog
-    if public(api.IsOnQuest(check.id))~=true or public(api.IsFailed(check.id))~=false then return false end
+    if not activeQuest(check.id) then return false end
     local rows=public(api.GetQuestObjectives(check.id))
     local size=public(api.GetNumQuestObjectives(check.id))
     if type(rows)~="table" or #rows~=size or size>64 then return false end
@@ -485,6 +489,14 @@ local function openBook(panel,button,height,launcher)
             progress:SetText(node and ("Level "..math.max(step.level,level).."\n"..node.name.." "..step.rank) or "Talent path complete")
         end
     end
+    local function nextSpot()
+        if not following or not rows then return false end
+        local a,b=rows[index],rows[index+1]
+        if not b or a.stock or not a.checks or #a.checks~=1 or not b.checks or #b.checks~=1 then return false end
+        local x,y=a.checks[1],b.checks[1]
+        return x.kind and (x.count==1 or x.goal) and x.kind==y.kind and x.id==y.id
+            and x.count==y.count and x.goal==y.goal
+    end
     local function preview(message)
         local row=rows and rows[index]
         title:SetText(row and row.label or "No route loaded")
@@ -509,8 +521,11 @@ local function openBook(panel,button,height,launcher)
             showStock(row)
             return
         end
-        more:Hide()
-        heading:SetText("Coming up")
+        if nextSpot() then
+            more:SetText("Try next spot")
+            more:Show()
+        else more:Hide() end
+        heading:SetText(nextSpot() and "Next search spot" or "Coming up")
         state:SetText(following and grouped and "Needs all counters of this type. For another location use Next, then Follow." or
             following and "Following quest progress until paused or reloaded." or
             watching and "Follow updates TomTom after quest progress. Back and Next pause it." or
@@ -518,13 +533,25 @@ local function openBook(panel,button,height,launcher)
         feedback:SetText(message)
         local lines={}
         if row then
-            for i=index+1,math.min(index+2,#rows) do
+            for i=index+1,math.min(index+(nextSpot() and 1 or 2),#rows) do
                 lines[#lines+1]=i..". "..rows[i].label
             end
         end
         upcoming:SetText(#lines>0 and table.concat(lines,"\n\n") or (row and "Last stop" or "No stops"))
     end
     local function dispatch()
+        if following and not rows[index].stock then
+            for _,check in ipairs(rows[index].checks) do
+                if check.kind and not turned[check.id] then
+                    local ok,active=pcall(activeQuest,check.id)
+                    if not ok or not active then
+                        following=false
+                        preview("Paused. Check that the quest is active and has not failed.")
+                        return
+                    end
+                end
+            end
+        end
         local ok,message,sent=pcall(point,rows[index],index,#rows)
         if not ok or not sent then following=false end
         preview(ok and message or "TomTom unavailable. Check the map and retry.")
@@ -659,7 +686,14 @@ local function openBook(panel,button,height,launcher)
         if plan then preview("");return end
         if following then advance(true) else preview("Paused. Click again to resume.") end
     end)
-    more=button(book,-404,"More items","Cycle through outstanding items at this stop.",function()
+    more=button(book,-404,"More items","Cycle through missing items, or send the next location for the same objective to TomTom without pausing Follow.",function()
+        if nextSpot() then
+            if complete(rows[index],turned,counts) then advance(false);return end
+            index=index+1
+            dispatch()
+            return
+        end
+        if not rows or not rows[index].stock then return end
         page=page+1
         showStock(rows[index])
     end)

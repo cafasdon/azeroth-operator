@@ -172,6 +172,48 @@ do
     assert(follow.text=="Follow" and feedback.text:find("No more"))
     clear:click()
     sent[6],sent[7]=nil,nil
+    do
+        local search=assert(io.open("search.txt","rb"))
+        planInput:SetText(search:read("*a"))
+        search:close()
+        local another=buttons[offset+8]
+        objectives[8][2].finished=false
+        objectives[8][2].numFulfilled=1
+        objectives[8][1].finished=false
+        objectives[8][1].numFulfilled=0
+        load:click()
+        assert(not another.shown)
+        follow:click()
+        assert(another.shown and another.text=="Try next spot" and sent[6]==44)
+        combat=true; another:click(); combat=false
+        assert(#sent==6)
+        another:click()
+        assert(sent[7]==44 and follow.text=="Pause" and progress.text=="Route 2/5")
+        assert(coords.text:find("3.00, 4.00",1,true))
+        objectives[8][2].finished=true
+        objectives[8][2].numFulfilled=6
+        fire("QUEST_LOG_UPDATE")
+        assert(#sent==8 and sent[8]==55 and progress.text=="Route 4/5")
+        another:click()
+        assert(#sent==9 and sent[9]==55 and not another.shown)
+        objectives[8][1].finished=true
+        objectives[8][1].numFulfilled=12
+        fire("QUEST_LOG_UPDATE")
+        assert(follow.text=="Follow" and #sent==9)
+        objectives[8][2].finished=false
+        objectives[8][2].numFulfilled=1
+        load:click(); follow:click()
+        C_QuestLog.IsFailed=function() return true end
+        another:click()
+        assert(#sent==10 and follow.text=="Follow" and feedback.text:find("Paused"))
+        C_QuestLog.IsFailed=function() return false end
+        C_QuestLog.IsOnQuest=function() return false end
+        follow:click()
+        assert(#sent==10 and follow.text=="Follow" and not another.shown)
+        C_QuestLog.IsOnQuest=function() return true end
+        clear:click()
+        for i=10,6,-1 do sent[i]=nil end
+    end
     hide:click()
     C_QuestLog=oldAPI
 

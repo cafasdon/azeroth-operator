@@ -14,6 +14,32 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RouteBookTests(unittest.TestCase):
+    def test_search_routes_reserve_all_targets_and_skip_uncertain_counters(self):
+        result=js('questSearchRoute','questSearchPanel',"""(()=>{
+          const pins={},targets=[];
+          for(let i=0;i<12;i++){
+            const sources=[];
+            for(let j=0;j<6;j++){
+              const pin=i+'-'+j;
+              pins[pin]={ui_map_id:84,x_percent:10+i,y_percent:10+j,spots:[[30,30],[30,30],[31,31]]};
+              sources.push({pin,label:pin})
+            }
+            targets.push({sources,name:'Target '+i,state:'open',category:'item',categoryCount:12,requiredCount:i+1})
+          }
+          const q={matched:true,readiness_known:true,id:15,targets};
+          targets[0].sources.push({pin:"0-0",label:"Alternative"});
+          const route=questSearchRoute(q,pins);
+          if(!route.steps[0].sources.has("Alternative"))return false;
+          const sizes=route.groups.map(g=>g.length);
+          targets[0].state='done';targets[1].state='check';targets[2].sources=[];
+          for(const t of targets)delete t.requiredCount;
+          const grouped=questSearchRoute(q,pins);
+          return [route.steps.length,route.omitted,sizes,grouped.steps.length,grouped.missing,grouped.grouped,
+                  questSearchRoute({...q,failed:true},pins),questSearchRoute({...q,matched:false},pins),
+                  questSearchRoute({...q,readiness_known:false},pins)]
+        })()""",{})
+        self.assertEqual(result,[64,32,[6]*4+[5]*8,9,1,True,None,None,None])
+
     def test_bad_point_blocks_entire_route(self):
         valid = dict(ui_map_id=84, x_percent=5, y_percent=39, label='Trader')
         rows = [[], [valid]*65] + [[valid, dict(valid, **patch)] for patch in
@@ -68,7 +94,7 @@ class RouteBookTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.88.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.89.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
             (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
