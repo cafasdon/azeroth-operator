@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.78.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.79.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())

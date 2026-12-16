@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.79.0-dev follows individual quest objectives when the guide names each target with a distinct required quantity.
+
 - Forever 0.78.0-dev adds Start bags + fights to the Azeroth menu. One click starts inventory refresh and the local fight recorder for this session.
 
 - Sim checks spell damage against later recorded fights by rank and damage type. Players can inspect encounters and compare the effect on leading gear sets.

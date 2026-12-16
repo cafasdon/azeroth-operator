@@ -51,8 +51,13 @@ then **Follow**. The add-on sends the current stop to TomTom. It waits
 for every quest at a shared contact to be handed in. Load the route
 before the first hand-in. Earlier hand-ins are unknown.
 
-For objectives, the add-on waits for all counters of the same type in
-each linked quest. A quest with two item counters can need visits to
+For objectives with distinct quantities linked to named targets, **Follow**
+needs add-on 0.79 or later. For example, Alther's Mill has six eggs and
+twelve spiders. The add-on checks the matching total and completion flag
+for each stop. Duplicate totals, missing counts or a change in the number
+of counters prevent automatic advancement.
+
+Otherwise the add-on waits for all counters of the same type in each quest. A quest with two item counters can need visits to
 two places before either stop clears. Use **Next** and **Follow** to
 move on manually. Missing or mismatched counters cannot advance a stop.
 
@@ -311,9 +316,12 @@ return contact. A failed quest shows where to check restart options.
 **Open objective trail** groups unfinished objectives by location. It
 uses one mapped lead per objective and keeps its tick list separate from
 turn-ins. Copy one TomTom stop or the remaining route. Ticks reset when
-the page reloads. Only a single matching counter in a category supplies
-a remaining count. Mixed completion or mismatched counts in the same
-category need a manual check. The Journal ranks mapped sources before
+the page reloads. A single counter supplies the remaining count directly.
+For several counters of one type, the desk checks for distinct required
+quantities immediately before each target name in the guide text. It
+needs a full match for that type. Confirm these labels in the quest log.
+Without a match, mixed completion needs a manual check. This does not
+expand eligibility for automatic quest shopping. The Journal ranks mapped sources before
 the six-source display limit. It prefers the saved map, then the same
 continent. On the saved map it uses the closest listed point in the
 selected group by map coordinates. Elsewhere it uses a listed point

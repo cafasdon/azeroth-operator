@@ -2,18 +2,25 @@
 local _, AO = ...
 if AO.family~="forever" or AO.variant~="live" or AO.interface~=16001 then return end
 
-local function questKeys(keys)
+local function questKeys(keys,named)
     local checks,seen={},{}
     for token in (keys.."+"):gmatch("([^+]*)%+") do
         local tag,id,n=token:match("^([IM])([1-9]%d*):([1-9]%d?)$")
+        local goal
+        if not tag and named then
+            tag,id,n,goal=token:match("^([IM])([1-9]%d*):([1-9]%d?):([1-9]%d*)$")
+            if not goal or #goal>7 or tonumber(n)<2 then return end
+        end
         if not tag then
             id=token:match("^T([1-9]%d*)$")
             tag="T"
         end
         if not id or #id>10 or tonumber(id)>4294967295 or (n and tonumber(n)>64)
-            or seen[tag..id] or #checks>=32 then return end
-        seen[tag..id]=true
-        checks[#checks+1]={id=tonumber(id),count=tonumber(n),
+            or #checks>=32 then return end
+        local key=tag..id..":"..(goal or "")
+        if seen[key] then return end
+        seen[key]=true
+        checks[#checks+1]={id=tonumber(id),count=tonumber(n),goal=tonumber(goal),
             kind=tag=="I" and "item" or tag=="M" and "monster" or nil}
     end
     return checks
@@ -33,7 +40,7 @@ end
 
 function AO.ParseRouteBook(text)
     if type(text)~="string" or #text>8192 then return end
-    local version,count,pos=text:match("^AR([123]);([1-9]%d?);()")
+    local version,count,pos=text:match("^AR([1234]);([1-9]%d?);()")
     if version=="1" and #text>6000 then return end
     count=tonumber(count)
     if not count or count>64 then return end
@@ -49,10 +56,10 @@ function AO.ParseRouteBook(text)
             keys,label=label:match("^([^,]+),(.+)$")
             checks=keys and stockKeys(keys,expected)
             if not checks or #checks==0 then return end
-        elseif version=="2" then
+        elseif version=="2" or version=="4" then
             local keys
             keys,label=label:match("^([^,]+),(.+)$")
-            checks=keys and questKeys(keys)
+            checks=keys and questKeys(keys,version=="4")
             if not checks or #checks==0 then return end
             for _,check in ipairs(checks) do
                 if turnIn==nil then turnIn=not check.kind end
@@ -71,8 +78,7 @@ function AO.ParseRouteBook(text)
     if text:sub(pos)=="END" then return rows end
 end
 
--- The desktop cannot attach a particular counter to an entity. Require
--- every counter in the same category, including ones at other stops.
+-- Only named routes can distinguish counters by required quantity.
 local function public(value)
     assert(not issecretvalue or not issecretvalue(value))
     return value
@@ -84,17 +90,22 @@ local function objectiveDone(check)
     local rows=public(api.GetQuestObjectives(check.id))
     local size=public(api.GetNumQuestObjectives(check.id))
     if type(rows)~="table" or #rows~=size or size>64 then return false end
-    local matches=0
+    local matches,goals=0,{}
     for i=1,size do
         local row=public(rows[i])
         local kind=public(row.type)
         if type(kind)~="string" or kind=="" then return false end
         if kind==check.kind then
-            if public(row.finished)~=true then return false end
+            if check.goal then
+                local goal=public(row.numRequired)
+                if type(goal)~="number" or goal<1 or goal>9999999 or goal%1~=0 or goals[goal] then return false end
+                goals[goal]=true
+                if goal==check.goal and (public(row.finished)~=true or public(row.numFulfilled)~=goal) then return false end
+            elseif public(row.finished)~=true then return false end
             matches=matches+1
         end
     end
-    return matches==check.count
+    return matches==check.count and (not check.goal or goals[check.goal]==true)
 end
 
 -- Count actual bag stacks once per update. Bank contents are not carried.
@@ -249,7 +260,7 @@ local function openBook(panel,button,height,launcher)
         follow:SetText(following and "Pause" or "Follow")
         local grouped=false
         for _,check in ipairs(row and row.checks or {}) do
-            if check.count and check.count>1 then grouped=true end
+            if check.count and check.count>1 and not check.goal then grouped=true end
         end
         if row and row.stock then
             state:SetText(following and "Following inventory changes. Pause before spending materials." or

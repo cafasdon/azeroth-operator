@@ -1,4 +1,6 @@
 """Resolve saved quest objectives against the pinned Forever reference."""
+import re
+
 from tools.tomtom_route import prepare_route
 
 
@@ -55,16 +57,50 @@ def _pin(fields, areas, here, title='Quest objective', continents=None, *, posit
     return pin
 
 
+def named_counters(entry, category, saved, total):
+    """Match an entire category by distinct explicit quantities, never by row order."""
+    targets = [t for t in entry['targets'] if t['category'] == category]
+    if total < 2 or len(saved) != total or len(targets) != total:
+        return {}
+    by_count = {}
+    for row in saved:
+        need, have = row.get('required'), row.get('fulfilled')
+        if (type(need) is not int or not 1 <= need <= 9999999 or need in by_count
+                or type(have) is not int or not 0 <= have <= need
+                or row.get('finished') is not (have == need)):
+            return {}
+        by_count[need] = row
+    text = '\n'.join(entry['instructions']).casefold()
+    result = {}
+    for target in targets:
+        name = target['name'].casefold()
+        if not name or ' or ' in name:
+            return {}
+        # Require a complete noun phrase, not e.g. "6 Boar Tusks" for "Boar".
+        pattern = (r'(?<![\w.,/+-])([1-9][0-9]{0,6})\s+' + re.escape(name)
+                   + r's?(?=$|[,.;:!?]|\s+(?:and|or|in|at|for|to|from|near|within)\b)')
+        matches = re.findall(pattern, text)
+        if len(matches) != 1 or int(matches[0]) not in by_count:
+            return {}
+        result[name] = by_count.pop(int(matches[0]))
+    return result
+
+
 def classify(entry, categories):
-    # Saved counters lack IDs. Only attach counts for one-to-one categories.
     for category in ('item', 'monster'):
         saved = [o for o in entry['progress'] if o.get('kind') == category]
+        named = named_counters(entry, category, saved, categories.count(category))
         for target in entry['targets']:
             if target['category'] != category:
                 continue
             if not saved or len(saved) != categories.count(category):
                 continue
-            if all(o.get('finished') is True for o in saved):
+            if named:
+                counter = named[target['name'].casefold()]
+                target.update(state='done' if counter['finished'] else 'open',
+                              categoryCount=len(saved), requiredCount=counter['required'],
+                              remaining=counter['required'] - counter['fulfilled'])
+            elif all(o.get('finished') is True for o in saved):
                 target['state'] = 'done'
             elif all(o.get('finished') is False and
                      (o.get('required') is None or
@@ -107,7 +143,7 @@ def itinerary(snapshot, entries, pins, continents=None):
             step['spots'] = [p for p in step.get('spots',[]) if p in pin.get('spots',[])]
             step['quests'].append(dict(id=q['id'],title=q['title'],target=target['name'],
                                        category=target.get('category'),categoryCount=target.get('categoryCount'),
-                                       remaining=target.get('remaining')))
+                                       remaining=target.get('remaining'), requiredCount=target.get('requiredCount')))
     steps = list(_order(grouped.values(), position if origin else {}, continents or {}))
     route = steps[:MAX_STEPS]
     while route:

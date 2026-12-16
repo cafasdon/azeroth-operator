@@ -3031,7 +3031,8 @@ function journal(){
  ${(library.readyQuests||[]).map(k=>`<details><summary>Ready · ${esc(book[k].name)}</summary>${questSteps(k)}${rewardChoices(k)}</details>`).join('')}
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
  ${rows.map((q,i)=>`<details id="quest${q.id}" ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>${q.matched?lookup('q'+q.id,'Quest chain and contacts'):''}
- ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
+ ${q.targets.some(t=>t.requiredCount)?'<small>Names matched by distinct quantities in the guide. Check your quest log before travel.</small>':''}
+ ${q.progress.map(o=>`<div class="pair"><span>${esc(q.targets.find(t=>t.requiredCount&&t.category===o.kind&&t.requiredCount===o.required)?.name||o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
  ${questSearch(q,trip)}
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
@@ -3241,6 +3242,7 @@ function resetSupplies(){
 function routeBookCode(steps,mode){
  const collection=mode==='supply'||mode==='hunt';
  if(!steps.length||steps.length>64||mode!==undefined&&!collection&&mode!=='objective'&&mode!=='turnin')return '';
+ let named=false;
  const rows=[],counts=new Map(),items=new Set();
  for(const s of steps){
   const [,map,x,y]=s.spot||[null,s.ui_map_id,s.x_percent,s.y_percent];
@@ -3254,7 +3256,9 @@ function routeBookCode(steps,mode){
   const task=item?(!collection&&item.need>1?item.need+'x ':'')+(clean(item.name)||'Item #'+item.id):clean(quest?.target||quest?.title);
   const extra=(s.items||s.quests||[]).length-1;
   const suffix=extra>0?' +'+extra:'';
-  const label=(task?source.slice(0,28)+' / '+clean(task):source).slice(0,60-suffix.length).trim()+suffix;
+  const caption=mode==='objective'&&quest?.requiredCount&&task===source?
+   task+' ('+quest.requiredCount+' total)':task?source.slice(0,28)+' / '+clean(task):source;
+  const label=caption.slice(0,60-suffix.length).trim()+suffix;
   const fields=[map,Math.round(x*100),Math.round(y*100)];
   if(collection){
    if(s.quests!=null||!Array.isArray(s.items)||!s.items.length||s.items.length>32)return '';
@@ -3281,15 +3285,22 @@ function routeBookCode(steps,mode){
      if((s.kind&&s.kind!=='objective')||!prefix||!Number.isInteger(count)||count<1||count>64||
         counts.has(key)&&counts.get(key)!==count)return '';
      counts.set(key,count);
-     keys.add(key+':'+count)
+     const need=q.requiredCount;
+     if(need!=null){
+      if(count<2||!Number.isInteger(need)||need<1||need>9999999)return '';
+      named=true
+     }
+     keys.add(key+':'+count+(need!=null?':'+need:''))
     }
    }
    if(keys.size>32)return '';
    fields.push([...keys].join('+'))
   }
-  rows.push([...fields,label].join(','))
+  const row=[...fields,label].join(',');
+  if(row.length>752)return '';
+  rows.push(row)
  }
- const code=(collection?'AR3;':mode?'AR2;':'AR1;')+rows.length+';'+rows.join(';')+';END';
+ const code=(collection?'AR3;':named?'AR4;':mode?'AR2;':'AR1;')+rows.length+';'+rows.join(';')+';END';
  return code.length<=8192?code:''
 }
 function routeBook(steps,mode){
@@ -3305,7 +3316,7 @@ function routeBook(steps,mode){
  const trigger=mode==='supply'?'your bags hold the full quantities at the stop. Withdraw planned bank stock first':
   mode==='hunt'?'every item at the stop is in your bags or equipped':
   mode==='objective'?'all matching objective counters are complete':'you turn in every quest at the stop';
- return panel(follow,(collection?mode:'quest')+' route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on '+(collection?'0.77':'0.76')+' or later.')+
+ return panel(follow,(collection?mode:'quest')+' route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on '+(collection?'0.77':follow.startsWith('AR4;')?'0.79':'0.76')+' or later.')+
   `<details><summary>Manual route · add-on 0.75 or later</summary>${manual}</details>`
 }
 // Auctionator 344 Shopping import. Exact name, tier placeholder, quantity in field 14.

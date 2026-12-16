@@ -145,6 +145,33 @@ do
     assert(follow.text=="Follow" and feedback.text:find("did not confirm"))
     clear:click()
     assert(not events.QUEST_TURNED_IN and not follow.enabled)
+    for _,bad in ipairs({"T8","M8:1:2","M8:2:0","M8:2:10000000","I8:2:6+I8:2:6"}) do
+        assert(not parse("AR4;1;1,2,3,"..bad..",Test;END"),bad)
+    end
+    assert(not parse("AR2;1;1,2,3,M8:2:6,Test;END"))
+    objectives[8]={{type="monster",numRequired=12,numFulfilled=3,finished=false},
+        {type="monster",numRequired=6,numFulfilled=5,finished=false}}
+    TomTom.AddWaypoint=function(_,map) return {map=map} end
+    planInput:SetText("AR4;2;44,1,2,M8:2:6,Egg;55,1,2,M8:2:12,Spider;END")
+    load:click(); follow:click()
+    assert(sent[6]==44 and #sent==6)
+    objectives[8][2].finished=true
+    fire("QUEST_LOG_UPDATE")
+    objectives[8][2].numFulfilled=6
+    objectives[8][1].numRequired=6
+    fire("QUEST_LOG_UPDATE")
+    objectives[8][1].numRequired=nil
+    fire("QUEST_LOG_UPDATE")
+    assert(#sent==6)
+    objectives[8][1].numRequired=12
+    fire("QUEST_LOG_UPDATE")
+    assert(sent[7]==55 and #sent==7)
+    objectives[8][1].finished=true
+    objectives[8][1].numFulfilled=12
+    fire("QUEST_LOG_UPDATE")
+    assert(follow.text=="Follow" and feedback.text:find("No more"))
+    clear:click()
+    sent[6],sent[7]=nil,nil
     hide:click()
     C_QuestLog=oldAPI
 

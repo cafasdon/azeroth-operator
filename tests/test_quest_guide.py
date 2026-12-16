@@ -60,6 +60,28 @@ class Journal(unittest.TestCase):
                          [('item', 2), ('item', 2)])
         self.assertIsNone(step['quests'][0]['remaining'])
 
+    def test_distinct_named_counts_do_not_depend_on_row_order(self):
+        self.quest.update(ready_for_turn_in=False,objectives={
+            '1':dict(kind='monster',finished=False,required=12,fulfilled=4),
+            '2':dict(kind='monster',finished=True,required=6,fulfilled=6)})
+        self.fields.update(objectivesText={'1':'Slay 12 Boars and destroy 6 Eggs in the forest.'},
+                           objectives={'2':{'1':{'1':4}},'5':{'1':{'1':{'1':3}}}})
+        self.world.records['object',4]=({'fields':dict(self.mob,name='Egg')},)
+        rows,pins=self.read()
+        egg,boar=rows[0]['targets']
+        self.assertEqual((egg['state'],boar['state']),('done','open'))
+        step,=itinerary(self.snapshot,rows,pins)['steps']
+        target,=step['quests']
+        self.assertEqual((target['target'],target['requiredCount'],target['remaining']),('Boar',12,8))
+        for text in ['Find 12 Boar Tusks and 6 Eggs.', 'Slay 12 Boars and find Eggs.',
+                     'Find 12 Boars and 12 Eggs.', 'Slay 12 Boars, 12 Boars and 6 Eggs.']:
+            self.fields['objectivesText']['1']=text
+            self.assertFalse(itinerary(self.snapshot,*self.read())['steps'],text)
+        self.fields['objectivesText']['1']='Slay 12 Boars and destroy 6 Eggs.'
+        for change in [dict(required=12),dict(fulfilled=5),dict(fulfilled=None)]:
+            self.quest['objectives']['2']=dict(dict(kind='monster',finished=True,required=6,fulfilled=6),**change)
+            self.assertFalse(itinerary(self.snapshot,*self.read())['steps'])
+
     def test_alternative_mobs_are_one_stop(self):
         self.quest.update(ready_for_turn_in=False,objectives={'1':dict(kind='monster',finished=False)})
         self.fields['objectives']={'5':{'1':{'1':{'1':4,'2':3}}}}

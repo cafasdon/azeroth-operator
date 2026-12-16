@@ -32,18 +32,20 @@ class RouteBookTests(unittest.TestCase):
         quest = dict(ui_map_id=84,x_percent=1,y_percent=2,label='Trail')
         routes = js('routeBookCode','routeBook(', '''[
             routeBookCode([d.a],"objective"),routeBookCode([d.b],"turnin"),
-            routeBookCode([d.c],"supply"), routeBookCode([d.d],"hunt")
+            routeBookCode([d.c],"supply"), routeBookCode([d.d],"hunt"),routeBookCode([d.e],"objective")
         ]''',dict(a=dict(quest,quests=[dict(id=21,category='item',categoryCount=2),
                                       dict(id=21,category='monster',categoryCount=1)]),
                   b=dict(quest,quests=[dict(id=3),dict(id=4)]),
                   c=dict(quest,items=[dict(id=1,goal=12,need=4),dict(id=2,goal=6)]),
-                  d=dict(quest,items=[dict(id=123,goal=1)])))
+                  d=dict(quest,items=[dict(id=123,goal=1)]),
+                  e=dict(quest,quests=[dict(id=98386,category='monster',categoryCount=2,requiredCount=n)
+                                       for n in (6,12)])))
         lua = ordinary(ROOT/'local-data/world-reference/pinned-source/tools/lua-binary/lua.exe')
         pin = json.loads((ROOT/'clients/forever/world.lock.json').read_bytes())
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.78.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.79.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
             (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
@@ -66,6 +68,8 @@ local c=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
 local d=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
 assert(#c==2 and c[1].kind=="supply" and c[1].count==12 and c[2].count==6)
 assert(#d==1 and d[1].kind=="hunt" and d[1].id==123 and d[1].count==1)
+local e=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
+assert(#e==2 and e[1].goal==6 and e[2].goal==12 and e[1].count==2)
 ''',encoding='ascii')
             result = subprocess.run([str(lua),'test.lua'],cwd=stage,timeout=10,
                                     env={'SystemRoot':os.environ['SystemRoot']},capture_output=True)
