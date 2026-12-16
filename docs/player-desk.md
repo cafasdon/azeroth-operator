@@ -65,7 +65,9 @@ storage, you can still use images in this tab. **Coordinate sketch** opens the u
 
 Open **Guide → World atlas**. Choose an area and a layer, then search by
 name or ID. **My returns** includes unfinished quests in the log. Select
-**Ready to turn in** for completed objectives only. The atlas uses the
+**Ready to turn in** for completed objectives only. Select **Rares** to
+browse Rare and Rare Elite catalogue spawns in the selected area (excluding
+faction-friendly NPCs) and search them by name or possible drop. The atlas uses the
 Guide's reference locations across all mapped zones. It lists up to 12
 sources per page, nearest to your saved position in its zone or by name
 elsewhere. **Route · N spots** plans one continuous trip for that source.
@@ -78,6 +80,14 @@ less crowded maps. This returns to part one and keeps the stop order.
 Pin numbers restart at one for each part. **Guide** retains the selected spot. Copy the
 page to Route book for matching pin numbers. These are possible locations,
 not live sightings.
+
+On **Routes** and **Quest help → Objective trail**, **Nearby rare references**
+lists up to five hostile Rare or Rare Elite catalogue spawns within ten map
+percentage points of the selected stop. Rares that drop a tracked item come
+first, followed by rares near your saved level and closest map distance. Rares
+more than five levels above your saved level stay hidden unless they drop a
+tracked item. Catalogue coordinates are possible spawn locations, not live
+sightings. Check level, group difficulty and faction in game before a detour.
 
 In **Craft → Shopping list → Gather by area**, compare possible gathering
 trips for the current list. The desk picks the area with the most distinct

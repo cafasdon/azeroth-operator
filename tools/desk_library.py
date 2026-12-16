@@ -148,6 +148,15 @@ def build(snapshot,world,areas,continents=None):
                 contact=fields.get('friendlyToFaction')
                 if isinstance(contact,dict) or contact in ('A','H') and (not opposite or contact==opposite):
                     entry['skipContact']=True
+                rank=fields.get('rank')
+                min_lvl=fields.get('minLevel')
+                if type(rank) is int and rank in (2,4):
+                    entry['rare']=2 if rank==2 else 1
+                    if type(min_lvl) is int and min_lvl>0:
+                        entry['minLevel']=min_lvl
+                        max_lvl=fields.get('maxLevel')
+                        if type(max_lvl) is int and max_lvl>min_lvl:
+                            entry['maxLevel']=max_lvl
             zone=fields.get('zoneID')
             if type(zone) is int and zone in INSTANCE_AREAS and str(zone) in (fields.get('spawns') or {}):
                 entry['instance']=zone
@@ -161,8 +170,9 @@ def build(snapshot,world,areas,continents=None):
                     entry['skipLoot']=True
                 if (friendly in ('A','H') and not opposite) or isinstance(friendly,dict):
                     entry['skipVendor']=True
-                if fields.get('minLevel',0)>0:
-                    entry['minLevel']=fields['minLevel']
+                min_lvl=fields.get('minLevel')
+                if type(min_lvl) is int and min_lvl>0:
+                    entry['minLevel']=min_lvl
         if kind in ('item','quest') and fields.get('requiredLevel',0)>0:
             entry['level']=fields['requiredLevel']
         if kind=='item' and stock[identity]:

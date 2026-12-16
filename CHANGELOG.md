@@ -1,5 +1,7 @@
 # Changelog
 
+- World atlas adds a Rares layer for Rare and Rare Elite catalogue spawns, and Routes and Objective trail suggest nearby rare detours (prioritising tracked item drops) with TomTom pins and explicit non-live-spawn labels.
+
 - Craft and crafted gear comparisons show per-material bundle quotes, spare units, quote ages and named unpriced ingredients before ranking by cost.
 
 - Sim checks bag, target and Armoury spell swaps against recorded fights. Compare predicted gains, equipped prediction errors and skipped tests without changing the gear ranking.

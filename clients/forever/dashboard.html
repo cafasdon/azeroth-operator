@@ -777,8 +777,25 @@ function searchPlot(stop,spots){
  <text text-anchor="middle" y="1.8" font-size="5.5" fill="#142439">${'◆ABC'[i]}</text></g>`).join('')}
  </svg></div>`
 }
+let trailRares=[];
+function rareLabel(r){
+ const lo=Number.isInteger(r.minLevel)&&r.minLevel>0?r.minLevel:null;
+ const hi=lo&&Number.isInteger(r.maxLevel)&&r.maxLevel>lo?r.maxLevel:null;
+ return (r.rare===2?'Rare Elite':'Rare')+(lo?' · L'+lo+(hi?'–'+hi:''):'')
+}
+function nearbyRaresPanel(stop){
+ const wanted=new Set(trackedIds.filter(id=>!targetStatus(id,inventory).found));
+ trailRares=nearbyRares(stop,library,L,wanted);
+ if(!trailRares.length)return '';
+ const hasTracked=trailRares.some(r=>r.trackedDrops.length);
+ return `<details id="nearbyRares" ${hasTracked?'open':''}><summary>Nearby rare references · ${trailRares.length}${hasTracked?' · drops tracked item':''}</summary>
+ <small>Catalogue spawn coordinates within 10 map points of this stop, not live sightings or guaranteed spawns. Check level, group difficulty and faction in game.</small>
+ <div class="list">${trailRares.map((r,i)=>`<div class="divider"><div><b>${esc(r.name)}</b> ${tag(rareLabel(r))}${r.high?' '+tag('Above saved level'):''}
+ <br><small>${fmt(r.x_percent)}, ${fmt(r.y_percent)} · ${fmt(r.distance)} map pts · ${r.trackedDrops.length?'Drops tracked: '+esc(r.trackedDrops.map(d=>d.name).join(', ')):r.drops+(r.drops===1?' possible drop':' possible drops')}</small></div>
+ <div class="row">${lookup(r.key,'Guide')}${btn('Copy pin','vendorRare'+i)}</div></div>`).join('')}</div></details>`
+}
 function trailPanel(stops,done,stop,objectives){
- const s=stops[stop];if(!s)return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;
+ const s=stops[stop];if(!s){trailRares=[];return `<section><h2>Quest route</h2><p>${nice(R.status)} · ${R.ready_count} ready</p></section>`;}
  const pins=stops.map((q,i)=>({...q,i})).filter(q=>q.ui_map_id===s.ui_map_id);
  const remaining=stops.map((p,i)=>({...p,i})).filter(p=>!done.has(p.i))
   .map((p,i)=>({...p,number:i+1,on:p.i===stop})).filter(p=>p.ui_map_id===s.ui_map_id);
@@ -802,7 +819,7 @@ function trailPanel(stops,done,stop,objectives){
  ${objectives&&done.has(stop)&&s.alternatives?.length?`<p class="gold">Stop ${stop+1} is checked off. Select Undo beside it to see other search spots.</p>`:''}
  ${spots.length?`<h3>Nothing here?</h3><p>Try another listed spot for ${esc(s.label)} in ${esc(s.zone)}. Gold marks the main stop. Blue diamonds are optional. North is up. Check your quest counter after each visit.</p>
  ${mapLayers(s.ui_map_id,[s,...spots].map((p,i)=>({...p,number:"◆ABC"[i],on:i>0})),searchPlot(s,spots))}<div class="tools">${spots.map((p,i)=>btn('Copy '+'ABC'[i]+' · '+fmt(p.x_percent)+', '+fmt(p.y_percent),'spot'+i)).join('')}</div>`:''}
- <p>Local map numbers match the remaining Route book stops. The sketch shows original stop numbers. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
+ <p>Local map numbers match the remaining Route book stops. The sketch shows original stop numbers. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p>${nearbyRaresPanel(s)}</article></div>`;
 }
 function castSequence(priority,f,t,state=null){
  // Avoid placing an exact regeneration tick on the wrong side of a decimal boundary.
@@ -7010,7 +7027,7 @@ function milestones(){
 }
 function recordButton(key){
  const r=book[key];
- return `<div class="pair divider">${btn(r.name,'openRef'+key)}<small>${types[key[0]]} #${key.slice(1)}${r.count?' · '+r.count+' in bags':''}${r.completed?' · Completed':r.state?' · '+r.state:''}${r.level?' · Min '+r.level:''}${r.spot?' · '+esc(r.spot[0]):''}</small></div>`;
+ return `<div class="pair divider">${btn(r.name,'openRef'+key)}<small>${types[key[0]]} #${key.slice(1)}${r.rare?' · '+(r.rare===2?'Rare Elite':'Rare'):''}${r.count?' · '+r.count+' in bags':''}${r.completed?' · Completed':r.state?' · '+r.state:''}${r.level?' · Min '+r.level:''}${r.spot?' · '+esc(r.spot[0]):''}</small></div>`;
 }
 function matches(){
  const term=searchText.trim().toLowerCase().replace(/^#/,'');
@@ -7050,7 +7067,9 @@ function atlasIndex(guide){
     places.sort((a,b)=>distance(a)-distance(b))
    }
    if(!zones.has(id))zones.set(id,{name,id,points:[]});
-   zones.get(id).points.push({key,kinds,targets,label:record.name,ui_map_id:id,places,x_percent:places[0][0],y_percent:places[0][1]})
+   const minLevel=Number.isInteger(record.minLevel)&&record.minLevel>0?record.minLevel:null;
+   const maxLevel=minLevel&&Number.isInteger(record.maxLevel)&&record.maxLevel>minLevel?record.maxLevel:null;
+   zones.get(id).points.push({key,kinds,targets,label:String(record.name||(key?'Record #'+key.slice(1):'Place')),ui_map_id:id,places,x_percent:places[0][0],y_percent:places[0][1],rare:record.rare||0,minLevel,maxLevel})
   }
  }
  for(const [key,r] of Object.entries(guide.records)){
@@ -7064,6 +7083,7 @@ function atlasIndex(guide){
   if(l['Possible contents']?.length)kinds.push('Gathering');
   if(!r.skipLoot&&l['Possible drops']?.length)kinds.push('Loot');
   if(l['Quest objective for']?.length)kinds.push('Objectives');
+  if(!r.skipLoot&&r.rare)kinds.push('Rares');
   if(!kinds.length&&(r.skipVendor&&l.Sells?.length||r.skipContact&&(l.Sells?.length||l.Starts?.length||l.Ends?.length)||r.skipLoot&&l['Possible drops']?.length))continue;
   kinds.push(key[0]==='n'?'NPCs':'Objects');
   add(key,r,kinds)
@@ -7096,10 +7116,47 @@ function atlasMatch(p,kind,query){
  const target=p.targets.find(t=>{
   if(kind==='My returns'||kind==='Ready to turn in'){
    if(t.kind!=='Return contacts'||!(t.state==='Ready'||kind==='My returns'&&t.state==='In log'))return false
+  }else if(kind==='Rares'){
+   if(t.kind!=='Loot')return false
   }else if(kind&&kind!=='NPCs'&&kind!=='Objects'&&t.kind!==kind)return false;
   return typed?t.key===query:t.name.toLowerCase().includes(query)
  });
  if(target)return {...p,target}
+}
+function nearbyRares(stop,guide,level=0,tracked=new Set(),radius=10,limit=5){
+ if(!stop||!Number.isInteger(stop.ui_map_id)||stop.ui_map_id<=0||
+    !Number.isFinite(stop.x_percent)||!Number.isFinite(stop.y_percent)||
+    stop.x_percent<0||stop.x_percent>100||stop.y_percent<0||stop.y_percent>100)return [];
+ const records=guide?.records||{},rows=[];
+ for(const [key,r] of Object.entries(records)){
+  if(key[0]!=='n'||!r.rare||r.skipLoot||!r.spot)continue;
+  const groups=r.locations||[[r.spot[0],r.spot[1],[[r.spot[2],r.spot[3]]]]];
+  let best=null;
+  for(const [zone,id,coords] of groups){
+   if(id!==stop.ui_map_id)continue;
+   for(const [x,y] of coords){
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>100||y<0||y>100)continue;
+    const distance=Math.hypot(x-stop.x_percent,y-stop.y_percent);
+    if(distance<=radius&&(!best||distance<best.distance))best={zone,x,y,distance}
+   }
+  }
+  if(!best)continue;
+  const drops=r.links?.['Possible drops']||[];
+  const trackedDrops=drops.filter(k=>tracked?.has(Number(k.slice(1))))
+   .map(k=>({key:k,name:records[k]?.name||'Item #'+k.slice(1)}));
+  const minLevel=Number.isInteger(r.minLevel)&&r.minLevel>0?r.minLevel:null;
+  const maxLevel=minLevel&&Number.isInteger(r.maxLevel)&&r.maxLevel>minLevel?r.maxLevel:null;
+  if(minLevel!=null&&level>0&&minLevel>level+5&&!trackedDrops.length)continue;
+  const high=minLevel!=null&&level>0&&minLevel>level+2;
+  const label=r.rare===2?'Rare Elite':'Rare';
+  const name=String(r.name||'Rare #'+key.slice(1));
+  const safe=name.replace(/[\u0000-\u001f\u007f\u2028\u2029|]+/g,' ').trim()||'Rare';
+  rows.push({key,name,rare:r.rare,minLevel,maxLevel,high,zone:best.zone,ui_map_id:stop.ui_map_id,
+   x_percent:best.x,y_percent:best.y,distance:best.distance,drops:drops.length,trackedDrops,
+   command:`/tway #${stop.ui_map_id} ${best.x.toFixed(5)} ${best.y.toFixed(5)} ${label} - ${safe}`})
+ }
+ return rows.sort((a,b)=>Number(b.trackedDrops.length>0)-Number(a.trackedDrops.length>0)||
+  Number(a.high)-Number(b.high)||a.distance-b.distance||a.name.localeCompare(b.name)).slice(0,limit)
 }
 function atlasOptions(zones,key,here){
  const rows=[];
@@ -7302,7 +7359,7 @@ function atlasPage(zone){
  ${mapLayers(zone.id,points,sketch,!!atlasFocus)}
  ${points.length?`<p>Copy this page to see the same numbers in game. These are reference locations. Check faction, availability and access.</p>
  ${routeBook(points)}
- <div class="list">${points.map(p=>`<div class="pair divider"><span><b>${p.number}. ${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)}<br><small>${p.target?esc((p.target.via||p.target.kind)+' · '+p.target.name):p.kinds.join(' · ')}</small></span>
+ <div class="list">${points.map(p=>`<div class="pair divider"><span><b>${p.number}. ${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)}<br><small>${p.rare?esc(rareLabel(p))+' · ':''}${p.target?esc((p.target.via||p.target.kind)+' · '+p.target.name):p.kinds.join(' · ')}</small></span>
  ${!atlasFocus&&p.places.length>1?`<button type="button" data-atlas-focus="${esc(p.key)}">Route · ${p.places.length} spots</button>`:''}
  ${p.sources?.length>1?`<details><summary>Guides · ${p.sources.length}</summary>
  ${p.sources.map((s,i)=>btn(s.label+' #'+s.key.slice(1),'atlasGuide'+p.number+'_'+i)).join(' ')}</details>`:p.key?btn('Guide','atlasGuide'+p.number):''}
@@ -7369,7 +7426,7 @@ function detail(){
  return `<div class="pair"><div>${trail.length?btn('← Back','refBack'):''} ${btn('Search results','refList')}</div>${tag(types[reading[0]]+' #'+reading.slice(1))}</div>
  <h2 class="gold">${esc(r.name)}</h2>
  ${atlasDestinations(reading)}
- ${r.completed?tag('Completed'):r.state?tag(r.state):''} ${r.level?tag('Min level '+r.level):''}
+ ${r.completed?tag('Completed'):r.state?tag(r.state):''} ${r.rare?tag(rareLabel(r)):''} ${r.level?tag('Min level '+r.level):''}
  ${r.text?'<p>'+esc(r.text)+'</p>':''}
  ${reading[0]==='i'?rewardPaths(r):reading[0]==='q'?questSteps(reading):''}
  ${reading[0]==='i'?bankDetail(allBanks.get(Number(reading.slice(1)))):''}
@@ -7798,8 +7855,11 @@ document.addEventListener('click',e=>{
    ($('pack').querySelector('[data-act="watchItem'+n+'"]')||$('bagFind')).focus({preventScroll:true});return
   }
   if(tab===2){render();($('tracked')||$('gearTrail')||$('view')).scrollIntoView()}
-  else for(const control of document.querySelectorAll('button[data-act="watchItem'+n+'"]')){
-   control.textContent=trackedIds.includes(n)?'Stop tracking':'Track item'
+  else{
+   for(const control of document.querySelectorAll('button[data-act="watchItem'+n+'"]')){
+    control.textContent=trackedIds.includes(n)?'Stop tracking':'Track item'
+   }
+   if(tab===5&&$('objectiveTrail'))$('objectiveTrail').innerHTML=trailPanel(data.trip.steps,tripDone,tripIndex,true)
   }
   const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent=targetNotice;
   const parent=tab===2?($('tracked')||$('gearTrail')||$('view')):e.target.parentElement;
@@ -8048,8 +8108,10 @@ document.addEventListener('click',e=>{
   const pin=act.startsWith('vendorShop')?{command:data.crafts.shopPins[n].spot[4]}:
    act==='vendorReading'?{command:atlasCommand(readingPin)}:
    act.startsWith('vendorAtlas')?{command:atlasCommand(atlasPins[Number(act.slice(11))-1])}:
+   act.startsWith('vendorRare')?trailRares[Number(act.slice(10))]:
    act.startsWith('vendorGate')?{command:library.entrances[act.slice(10)].spot[4]}:
    act.startsWith('vendorRef')?{command:book[act.slice(9)].spot[4]}:data.pins[act.slice(6)];
+  if(!pin?.command)return;
   let feedback=e.target.nextElementSibling;
   if(!feedback||!feedback.matches('textarea')){
    feedback=document.createElement('textarea');feedback.readOnly=true;feedback.rows=2;

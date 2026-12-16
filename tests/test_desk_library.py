@@ -29,6 +29,115 @@ class GuideTests(unittest.TestCase):
         })()""",fixture)
         self.assertEqual(result,[[2,1],['n3','n2'],['n2'],['n1'],['n2'],['n2'],[],13,[['o12',1]],1,1])
 
+    def test_rare_atlas_layer_and_nearby_detours(self):
+        self.add('npc',20,'Rare Wolf',rank=4,minLevel=21,maxLevel=23,spawns={'9':{'1':{'1':30,'2':40}}})
+        self.add('npc',21,'Rare Guard',rank=2,minLevel=25,maxLevel=25,friendlyToFaction='A',spawns={'9':{'1':{'1':31,'2':40}}})
+        self.add('npc',22,'Normal Wolf',rank=0,minLevel=20,spawns={'9':{'1':{'1':30,'2':40}}})
+        self.add('npc',23,'Spawnless Rare',rank=2,minLevel=40,maxLevel=42)
+        self.add('npc',24,'Horde Rare',rank=4,minLevel=22,friendlyToFaction='H',spawns={'9':{'1':{'1':32,'2':40}}})
+        self.add('npc',25,'Bad Types',rank=4.0,minLevel=None,maxLevel=60,spawns={'9':{'1':{'1':33,'2':40}}})
+        self.add('npc',26,'Missing Min',rank=4,minLevel=0,maxLevel=60,spawns={'9':{'1':{'1':34,'2':40}}})
+        self.add('npc',27,'Bool Min',rank=4,minLevel=True,maxLevel=25,spawns={'9':{'1':{'1':35,'2':40}}})
+        built=self.read()['records']
+        self.assertEqual((built['n20']['rare'],built['n20']['minLevel'],built['n20']['maxLevel']),(1,21,23))
+        self.assertNotIn('skipLoot',built['n20'])
+        self.assertEqual((built['n21']['rare'],built['n21']['skipLoot']),(2,True))
+        self.assertNotIn('maxLevel',built['n21'])
+        self.assertNotIn('rare',built['n22'])
+        self.assertEqual((built['n23']['rare'],built['n23']['minLevel'],built['n23']['maxLevel']),(2,40,42))
+        self.assertEqual(built['n24']['rare'],1)
+        self.assertNotIn('skipLoot',built['n24'])
+        self.assertNotIn('rare',built['n25'])
+        self.assertNotIn('minLevel',built['n25'])
+        self.assertEqual(built['n26']['rare'],1)
+        self.assertNotIn('minLevel',built['n26'])
+        self.assertNotIn('maxLevel',built['n26'])
+        self.assertNotIn('minLevel',built['n27'])
+        no_areas=build(dict(sections=self.sections),SimpleNamespace(records=self.records),{})['records']
+        self.assertEqual((no_areas['n20']['rare'],no_areas['n20']['minLevel']),(1,21))
+        fixture=dict(records={
+            'i50':dict(name='Tracked Ring'),
+            'i51':dict(name='Common Pelt'),
+            'q10':dict(name='Rare Quest'),
+            'n1':dict(name='Close Rare',rare=1,minLevel=22,spot=['Zone',9,32,40],
+                      links={'Possible drops':['i51'],'Starts':['q10']}),
+            'n2':dict(name='Tracked Rare Elite\u0000\u2028|Bad',rare=2,minLevel=30,maxLevel=32,spot=['Other',10,10,10],
+                      locations=[['Other',10,[[10,10]]],['Zone',9,[[90,90],[37,40]]]],
+                      links={'Possible drops':['i50']}),
+            'n3':dict(name='Friendly Rare',rare=1,minLevel=20,skipLoot=True,spot=['Zone',9,30,40],
+                      links={'Possible drops':['i50']}),
+            'n4':dict(name='High Untracked',rare=1,minLevel=30,spot=['Zone',9,30.5,40],
+                      links={'Possible drops':['i51']}),
+            'n5':dict(name='Mid High Rare',rare=1,minLevel=25,spot=['Zone',9,31,40],
+                      links={'Possible drops':['i51']}),
+            'n6':dict(name='Exact Boundary',rare=1,minLevel=22,spot=['Zone',9,40,40],
+                      links={'Possible drops':['i50']}),
+            'n7':dict(name='Just Outside',rare=1,minLevel=22,spot=['Zone',9,40.01,40],
+                      links={'Possible drops':['i51']}),
+            'n8':dict(name='Cap A',rare=1,minLevel=22,spot=['Zone',9,33,40]),
+            'n9':dict(name='Cap B',rare=1,minLevel=22,spot=['Zone',9,34,40]),
+            'n10':dict(name='Cap C',rare=1,minLevel=22,spot=['Zone',9,35,40]),
+            'n11':dict(name='Cap D',rare=1,minLevel=22,spot=['Zone',9,36,40]),
+            'n12':dict(rare=1,minLevel=22,spot=['Zone',9,35,40]),
+            'n13':dict(name='<Bad>',rare=1,minLevel='20<img src=x onerror=1>',maxLevel=15,spot=['Zone',9,80,80])
+        })
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const zone=atlasIndex(d).find(z=>z.id===9);
+            const allRares=atlasResults(zone,'Rares','',null,0).points.map(p=>p.key);
+            const dropByName=atlasResults(zone,'Rares','Tracked Ring',null,0).points.map(p=>p.key);
+            const dropById=atlasResults(zone,'Rares','i50',null,0).points.map(p=>p.key);
+            const questNoMatch=atlasResults(zone,'Rares','q10',null,0).points.map(p=>p.key);
+            const byNpcId=atlasResults(zone,'Rares','n2',null,0).points.map(p=>p.key);
+            const focusRoute=atlasResults(zone,'Rares','',null,0,'n2').points.map(p=>[p.x_percent,p.y_percent]);
+            const nearby=nearbyRares({ui_map_id:9,x_percent:30,y_percent:40},d,22,new Set([50]));
+            const untracked=nearbyRares({ui_map_id:9,x_percent:30,y_percent:40},d,22,new Set());
+            const outOfBounds=nearbyRares({ui_map_id:9,x_percent:-5,y_percent:40},d,22,new Set([50]));
+            const invalid=nearbyRares({ui_map_id:0,x_percent:30,y_percent:40},d,22,new Set([50]));
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                lookup:(k,l)=>`<button data-act="openRef${k}">${esc(l)}</button>`,
+                names:{},library:d,L:22,trackedIds:[50],
+                inventory:{equipped:[],bags:[{id:50,bag:0,slot:1}]}
+            });
+            const ownedPanel=nearbyRaresPanel({ui_map_id:9,x_percent:30,y_percent:40});
+            inventory.bags=[];
+            const unownedPanel=nearbyRaresPanel({ui_map_id:9,x_percent:30,y_percent:40});
+            const labels=[rareLabel({rare:1,minLevel:20,maxLevel:25}),rareLabel({rare:2,minLevel:25,maxLevel:20}),
+                          rareLabel({rare:1,minLevel:'20<img src=x>',maxLevel:30}),rareLabel({rare:1,minLevel:null,maxLevel:60})];
+            return {allRares,dropByName,dropById,questNoMatch,byNpcId,focusRoute,nearby,untracked,
+                    outOfBounds,invalid,ownedPanel,unownedPanel,labels,
+                    badPoint:zone.points.find(p=>p.key==='n13')}
+        })()""",fixture,extra=[('orderMapStops','zonePlanner'),('targetStatus','gearHuntItems'),('rareLabel','trailPanel')])
+        self.assertNotIn('n3',result['allRares'])
+        self.assertEqual(set(result['dropByName']),{'n2','n6'})
+        self.assertEqual(set(result['dropById']),{'n2','n6'})
+        self.assertEqual(result['questNoMatch'],[])
+        self.assertEqual(result['byNpcId'],['n2'])
+        self.assertEqual(len(result['focusRoute']),2)
+        self.assertEqual(len(result['nearby']),5)
+        self.assertEqual([r['key'] for r in result['nearby'][:2]],['n6','n2'])
+        self.assertEqual(result['nearby'][1]['x_percent'],37)
+        self.assertEqual(result['nearby'][1]['high'],True)
+        self.assertEqual(result['nearby'][1]['trackedDrops'],[dict(key='i50',name='Tracked Ring')])
+        self.assertNotIn('\u0000',result['nearby'][1]['command'])
+        self.assertNotIn('\u2028',result['nearby'][1]['command'])
+        self.assertNotIn('|',result['nearby'][1]['command'])
+        self.assertIn('/tway #9 37.00000 40.00000 Rare Elite - Tracked Rare Elite Bad',result['nearby'][1]['command'])
+        self.assertNotIn('n7',[r['key'] for r in result['nearby']])
+        self.assertNotIn('n2',[r['key'] for r in result['untracked']])
+        self.assertEqual(result['outOfBounds'],[])
+        self.assertEqual(result['invalid'],[])
+        self.assertNotIn('drops tracked item',result['ownedPanel'])
+        self.assertNotIn('Tracked Rare Elite',result['ownedPanel'])
+        self.assertIn('drops tracked item',result['unownedPanel'])
+        self.assertIn('open><summary>',result['unownedPanel'])
+        self.assertEqual(result['labels'],['Rare · L20–25','Rare Elite · L25','Rare','Rare'])
+        self.assertIsNone(result['badPoint']['minLevel'])
+        self.assertIsNone(result['badPoint']['maxLevel'])
+
     def test_criterion_identity_and_sources(self):
         from tools.desk_library import attach_criteria
         todo=[dict(id=8,index=i) for i in range(1,6)]
