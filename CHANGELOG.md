@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear, Quest and Craft supply routes export exact-name Auctionator shopping lists with missing quantities and a filter for items without stops.
+
 - Gear hunts can fill gaps in a TomTom route with component recipes, show the craft order and recalculate shared supplies.
 
 - Gear trails combine direct ingredients from saved recipes and matched local AtlasLoot Forever recipes into a shopping list and TomTom supply route.

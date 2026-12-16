@@ -104,6 +104,30 @@ class SupplyRouteTests(unittest.TestCase):
         self.assertEqual(fallback['steps'][0]['spot'][4],'guide')
         self.assertFalse(fallback['unmapped'])
 
+    def test_auctionator_exact_quantities_for_gaps_and_mapped_supplies(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const stock=new Map(d.map(([id,name,total,have,made])=>[id,{id,name,total,have,made}]));
+          const guide={records:{i1:{links:{'Buy from':['n1']}},n1:{spot:['Town',1,1,1,'pin']}}};
+          const {steps,unmapped}=supplyRoute(stock,guide,10,new Set(),new Set([3]));
+          const rows=auctionRows(steps,unmapped);
+          return [rows.map(m=>m.gap),auctionCode('Quest',rows.map(m=>m.term)),
+                  auctionCode('Quest',[])]
+        })()""",[[1,"Spider's Silk",7,3,0],[2,'Salt',10,1,2],[3,'Done',4,0,0],
+                 [4,'Unknown',4,None,0],[5,'Crafted',3,0,3],[6,'Owned',3,3,0]])
+        self.assertEqual(result[0],[True,False])
+        title,*terms=result[1].split('^')
+        self.assertRegex(title,r'^AO Quest [0-9a-f]{8}$')
+        self.assertEqual([t.split(';') for t in terms],[
+            ['"Salt"']+['']*10+['#','','7'],
+            ['"Spider\'s Silk"']+['']*10+['#','','4']])
+        self.assertEqual(result[2],'')
+
+    def test_auctionator_skips_placeholders_ambiguous_names_and_delimiters(self):
+        terms=js('auctionRows','supplyPanel',"""
+          auctionRows([],d.map((name,id)=>({id,name,need:2}))).filter(m=>m.term).map(m=>m.name)
+        """,['Item #543','Bad^List','Two\nLists','X;Y','"Quoted"','|Hitem','Silk',' silk ','Étoffe'])
+        self.assertEqual(terms,['Étoffe'])
+
     def test_saved_stop_controls_and_paste_text(self):
         page=js('supplyRoute','bankPlan',"""(()=>{
           Object.assign(globalThis,{library:{records:{}},L:10,esc:String,fmt:String,tag:String,lookup:()=>'',btn:(label,key)=>key});

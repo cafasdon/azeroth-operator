@@ -435,6 +435,23 @@ Use **Avoid this stop** for Guide alternatives. **Copy pin** and
 **Copy remaining pins** work with **Azeroth → TomTom Paste**.
 If a visit has no reliable map position, the route uses Guide sources.
 
+### Auction House lists
+
+Open **Auction House** on a Gear, Quest or Craft supply route. The desk
+selects materials without a stop first. If all searchable materials have
+stops, it selects them all. Tick individual rows or choose **All supplies**.
+A change to the route rebuilds this selection. Unknown quantities, collected
+items and planned crafts stay out. The quantities reflect the shortfall
+after any planned withdrawals. Names must be unique in the list and safe
+for Auctionator's import format.
+
+Select **Copy Auctionator list**. In Auctionator, open **Shopping → Import**,
+paste and review the list name before import. The desk uses the route type
+and a code based on the contents. Import replaces an existing list of the
+same name. Search results depend on exact names in the client language.
+Check the item, trade restrictions, stack size and price before purchase.
+The desk does not place bids or orders. Tested with Auctionator 344.
+
 ### Material prices
 
 With **AzerothOperatorRewards** enabled, click **Azeroth → Start inventory

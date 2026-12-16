@@ -3096,6 +3096,57 @@ function routeBook(steps,mode){
  return panel(follow,(collection?mode:'quest')+' route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on '+(collection?'0.77':'0.76')+' or later.')+
   `<details><summary>Manual route · add-on 0.75 or later</summary>${manual}</details>`
 }
+// Auctionator 344 Shopping import. Exact name, tier placeholder, quantity in field 14.
+function auctionRows(steps,unmapped){
+ const items=[...unmapped,...steps.flatMap(s=>s.items)],names=new Map();
+ for(const m of items){
+  const key=m.name?.trim().toLowerCase();
+  names.set(key,(names.get(key)||0)+1)
+ }
+ return items.map((m,i)=>{
+  const name=m.name?.trim()||'';
+  const valid=name&&!/[\x00-\x1f\x7f^;"|]/.test(m.name)&&!/^item\s*#?\d+$/i.test(name)&&
+   names.get(name.toLowerCase())===1&&Number.isSafeInteger(m.need)&&m.need>0;
+  return {...m,name,gap:i<unmapped.length,term:valid?'"'+name+'"'+';'.repeat(11)+'#;;'+m.need:''}
+ })
+}
+function auctionCode(scope,terms){
+ if(!terms.length)return '';
+ // A changed shopping list should not silently replace an earlier import.
+ const body=terms.join('^');
+ let hash=2166136261;
+ for(let i=0;i<body.length;i++)hash=Math.imul(hash^body.charCodeAt(i),16777619);
+ return 'AO '+scope+' '+(hash>>>0).toString(16).padStart(8,'0')+'^'+body
+}
+function auctionPanel(scope,steps,unmapped){
+ const rows=auctionRows(steps,unmapped);
+ if(!rows.length)return '';
+ const valid=rows.filter(m=>m.term),gaps=valid.filter(m=>m.gap);
+ if(!valid.length)return '<p>No clear Auctionator search names. Check individual sources.</p>';
+ const selected=gaps.length?gaps:valid;
+ return `<details class="auctionList" data-scope="${scope}">
+ <summary>Auction House · ${gaps.length?gaps.length+' without a stop':valid.length+' supplies'}</summary>
+ <p>Search by exact name. Check that each item can be traded and compare prices. No purchases are automatic.</p>
+ <div class="tools">${gaps.length?btn('No stop only','auctionGaps'):''} ${btn('All supplies','auctionAll')} ${btn('Clear','auctionClear')}</div>
+ <div class="grid">${rows.map(m=>`<label><input type="checkbox" value="${esc(m.term)}" ${m.gap?'data-gap':''} ${!m.term?'disabled':selected.includes(m)?'checked':''}>
+ ${esc(m.need+' × '+m.name+' #'+m.id)} <small>${!m.term?'Check name manually':m.gap?'No stop':esc(m.method)}</small></label>`).join('')}</div>
+ <p>Auctionator → Shopping → Import. A matching list name replaces its contents. Check the name before import.</p>
+ <div class="tools"><button type="button" class="go" data-act="auctionCopy">Copy Auctionator list · ${selected.length}</button><small role="status"></small></div>
+ <textarea readonly rows="2" aria-label="Auctionator import">${esc(auctionCode(scope,selected.map(m=>m.term)))}</textarea>
+ </details>`
+}
+function updateAuction(box,act){
+ const terms=[];
+ for(const input of box.querySelectorAll('input:enabled')){
+  if(act)input.checked=act==='auctionAll'||(act==='auctionGaps'&&input.hasAttribute('data-gap'));
+  if(input.checked)terms.push(input.value)
+ }
+ const button=box.querySelector('[data-act=auctionCopy]');
+ button.disabled=!terms.length;
+ button.textContent='Copy Auctionator list · '+terms.length;
+ box.querySelector('textarea').value=auctionCode(box.dataset.scope,terms);
+ box.querySelector('[role=status]').textContent=''
+}
 function supplyPanel(stock,shops,quest=null){
  const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;
  const scope=quest?.gear?'Gear':quest?'Quest':'';
@@ -3106,6 +3157,7 @@ function supplyPanel(stock,shops,quest=null){
  return `<section id="supplyPath"><div class="pair"><h2>${scope?scope+' supply':'Supply'} route · ${steps.length} stops</h2>${tag(checked.size+' checked off')}</div>
  <p>Saved shop visits first, then Guide sources near your map. Shop pins mark where you stood. Merchants can move. Avoid a stop to see alternatives. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
  <div class="tools">${btn(vendors?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
+ ${auctionPanel(scope||'Craft',steps,unmapped)}
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
@@ -3669,13 +3721,14 @@ document.addEventListener('click',e=>{
   if(useBanks.has(kind))useBanks.delete(kind);else useBanks.add(kind);
   resetSupplies();render();return
  }
- if(act==='routeBook'){
-  const box=e.target.closest('.routeBook'),area=box.querySelector('textarea'),status=box.querySelector('[role=status]');
+ if(['auctionGaps','auctionAll','auctionClear'].includes(act)){updateAuction(e.target.closest('.auctionList'),act);return}
+ if(act==='routeBook'||act==='auctionCopy'){
+  const box=e.target.closest('.routeBook,.auctionList'),area=box.querySelector('textarea'),status=box.querySelector('[role=status]');
   const manual=()=>{
-   box.querySelector('details').open=true;
+   if(act==='routeBook')box.querySelector('details').open=true;
    area.select();status.textContent='Press Ctrl+C to copy'
   };
-  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(area.value).then(()=>status.textContent='Copied for Route book',manual);
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(area.value).then(()=>status.textContent=act==='auctionCopy'?'Copied for Auctionator':'Copied for Route book',manual);
   else manual();
   return
  }
@@ -3820,6 +3873,7 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
+ if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
  const el=e.target;if(el.closest('#spellForm,#talentAdvice')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
