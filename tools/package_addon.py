@@ -9,6 +9,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def talent_reference():
+    """AT1 uses these exact class node orders for ranks and path indices."""
+    def pinned(name, digest):
+        raw = (ROOT / 'clients/forever' / name).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError('Changed AT1 talent reference')
+        return json.loads(raw)
+
+    rules = pinned('talent-rules.json', 'f864f3f2fc197c9844004ee56de4b69818fdd6c123c886e9ce5daf5cf9245d34')
+    labels = pinned('talent-labels.json', '80d381a1104aa54b2b85fd80a421c67942cbf928ce26bdcefa7157b093004e93')
+    lines = ['local pathRules={']
+    for token, trees in sorted(rules['classes'].items()):
+        lines.append(token.upper()+'={')
+        offset = 0
+        for tree, names in zip(trees, labels[token], strict=True):
+            for node in tree:
+                key, parent = node['definition_id'], node['prerequisite']
+                lines.append('{id=%d,cap=%d,row=%d,parent=%s,tree=%s,name=%s},' % (
+                    key, node['max_rank'], node['row'], 'nil' if parent is None else offset+parent+1,
+                    json.dumps(names['name']), json.dumps(names['labels'][str(key)])))
+            offset += len(tree)
+        lines.append('},')
+    return '\n'.join(lines+['}', ''])
+
+
 def render_entries(family, variant, interface, version):
     if family not in {"retail", "classic", "forever"}:
         raise ValueError("Unknown family")
@@ -22,6 +47,7 @@ def render_entries(family, variant, interface, version):
     # external operation importer and its SavedVariables out of Forever.
     gear_panel = family == "forever" and variant == "live" and interface == 16001
     if gear_panel:
+        adapter += talent_reference()
         for module in ("ForeverGear.lua","ForeverAchievements.lua","ForeverFightEvents.lua","ForeverMeter.lua","ForeverRoutes.lua"):
             adapter += (ROOT / "addon" / module).read_text(encoding="utf-8")+"\n"
     local_only = family == "forever"

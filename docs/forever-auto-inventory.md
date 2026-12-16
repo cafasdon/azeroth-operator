@@ -1,6 +1,13 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.85.0-dev · interface 16001
+16 December 2026 · 0.86.0-dev · interface 16001
+
+**Talent path**. Plan points in Character or preview a path from Sim in Character.
+Use **Copy talent path**, then paste into **Azeroth → Route book** and click **Load**.
+This replaces the loaded route. **Watch** shows the next talent and rank below the launcher.
+Spend the point yourself in Talents. **Check** refreshes the advice if the client does not report the change.
+The guide compares all purchased ranks and pauses on pending changes, a different allocation or unavailable data.
+After a respec, capture the new build and make a new plan. Reload or logout clears the guide.
 
 **Shop list** appears in place of Point when you load a bag checklist.
 Withdraw bank supplies first. Open the merchant goods tab and hover over Shop list.

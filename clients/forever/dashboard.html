@@ -4529,8 +4529,16 @@ function talentSearch(t,prefix,limit,rules,score,knowledge=false){
  }
  return {result,search:search()}
 }
+function talentPathCode(t,steps,token){
+ if(t.rules_sha256!=='f864f3f2fc197c9844004ee56de4b69818fdd6c123c886e9ce5daf5cf9245d34'||!steps.length||!/^[A-Z]+$/.test(token))return '';
+ const nodes=t.trees.flatMap(tree=>tree.nodes);
+ const path=steps.map(id=>nodes.findIndex(n=>n.definition_id===id)+1);
+ if(path.includes(0)||steps.length+t.points_spent>51)return '';
+ return ['AT1',token,nodes.map(n=>n.rank).join(''),path.map(i=>String(i).padStart(2,'0')).join(''),'END'].join(';')
+}
 function talents(t){
  if(!t.trees)return '<section><h2>Talent planner</h2><p>No complete, validated talent allocation in this save.</p></section>';
+ const code=talentPathCode(t,talentSteps,data.profile.progress.class_token);
  const trees=talentState(t,talentSteps),tree=trees[treeIndex],spent=t.points_spent+talentSteps.length;
  const next=spent<51?Math.max(L,spent+10):null;
  return `<section id="talentPlan"><div class="pair"><h2>Talent path</h2>${tag(next?'Next point · level '+next:'All points planned')}</div>
@@ -4539,6 +4547,9 @@ function talents(t){
  ${bar(100*spent/51)}
  <div class="pair"><h3>${esc(tree.name)}</h3><span>${spent} / 51 total</span></div>
  ${talentSteps.length?`<div class="tools">${data.lab?.spells?.length?btn('Compare plan in Sim','testTalentPlan','go'):''}${btn('Undo last point','undoTalent')}${btn('Reset plan','resetTalents')}</div>
+ ${code?`<article class="routeBook"><button type="button" class="go" data-act="routeBook">Copy talent path</button> <small role="status"></small>
+ <p>Azeroth → Route book → Load → Watch. Check the next rank in game. Replaces the loaded route. Requires add-on 0.86 or later.</p>
+ <details><summary>Talent code</summary><textarea readonly rows="2" aria-label="Talent path code">${code}</textarea></details></article>`:''}
  <details><summary>Plan · ${talentSteps.length} points</summary>${talentSteps.map((id,i)=>`<p>Level ${Math.max(L,t.points_spent+10+i)} · ${esc(trees.flatMap(tr=>tr.nodes).find(n=>n.definition_id===id).name)}</p>`).join('')}</details>`:''}
  ${[...new Set(tree.nodes.map(n=>n.row))].map(row=>`<p class="label">Row ${row+1}</p><div class="grid">${tree.nodes.filter(n=>n.row===row).map(n=>`<button data-act="rank${n.definition_id}" ${n.lock?'disabled':''} style="text-align:left;opacity:${n.lock&&!n.rank ? 0.65 : 1}">
  <b>${esc(n.name)}</b> · ${n.rank}/${n.max_rank}${bar(100*n.rank/n.max_rank)}

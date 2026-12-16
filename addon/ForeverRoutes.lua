@@ -92,6 +92,75 @@ local function public(value)
     return value
 end
 
+-- AT1 rank strings and two-digit steps use the packaged Forever tree order.
+local function allowed(nodes,ranks,i)
+    local node=nodes[i]
+    if not node or ranks[i]>node.cap then return false end
+    if node.parent and ranks[node.parent]~=nodes[node.parent].cap then return false end
+    local earlier=0
+    for j,other in ipairs(nodes) do
+        if node.tree==other.tree and other.row<node.row then earlier=earlier+ranks[j] end
+    end
+    return earlier>=5*node.row
+end
+
+function AO.ParseTalentPath(text)
+    if type(text)~="string" or #text>200 then return end
+    local token,base,path=text:match("^AT1;([A-Z]+);(%d+);(%d+);END$")
+    local nodes=token and pathRules[token]
+    if not nodes or #base~=#nodes or #path%2~=0 then return end
+    local ranks,steps,spent={},{},0
+    for i=1,#nodes do
+        ranks[i]=tonumber(base:sub(i,i))
+        spent=spent+ranks[i]
+    end
+    if spent+#path/2>51 then return end
+    for i,rank in ipairs(ranks) do
+        if rank>0 and not allowed(nodes,ranks,i) then return end
+    end
+    for pos=1,#path,2 do
+        local i=tonumber(path:sub(pos,pos+1))
+        if not nodes[i] then return end
+        ranks[i]=ranks[i]+1
+        if not allowed(nodes,ranks,i) then return end
+        steps[#steps+1]={index=i,rank=ranks[i],level=spent+10+#steps}
+    end
+    return {token=token,base=base,steps=steps,nodes=nodes,spent=spent}
+end
+
+function AO.ReadTalentPath(plan)
+    if InCombatLockdown() then return nil,"Check again after combat." end
+    local _,token=UnitClass("player")
+    if public(token)~=plan.token then return nil,"Wrong class. Copy this character's path." end
+    local level=public(UnitLevel("player"))
+    assert(type(level)=="number" and level>=1 and level<=60 and level%1==0)
+    local t=AO.collectors.talents()
+    if t.staged_changes_observed~=false then return nil,"Check pending edits in Talents." end
+    local defs=t.definition_allocation.definitions
+    local actual,seen,spent={},{},0
+    local entries=0
+    for _ in pairs(defs) do entries=entries+1 end
+    assert(entries==#plan.nodes and t.observed_node_count==#plan.nodes)
+    for i,node in ipairs(plan.nodes) do
+        local d=defs[tostring(node.id)]
+        assert(d.max_rank==node.cap and not seen[d.node_id])
+        seen[d.node_id]=true
+        actual[i]=d.purchased_rank
+        spent=spent+actual[i]
+    end
+    local done=spent-plan.spent
+    local mismatch="Ranks differ. Capture again and revise the path."
+    if done<0 or done>#plan.steps or spent>math.max(0,level-9) then return nil,mismatch end
+    for j=done,1,-1 do
+        local i=plan.steps[j].index
+        actual[i]=actual[i]-1
+    end
+    for i,rank in ipairs(actual) do
+        if rank~=tonumber(plan.base:sub(i,i)) then return nil,mismatch end
+    end
+    return done,level
+end
+
 local function objectiveDone(check)
     local api=C_QuestLog
     if public(api.IsOnQuest(check.id))~=true or public(api.IsFailed(check.id))~=false then return false end
@@ -312,7 +381,7 @@ local function openBook(panel,button,height,launcher)
         return label
     end
     line(-10,"GameFontNormalLarge","Route book")
-    line(-36,"GameFontHighlightSmall","Paste a route or bag checklist. Load to preview.")
+    line(-36,"GameFontHighlightSmall","Paste a route, checklist or talent path.")
     local input=CreateFrame("EditBox",nil,book,"InputBoxTemplate")
     input:SetSize(277,24)
     input:SetPoint("TOP",3,-54)
@@ -384,17 +453,50 @@ local function openBook(panel,button,height,launcher)
             more:Show()
         else more:Hide() end
     end
+    local plan
+    local function showPath()
+        local ok,done,level=pcall(AO.ReadTalentPath,plan)
+        progress:SetText("")
+        more:Hide()
+        state:SetText("Guidance only. Spend points in Talents. Check after each change.")
+        if not ok or not done then
+            title:SetText("Talent path paused")
+            coords:SetText("")
+            feedback:SetText(ok and level or "Full ranks unavailable. Check again.")
+            heading:SetText("")
+            upcoming:SetText("")
+            if following then progress:SetText("Talents: check path") end
+            return
+        end
+        local step=plan.steps[done+1]
+        local node=step and plan.nodes[step.index]
+        title:SetText(node and (node.name.."  "..step.rank.."/"..node.cap) or "Talent path complete")
+        coords:SetText(node and (node.tree.." - row "..(node.row+1).." - level "..math.max(level,step.level)) or "")
+        feedback:SetText(done.."/"..#plan.steps.." planned points confirmed."..
+            (not watching and " Click Check to refresh." or ""))
+        heading:SetText(step and "Next points" or "All planned ranks match")
+        local lines={}
+        for i=done+2,math.min(done+4,#plan.steps) do
+            local s=plan.steps[i]
+            lines[#lines+1]=math.max(level,s.level).." - "..plan.nodes[s.index].name.." "..s.rank
+        end
+        upcoming:SetText(table.concat(lines,"\n"))
+        if following then
+            progress:SetText(node and ("Level "..math.max(step.level,level).."\n"..node.name.." "..step.rank) or "Talent path complete")
+        end
+    end
     local function preview(message)
         local row=rows and rows[index]
         title:SetText(row and row.label or "No route loaded")
         coords:SetText(row and not row.checklist and ("%d/%d   Map %d   %.2f, %.2f"):format(index,#rows,row.map,row.x*100,row.y*100) or "")
         back:SetEnabled(row~=nil and index>1)
         nextStop:SetEnabled(row~=nil and index<#rows)
-        send:SetEnabled(row~=nil)
-        send:SetText(row and row.checklist and "Shop list" or "Point")
-        progress:SetText(following and ("Route %d/%d"):format(index,#rows) or "")
+        send:SetEnabled(row~=nil or plan~=nil)
+        send:SetText(plan and "Check" or row and row.checklist and "Shop list" or "Point")
+        progress:SetText(following and rows and ("Route %d/%d"):format(index,#rows) or "")
         follow:SetEnabled(watching)
-        follow:SetText(following and "Pause" or row and row.checklist and "Watch" or "Follow")
+        follow:SetText(following and "Pause" or (plan or row and row.checklist) and "Watch" or "Follow")
+        if plan then showPath();return end
         local grouped=false
         for _,check in ipairs(row and row.checks or {}) do
             if check.count and check.count>1 and not check.goal then grouped=true end
@@ -452,6 +554,10 @@ local function openBook(panel,button,height,launcher)
     book:SetScript("OnEvent",function(_,event,id)
         if not watching then return end
         closeShop()
+        if plan then
+            if following or book:IsShown() then showPath() end
+            return
+        end
         if event=="QUEST_TURNED_IN" and (not issecretvalue or not issecretvalue(id)) and type(id)=="number" then
             turned[id]=true
         end
@@ -463,6 +569,7 @@ local function openBook(panel,button,height,launcher)
     end)
     local function reset()
         closeShop()
+        plan=nil
         following,turned,rows,counts,page=false,{},nil,nil,1
         if watching then book:UnregisterAllEvents() end
         watching=false
@@ -478,9 +585,17 @@ local function openBook(panel,button,height,launcher)
         input:ClearFocus()
         reset()
         rows,index=AO.ParseRouteBook(input:GetText()),1
-        if rows and rows[1].checks then
+        if not rows then plan=AO.ParseTalentPath(input:GetText()) end
+        if plan or rows and rows[1].checks then
             watching=pcall(function()
-                if rows[1].stock then
+                if plan then
+                    assert(book:RegisterEvent("PLAYER_LEVEL_UP")~=false)
+                    assert(book:RegisterEvent("PLAYER_REGEN_DISABLED")~=false)
+                    local function subscribe(event) assert(book:RegisterEvent(event)~=false) end
+                    local traits=pcall(subscribe,"TRAIT_CONFIG_UPDATED")
+                    local talents=pcall(subscribe,"PLAYER_TALENT_UPDATE")
+                    assert(traits or talents)
+                elseif rows[1].stock then
                     assert(book:RegisterEvent("BAG_UPDATE_DELAYED")~=false)
                     if rows[1].checklist then
                         for _,event in ipairs({"MERCHANT_CLOSED","MERCHANT_UPDATE","PLAYER_REGEN_DISABLED"}) do
@@ -497,6 +612,7 @@ local function openBook(panel,button,height,launcher)
             if not watching then book:UnregisterAllEvents() end
         end
         scan()
+        if plan then preview("");return end
         preview(rows and rows[1].checklist and (watching and "Watch for bag changes, even with the book closed." or "Live updates unavailable. Load again to refresh.") or
             watching and rows[1].stock and "Follow inventory changes or use Point for one stop." or
             watching and "Follow quest progress or use Point for one stop." or
@@ -521,14 +637,14 @@ local function openBook(panel,button,height,launcher)
         preview("Preview only. Click Point for directions.")
     end)
     send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",function()
-        if rows[index].checklist then showShop() else dispatch() end
+        if plan then showPath() elseif rows[index].checklist then showShop() else dispatch() end
     end)
     send:SetScript("OnEnter",function()
         if rows and rows[index].checklist then showShop();return end
         if GameTooltip then
             GameTooltip:SetOwner(send,"ANCHOR_RIGHT")
-            GameTooltip:SetText("Point")
-            GameTooltip:AddLine("Send this stop to TomTom. No movement.",1,1,1,true)
+            GameTooltip:SetText(plan and "Check" or "Point")
+            GameTooltip:AddLine(plan and "Compare your current ranks with the planned path." or "Send this stop to TomTom. No movement.",1,1,1,true)
             GameTooltip:Show()
         end
     end)
@@ -538,8 +654,9 @@ local function openBook(panel,button,height,launcher)
     end)
     local close=button(book,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
-    follow=half(74,-234,"Follow","Follow a route in TomTom or watch a bag checklist with the book closed. Pause to stop.",function()
+    follow=half(74,-234,"Follow","Follow a route in TomTom or watch a checklist or talent path with the book closed. Pause to stop.",function()
         following=not following
+        if plan then preview("");return end
         if following then advance(true) else preview("Paused. Click again to resume.") end
     end)
     more=button(book,-404,"More items","Cycle through outstanding items at this stop.",function()
@@ -547,7 +664,7 @@ local function openBook(panel,button,height,launcher)
         showStock(rows[index])
     end)
     book:SetScript("OnShow",function()
-        if rows and rows[1].stock then scan(); showStock(rows[index]) end
+        if plan then showPath() elseif rows and rows[1].stock then scan(); showStock(rows[index]) end
     end)
     input:SetScript("OnTextChanged",function()
         reset()
@@ -559,7 +676,7 @@ end
 
 function AO.RoutePanel(panel,button,paste,height,launcher)
     local book
-    local launch=button(panel,-184,"Route book","Paste a desktop route or watch your material checklist.",function()
+    local launch=button(panel,-184,"Route book","Paste a desktop route, bag checklist or talent path.",function()
         book=book or openBook(panel,button,height,launcher)
         book:Show()
     end)

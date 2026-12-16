@@ -162,6 +162,14 @@ The search groups partial outfits with equal mana, intellect, power, MP5, trinke
 It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
+### Follow a talent path in game
+
+After you plan points in Character, use **Copy talent path**. This also works for a path sent from Sim to Character.
+Paste into **Azeroth → Route book → Load** in add-on 0.86 or later. Select **Watch** to keep the next point visible.
+The code contains the class, initial ranks and ordered points. It includes no player name.
+The add-on checks the reference rules and compares the current allocation with each completed step.
+Only the exact sequence of rank totals advances the guide. It cannot spend points or reset talents.
+
 ### Optimise talents and outfit together
 
 After **Find best outfit**, select a limit on new items. Under **Optimise talents and outfit**, choose up to five additional points.

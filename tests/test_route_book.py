@@ -47,12 +47,28 @@ class RouteBookTests(unittest.TestCase):
             dict(id=15,total=20,made=0,have=None)])
         self.assertEqual(checklist,'AC1;3;B2318:100+B12:6+B15:20;END')
         routes.append(checklist)
+        from tools import talent_builds
+        cases=[]
+        for token,trees in talent_builds.rules()['classes'].items():
+            t=dict(trees=[dict(nodes=[dict(n,rank=0) for n in tree]) for tree in trees],
+                   points_spent=0,rules_sha256=talent_builds.RULES_SHA256)
+            cases.append(dict(token=token.upper(),t=t))
+        paths=js('talentState','talents(','''d.map(({token,t})=>{
+          const steps=[];
+          for(let i=0;i<51;i++){
+            const node=talentState(t,steps).flatMap(tree=>tree.nodes).find(n=>!n.lock);
+            steps.push(node.definition_id)
+          }
+          return talentPathCode(t,steps,token)
+        })''',cases)
+        self.assertEqual(len(paths),9)
+        routes.extend(paths)
         lua = ordinary(ROOT/'local-data/world-reference/pinned-source/tools/lua-binary/lua.exe')
         pin = json.loads((ROOT/'clients/forever/world.lock.json').read_bytes())
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.85.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.86.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
             (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
@@ -94,6 +110,25 @@ local list=assert(AO.ParseRouteBook(quests:read("*l")))[1]
 assert(list.checklist and not list.map and #list.checks==3)
 assert(list.checks[1].id==2318 and list.checks[1].count==100)
 InCombatLockdown=function() return false end
+UnitLevel=function() return 60 end
+for j=1,9 do
+    local path=assert(AO.ParseTalentPath(quests:read("*l")))
+    assert(#path.steps==51)
+    local defs={}
+    for i,node in ipairs(path.nodes) do
+        defs[tostring(node.id)]={node_id=i,max_rank=node.cap,purchased_rank=0}
+    end
+    UnitClass=function() return "",path.token end
+    AO.collectors={talents=function() return {definition_allocation={definitions=defs},
+        staged_changes_observed=false,observed_node_count=#path.nodes} end}
+    for i,step in ipairs(path.steps) do
+        assert(AO.ReadTalentPath(path)==i-1)
+        defs[tostring(path.nodes[step.index].id)].purchased_rank=step.rank
+    end
+    assert(AO.ReadTalentPath(path)==51)
+    UnitClass=function() return "","OTHER" end
+    assert(not AO.ReadTalentPath(path))
+end
 AO.CarriedCounts=function() return {} end
 function check(need,offers,cost,units,counts)
     AO.collectors={merchant_stock=function() return offers end}

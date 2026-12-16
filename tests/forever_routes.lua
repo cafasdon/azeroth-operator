@@ -329,6 +329,55 @@ do
     assert(progress.text=="" and follow.text=="Watch")
     clear:click()
     assert(not events.BAG_UPDATE_DELAYED and progress.text=="")
+    do
+        local oldTalents=AO.collectors.talents
+        local base="AT1;SHAMAN;"..string.rep("0",50)..";"
+        local code=base.."010102;END"
+        for _,path in ipairs({"","0","00","99","03","010101010101","01|a"}) do
+            assert(not AO.ParseTalentPath(base..path..";END"))
+        end
+        local path=assert(AO.ParseTalentPath(code))
+        local defs={}
+        for i,node in ipairs(path.nodes) do defs[tostring(node.id)]={node_id=i,purchased_rank=0,max_rank=node.cap} end
+        local staged=false
+        AO.collectors.talents=function()
+            return {definition_allocation={definitions=defs},observed_node_count=50,staged_changes_observed=staged}
+        end
+        planInput:SetText(code)
+        load:click()
+        assert(title.text=="Convection  1/5" and follow.text=="Watch" and point.text=="Check",title.text)
+        follow:click()
+        assert(progress.text:find("Convection 1"))
+        defs["900000"]={node_id=1,max_rank=1,purchased_rank=1}
+        fire("TRAIT_CONFIG_UPDATED")
+        assert(progress.text=="Talents: check path" and feedback.text:find("unavailable"))
+        defs["900000"]=nil
+        hide:click()
+        defs["134234"].purchased_rank=1
+        fire("TRAIT_CONFIG_UPDATED")
+        assert(progress.text:find("Convection 2"))
+        staged=true
+        fire("PLAYER_TALENT_UPDATE")
+        assert(progress.text=="Talents: check path" and feedback.text:find("pending"))
+        staged=false
+        defs["134233"].purchased_rank=1
+        fire("PLAYER_TALENT_UPDATE")
+        assert(feedback.text:find("Ranks differ"))
+        defs["134234"].purchased_rank=2
+        fire("TRAIT_CONFIG_UPDATED")
+        assert(progress.text=="Talent path complete")
+        combat=true
+        fire("PLAYER_REGEN_DISABLED")
+        assert(feedback.text:find("combat"))
+        combat=false
+        fire("PLAYER_REGEN_ENABLED")
+        start:click()
+        point:click()
+        assert(title.text=="Talent path complete" and #sent==4)
+        clear:click()
+        assert(not next(events) and progress.text=="" and point.text=="Point")
+        AO.collectors.talents=oldTalents
+    end
     hide:click()
     C_Container,C_Item.GetItemInfo,GetInventoryItemID=savedBags,savedInfo,savedWorn
 end
