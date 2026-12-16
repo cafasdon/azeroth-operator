@@ -315,28 +315,44 @@ function trailMaterials(groups,hunt){
  const key=JSON.stringify([state.bank,selected.map(r=>r.id).sort()]);
  if(state.key!==key){state.key=key;state.done.clear();state.avoid.clear()}
  const banks=state.bank?bankRows(inventory,new Set(['character_bank'])):new Map();
- const {stock}=materialPlan(selected,new Map(selected.map(r=>[r.id,1])),false,banks);
- const rows=[...stock.values()];
+ const shops=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)).shops;
+ const makers=gearMakers(data.crafts);
+ const {stock,steps,overflow}=gearParts(selected,makers,banks,state,library,L,shops);
+ const signature=JSON.stringify(steps.map(s=>[s.recipe.id,s.count]));
+ if(signature!==state.parts){state.parts=signature;state.done.clear()}
+ const rows=[...stock.values()].filter(m=>!m.made);
  const missing=rows.filter(m=>m.have!=null&&m.have<m.total)
   .map(m=>(m.total-m.have)+' × '+m.name+' (#'+m.id+')').join('\n');
  const unknown=rows.some(m=>m.have==null);
  const title=unknown?'Stock unknown':missing?'Materials still needed':'All materials covered';
  return `<section id="gearMaterials"><div class="pair"><h2>Materials for this set</h2>${tag(selected.length+' / '+orders.length+' selected')}</div>
  <p>One craft per selected piece. Shared ingredients use the same bag stock. This list stays separate from Craft.</p>
- ${orders.some(o=>!o.saved)?'<p class="gold">AtlasLoot Classic v1.3.5 · Forever reference. Check materials and recipe access with your crafter before you buy.</p>':''}
+ ${orders.some(o=>!o.saved)||steps.some(s=>!s.recipe.learned)?'<p class="gold">AtlasLoot Classic v1.3.5 · Forever reference. Check materials and recipe access with your crafter before you buy.</p>':''}
  ${unresolved.length?'<p>Outside this estimate · '+unresolved.map(m=>esc(m.name)).join(' · ')+'</p>':''}
  ${orders.map(({item,recipe:r,saved})=>`<div class="pair"><div><b>${esc(item.name)}</b>
  <small> · ${saved?'Saved recipe':esc(craftJobs[r.profession]||'Reference')+' · skill '+r.rank} #${r.id}</small>
  <details><summary>Ingredients</summary>${r.materials.map(m=>esc(m.need+' × '+m.name)).join(' · ')}</details></div>
  ${btn(state.skip.has(item.id)?'Include':'Exclude','gearMaterial'+item.id)}</div>`).join('')}
  ${inventory.character_bank?.length?btn(state.bank?'Use bags only':'Include character bank','gearBank'):''}
+ ${selected.length&&(steps.length||rows.some(m=>makers.has(m.id)))?`<h3>Make components</h3>
+ <p>Fill route gaps tries a recipe when no stop covers an ingredient. It keeps the change only if fewer ingredients lack stops. Check the required skills and travel costs.</p>
+ <div class="tools">${btn(state.fill?'Stop filling gaps':'Fill route gaps','gearFill',state.fill?'on':'go')} ${btn('Direct ingredients','gearDirect')}</div>
+ ${overflow?'<p>Batch too large. Direct ingredients shown.</p>':''}
+ ${steps.length?`<h3>Prepare in this order</h3><ol>${steps.map(({recipe:r,count})=>{
+  const m=stock.get(r.output_item_id);
+  return `<li><b>${esc(m.name)} · ${count} craft${count===1?'':'s'}</b>
+  <p>${r.learned?'Saved recipe':esc(craftJobs[r.profession]||'Reference')+' · skill '+r.rank} #${r.id} · ${m.have} available + ${m.made} planned / ${m.total} required</p>
+  <p>${r.materials.map(i=>esc(i.need*count+' × '+i.name)).join(' · ')}</p>
+  ${btn('Source directly','gearSource'+m.id)}</li>`
+ }).join('')}</ol>`:'<small>No component crafts selected. Use Make on a missing ingredient below.</small>'}` :''}
  ${rows.length?`<h3>${title}</h3>${bankPlan(stock)}
  ${missing?`<div class="craftList">${btn('Copy missing materials','copyTrailCraft')} ${btn('Open supply route','supplyOpen')}
  <textarea rows="4" readonly aria-label="Gear materials to collect">${esc(missing)}</textarea><small role="status"></small></div>`:''}
  <div class="grid">${rows.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Unknown':m.have>=m.total?'Covered':'Need '+(m.total-m.have))}</div>
  ${bar(100*(m.have||0)/m.total)}<small>${m.have==null?'Stock unknown':m.carried+' in bags'+(m.have>m.carried?' + '+(m.have-m.carried)+' from bank':'')} · ${m.total} required</small>
+ ${m.have!=null&&m.have<m.total&&makers.has(m.id)?(state.make.has(m.id)?'<p>Cannot expand this recipe. Check for circular ingredients or a large quantity.</p>'+btn('Source directly','gearSource'+m.id):btn('Make '+m.name,'gearMake'+m.id)):''}
  ${lookup('i'+m.id,'Sources')}</article>`).join('')}</div>
- ${missing?supplyPanel(stock,pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)).shops,state):''}`:'<p>Include a piece to see its materials.</p>'}</section>`
+ ${missing||state.avoid.size||state.vendors?supplyPanel(stock,shops,state):''}`:'<p>Include a piece to see its materials.</p>'}</section>`
 }
 function trailCraftPanel(groups,controls){
  return [...groups].map(([job,items])=>{
@@ -1922,7 +1938,7 @@ function trackGear(button,row,priority,f,t){
   const move=f.trial>=0?talentChanges()[f.trial]:null;
   const build=move?changeLabel(move):f.trial===-2?'Character plan':'Saved build';
   gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set(),hunt:{skip:new Set(),vendors:false,nearby:false,
-   supplies:{gear:true,bank:false,skip:new Set(),done:new Set(),avoid:new Set(),vendors:false}}};
+   supplies:{gear:true,bank:false,skip:new Set(),done:new Set(),avoid:new Set(),vendors:false,make:new Set(),source:new Set(),fill:false}}};
   tab=2;render();$('gearTrail').scrollIntoView()
  }
 }
@@ -2812,7 +2828,7 @@ function journal(){
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
  ${q.matched?rewardChoices('q'+q.id):''}${questRecovery(q)}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
-function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
+function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),components=null){
  const stock=new Map(),steps=[],makers=new Map();
  function add(recipe,count){
   for(const m of recipe.materials){
@@ -2832,12 +2848,13 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
  }
  for(const r of recipes){
   if(orders.has(r.id))add(r,orders.get(r.id));
-  if(r.learned===true&&r.output_item_id){
+  if(!components&&r.learned===true&&r.output_item_id){
    const id=r.output_item_id;
    makers.set(id,r.ambiguous_output||makers.has(id)?null:r)
   }
  }
  if(!expand)return {stock,steps};
+ if(components)for(const [id,r] of components)makers.set(id,r);
  // Visit each output after demand from all its parents is known. A cycle stays manual.
  const queue=[...stock.keys()],edges=new Map(),incoming=new Map();
  for(const id of queue){
@@ -2883,6 +2900,44 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set()){
   return {...materialPlan(recipes,orders,false,banks),overflow:true}
  }
  return {stock,steps:steps.reverse()}
+}
+function gearMakers(crafts){
+ const makers=new Map(),seen=new Set();
+ for(const r of crafts.referenceComponents||[])makers.set(r.output_item_id,r);
+ for(const r of [...crafts.recipes,...(crafts.components||[])]){
+  const id=r.output_item_id;
+  if(!id||r.learned!==true)continue;
+  // A conflicting or incomplete saved recipe rules out a reference fallback.
+  makers.delete(id);
+  if(!seen.has(id)&&!r.ambiguous_output&&r.yield_min>0&&r.materials.length)makers.set(id,r);
+  seen.add(id)
+ }
+ return makers
+}
+function gearParts(selected,makers,banks,state,guide,level,shops){
+ const orders=new Map(selected.map(r=>[r.id,1]));
+ const build=ids=>materialPlan(selected,orders,true,banks,new Set(),new Map(
+  [...ids].filter(id=>makers.has(id)).map(id=>[id,makers.get(id)])));
+ const chosen=new Set(state.make);
+ let plan=build(chosen);
+ if(!state.fill||plan.overflow)return plan;
+ // Only replace an unmapped item if its inputs introduce no new gaps.
+ const gaps=p=>{
+  const route=supplyRoute(p.stock,guide,level,state.avoid,new Set(),state.vendors,shops);
+  return new Set([...route.unmapped,...route.unknown].map(m=>m.id))
+ };
+ let missing=gaps(plan);
+ for(const id of missing){
+  if(state.source.has(id)||!makers.has(id)||chosen.has(id))continue;
+  const next=build([...chosen,id]);
+  if(next.overflow||!next.stock.get(id)?.made)continue;
+  const left=gaps(next);
+  if(left.size>=missing.size||[...left].some(key=>!missing.has(key)))continue;
+  chosen.add(id);
+  plan=next;
+  missing=left
+ }
+ return plan
 }
 function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendorsOnly=false,shops={},priority=null){
  const candidates=new Map(),remaining=new Map(),steps=[],unknown=[];
@@ -3594,6 +3649,14 @@ document.addEventListener('click',e=>{
  if(act==='resetTalents')talentSteps=[];
  if(!talentSteps.length&&lastSpellRun?.get('trial')==='-2')lastSpellRun.set('trial','-1');
  if(act==='defaultfight')customFight=null;
+ if(act==='gearFill'||act==='gearDirect'||act.startsWith('gearMake')||act.startsWith('gearSource')){
+  const state=gearTrail.hunt.supplies;
+  if(act==='gearFill'){state.fill=!state.fill;state.source.clear()}
+  if(act==='gearDirect'){state.fill=false;state.source.clear();state.make.clear()}
+  if(act.startsWith('gearMake')){state.make.add(n);state.source.delete(n)}
+  if(act.startsWith('gearSource')){state.make.delete(n);state.source.add(n)}
+  render();$('gearMaterials').scrollIntoView();return
+ }
  if(act==='gearBank'||act.startsWith('gearMaterial')){
   const state=gearTrail.hunt.supplies;
   if(act==='gearBank')state.bank=!state.bank;
@@ -3631,7 +3694,7 @@ document.addEventListener('click',e=>{
    if(act==='supplyReset'){state.done.clear();state.avoid.clear();state.vendors=false}
    if(act.startsWith('gotSupply'))state.done.add(n);
    if(act.startsWith('avoidSupply'))state.avoid.add(act.slice('avoidSupply'.length));
-   render();$('supplyPath').scrollIntoView();return
+   render();($('supplyPath')||$('gearMaterials')).scrollIntoView();return
   }
   if(tab===5){
    if(act==='questRouteCraft'){questRun.craft=!questRun.craft;resetQuestRun()}

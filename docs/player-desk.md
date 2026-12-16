@@ -944,9 +944,17 @@ ID, output and profession. A different or missing file disables this
 reference. The desk never runs the Lua file or adds these recipes to
 the character's learned list. Check recipe access and costs in game.
 
-The shopping list uses direct ingredients, including prepared materials
-such as bolts and cured hides. Bag quantities apply once to the whole
-list. **Include character bank** adds a withdrawal list. **Copy missing
+The list starts with direct ingredients such as bolts and cured hides.
+**Fill route gaps** tries one recipe at a time for ingredients without
+a stop. It keeps a change only if fewer items lack stops and no new
+item lacks a stop. This does not compare costs or guarantee a drop.
+**Make** expands a component by hand. Repeat for nested materials.
+**Source directly** skips that craft. **Direct ingredients** resets all
+component choices. Follow the preparation order before the gear crafts.
+A reference recipe does not mean your character knows it. Check the
+profession and skill with your crafter. The app does not buy or craft items.
+
+Bag quantities apply once to the whole list. **Include character bank** adds a withdrawal list. **Copy missing
 materials** includes unmapped items. **Copy supply route** only includes
 selected stops. The add-on checks full quantities after withdrawals.
 Changing the selected recipes or bank option resets supply checkmarks

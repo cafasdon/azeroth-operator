@@ -7,6 +7,49 @@ from tools.forever_world import World
 from tests.test_desk_models import js
 
 
+class GearComponentTests(unittest.TestCase):
+    def plan(self, expression):
+        return js('materialPlan','routeBookCode',"""(()=>{
+          const mat=(id,need,have=0)=>({id,name:'Part '+id,need,have});
+          const recipe=(id,materials,yield_min=1)=>({id:id+100,output_item_id:id,materials,yield_min});
+          const a=recipe(1,[mat(3,2,1)],2), b=recipe(2,[mat(4,3)]);
+          const crafts={recipes:[],referenceComponents:[a,b]};
+          const guide={records:{i3:{links:{'Buy from':['n1']}},n1:{name:'Shop',spot:['Town',1,1,1,'pin']}}};
+          const state={fill:true,make:new Set(),source:new Set(),avoid:new Set()};
+          const banks=new Map([[3,[{count:2}]]]);
+          const run=()=>gearParts([recipe(10,[mat(1,5,2),mat(2,1),mat(3,1,1)])],
+                                 gearMakers(crafts),banks,state,guide,22,{});
+          """+expression+"})()",{})
+
+    def test_fill_uses_yield_and_counts_shared_stock_once(self):
+        steps,raw,skipped,avoided=self.plan("""
+          const p=run();
+          state.source.add(1);
+          const skipped=run().steps;
+          state.source.clear();state.avoid.add('n1');
+          return [p.steps.map(s=>s.count),p.stock.get(3),skipped,run().steps]
+        """)
+        self.assertEqual(steps,[2])
+        self.assertEqual((raw['total'],raw['have'],raw['withdrawals'][0]['take']),(5,3,2))
+        self.assertEqual(skipped,[])
+        # The direct order has enough of item 3. Expansion would add a new gap.
+        self.assertEqual(avoided,[])
+
+    def test_nested_manual_steps_cycles_and_saved_conflict(self):
+        self.assertEqual(self.plan("""
+          state.fill=false;state.make=new Set([2,4]);
+          const child=recipe(4,[mat(5,1)]);
+          crafts.referenceComponents.push(child);
+          const result=run().steps.map(s=>s.recipe.output_item_id);
+          child.materials=[mat(2,1)];
+          const cycle=run().steps;
+          crafts.recipes=[{...a,learned:true,yield_min:5}];
+          const saved=gearMakers(crafts).get(1).yield_min;
+          crafts.recipes.push({...a,learned:true});
+          return [result,cycle,saved,gearMakers(crafts).has(1)]
+        """),[[4,2],[],5,False])
+
+
 class SupplyRouteTests(unittest.TestCase):
     def route(self, stock, records, **options):
         guide=dict(records=records,here=1,origin=[10,10],continents={1:3,2:3,3:4})

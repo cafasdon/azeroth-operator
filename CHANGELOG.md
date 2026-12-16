@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear hunts can fill gaps in a TomTom route with component recipes, show the craft order and recalculate shared supplies.
+
 - Gear trails combine direct ingredients from saved recipes and matched local AtlasLoot Forever recipes into a shopping list and TomTom supply route.
 
 - Simulated gear trails now prepare a separate TomTom hunt in upgrade or nearby order and group unmapped crafting options by profession.

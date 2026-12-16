@@ -206,7 +206,10 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     crafts=desk_crafts.guide(snapshot,world,compare=compare)
     if atlas is None:
         atlas=atlas_materials.reference(source.export.parents[4]/'Interface/AddOns')
-    crafts['referenceRecipes']=atlas_materials.recipes(atlas,views['caster']['levels'][str(level)],snapshot,world)
+    gear_ids={x['id'] for group in crafts['crafted'] for x in group['options']}
+    saved=[r for r in crafts['recipes'] if r['learned'] is True and r['output_item_id'] in gear_ids]
+    crafts['referenceRecipes'],crafts['referenceComponents']=atlas_materials.plan(
+        atlas,views['caster']['levels'][str(level)],snapshot,world,saved)
     if lab.get('spells'):
         if modifiers is None:
             modifiers=level_spells.modifiers()
@@ -334,7 +337,8 @@ def remove_superseded(offers, stamp, visits):
 
 
 def previous_quotes(crafts, history):
-    ids = {str(m['id']) for r in crafts['recipes']+crafts['components'] for m in r['materials']}
+    ids = {str(m['id']) for key in ('recipes','components','referenceRecipes','referenceComponents')
+           for r in crafts.get(key,[]) for m in r['materials']}
     return {k:v for k,v in history['rows'].items() if k in ids and int(k) not in crafts['offers']}
 
 
