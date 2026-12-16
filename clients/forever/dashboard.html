@@ -507,7 +507,7 @@ function today(v){
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  ${quickOutfitCard()}
  ${questWatch()}
- <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(basket.size||craftSave.paused.length?"Resume crafts · "+(basket.size+craftSave.paused.length):"Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
+ <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(craftOrderCount()?"Resume crafts · "+craftOrderCount():"Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
  <small>Check off stops in Routes. This list uses the saved quest log.</small></section>`;
@@ -3930,7 +3930,7 @@ document.addEventListener('submit',e=>{
  customFight=f;render()
 });
 const craftSave={key:inventory.scope&&Number.isInteger(data.crafts.profession_id)&&data.crafts.profession_id>0?
- 'azeroth.crafts.v1.'+inventory.scope+'.'+data.crafts.profession_id:null,paused:[],raw:null,last:null,error:'',conflict:''};
+ 'azeroth.crafts.v1.'+inventory.scope+'.'+data.crafts.profession_id:null,targets:new Map(),paused:[],raw:null,last:null,error:'',conflict:''};
 let basket=new Map(),makeParts=false,trainingCount=5,trainingLevel=0;
 const sourceParts=new Set();
 const manualPrices=new Map();
@@ -5153,8 +5153,8 @@ function recipePreview(r,reserve){
  const materials=r.materials.map(m=>reserve.has(m.id)?{...m,reserved:m.have,have:m.have==null?null:0}:m);
  return {...r,materials,protectedStock:true,crafts_from_bags:materials.some(m=>m.have===0)?0:null}
 }
-function readCraftPlan(raw,recipes){
- if(raw===null)return {active:[],paused:[],parts:false,source:[]};
+function readCraftPlan(raw,recipes,bags){
+ if(raw===null)return {active:[],targets:[],paused:[],parts:false,source:[]};
  const valid=n=>Number.isInteger(n)&&n>0&&n<=4294967295;
  if(typeof raw!=='string'||raw.length>65536)return null;
  let plan;
@@ -5162,14 +5162,22 @@ function readCraftPlan(raw,recipes){
  if(!Array.isArray(plan?.orders)||!plan.orders.length||plan.orders.length>512||
     typeof plan.parts!=='boolean'||!Array.isArray(plan.source)||plan.source.length>512||
     !plan.source.every(valid)||new Set(plan.source).size!==plan.source.length)return null;
- const seen=new Set(),active=[],paused=[],totals=new Map();
+ const seen=new Set(),active=[],targets=[],paused=[],totals=new Map();
  for(const row of plan.orders){
-  if(!Array.isArray(row)||row.length!==3)return null;
-  const [id,output,count]=row;
+  if(!Array.isArray(row)||!(row.length===3||row.length===4&&row[3]==='bags'&&valid(row[1])))return null;
+  const [id,output,quantity]=row;
+  let count=quantity;
   if(!valid(id)||seen.has(id)||output!==null&&!valid(output)||!valid(count)||count>9999999)return null;
   seen.add(id);
   const recipe=recipes.find(r=>r.id===id);
   if(!recipe||recipe.learned===false||(recipe.output_item_id??null)!==output){paused.push(row);continue}
+  if(row[3]==='bags'){
+   const order=bagOrder(recipe,bags,quantity);
+   if(!order){paused.push(row);continue}
+   targets.push([id,order]);
+   count=order.count;
+   if(!count)continue
+  }
   for(const m of recipe.materials||[]){
    const total=(totals.get(m.id)||0)+m.need*count;
    if(!Number.isSafeInteger(total))return null;
@@ -5177,10 +5185,51 @@ function readCraftPlan(raw,recipes){
   }
   active.push([id,count])
  }
- return {active,paused,parts:plan.parts,source:plan.source}
+ return {active,targets,paused,parts:plan.parts,source:plan.source}
+}
+function bagOrder(recipe,bags,target){
+ if(!Array.isArray(bags)||!recipe.output_item_id||recipe.ambiguous_output||recipe.learned!==true||
+    !Number.isSafeInteger(recipe.yield_min)||recipe.yield_min<=0)return null;
+ let have=0;
+ for(const row of bags)if(row.id===recipe.output_item_id){
+  if(!Number.isSafeInteger(row.count)||row.count<1)return null;
+  have+=row.count;
+  if(!Number.isSafeInteger(have))return null
+ }
+ return {target,have,count:Math.ceil(Math.max(0,target-have)/recipe.yield_min)}
+}
+function craftOrderCount(){
+ return basket.size+craftSave.paused.length+[...craftSave.targets.values()].filter(t=>!t.count).length
+}
+function previewStock(reset){
+ const id=Number($('stockRecipe').value),field=$('stockGoal');
+ if(reset)field.value=craftSave.targets.get(id)?.target??10;
+ const recipe=data.crafts.recipes.find(r=>r.id===id);
+ const order=field.validity.valid&&bagOrder(recipe,inventory.bags,field.valueAsNumber);
+ $('stockPreview').textContent=order?
+  fmt(order.have)+' in bags · At least '+fmt(recipe.yield_min)+' per craft · '+(order.count?'Craft × '+fmt(order.count):'Stocked'):
+  'Enter a whole number from 1 to 9,999,999.'
+}
+function restockPanel(recipes){
+ const options=recipes.filter(r=>bagOrder(r,inventory.bags,1));
+ if(!options.length)return '';
+ return `<article id="restock"><h3 class="gold">Keep in bags</h3>
+ <p>Set a target in items. Each reload checks your bags before other planned crafts. Bank items stay out. Uses the minimum yield.</p>
+ <div class="tools"><label class="grow">Recipe<select id="stockRecipe">${opts(options.map(r=>[r.id,r.name]),'')}</select></label>
+ <label>Items <input type="number" id="stockGoal" min="1" max="9999999" value="10" required></label>
+ ${btn('Set bag target','stockSet','go')}</div>
+ <p id="stockPreview" class="gold" role="status"></p>
+ <small>A target replaces the order for this recipe. Changing its craft count switches back to a fixed order.</small>
+ ${[...craftSave.targets].map(([id,t])=>{
+  const r=recipes.find(r=>r.id===id);
+  return `<div class="pair"><b>${esc(r.name)} · ${fmt(t.have)} / ${fmt(t.target)}</b>
+  ${tag(t.count?'Craft × '+fmt(t.count):'Stocked')} ${btn('Remove target','stockDrop'+id)}</div>
+  ${bar(Math.min(100,100*t.have/t.target),t.count?'var(--gold)':'var(--mint)')}`
+ }).join('')}</article>`
 }
 function craftSnapshot(){
- const orders=[...basket].map(([id,count])=>[id,data.crafts.recipes.find(r=>r.id===id)?.output_item_id??null,count]);
+ const orders=[...basket].filter(([id])=>!craftSave.targets.has(id)).map(([id,count])=>[id,data.crafts.recipes.find(r=>r.id===id)?.output_item_id??null,count]);
+ for(const [id,t] of craftSave.targets)orders.push([id,data.crafts.recipes.find(r=>r.id===id).output_item_id,t.target,'bags']);
  orders.push(...craftSave.paused);
  return orders.length?JSON.stringify({orders,parts:makeParts,source:[...sourceParts]}):null
 }
@@ -5188,9 +5237,10 @@ function loadCraftPlan(){
  if(!craftSave.key)return;
  let raw;
  try{raw=localStorage.getItem(craftSave.key)}catch{craftSave.error='Browser storage unavailable.';return}
- const plan=readCraftPlan(raw,data.crafts.recipes);
+ const plan=readCraftPlan(raw,data.crafts.recipes,inventory.bags);
  if(!plan){craftSave.conflict='Cannot read the saved list.';return}
  basket=new Map(plan.active);
+ craftSave.targets=new Map(plan.targets);
  makeParts=plan.parts;
  sourceParts.clear();
  for(const id of plan.source)sourceParts.add(id);
@@ -5201,10 +5251,12 @@ function loadCraftPlan(){
 }
 function syncCraftPlan(replace=false){
  const s=craftSave;
- s.paused=s.paused.filter(([id])=>!basket.has(id));
+ // A manual quantity edit or a new training/quest batch takes precedence.
+ for(const [id,t] of s.targets)if((basket.get(id)||0)!==t.count)s.targets.delete(id);
+ s.paused=s.paused.filter(([id])=>!basket.has(id)&&!s.targets.has(id));
  const next=craftSnapshot();
  if(!s.key||!replace&&s.conflict)return;
- if(!readCraftPlan(next,data.crafts.recipes)){s.error='List exceeds browser plan limits.';return}
+ if(!readCraftPlan(next,data.crafts.recipes,inventory.bags)){s.error='List exceeds browser plan limits.';return}
  try{
   if(!replace&&localStorage.getItem(s.key)!==s.raw){s.conflict='Another tab changed the saved list.';return}
   if(!replace&&next===s.last){s.error='';return}
@@ -5217,11 +5269,11 @@ function craftStatus(){
  const s=craftSave;
  const note=s.conflict||s.error||(!s.key?'No character or profession key.':'');
  return `<article id="craftSave" role="status">
- <b class="gold">${note?'Session only · '+note:basket.size||s.paused.length?'Craft list saved in this browser':'Craft list · Autosave'}</b>
- ${s.conflict?`<div class="tools">${btn(s.conflict.startsWith('Cannot')?'Retry':'Use saved list','craftRestore')} ${btn(basket.size||s.paused.length?'Replace saved list':'Delete saved list','craftReplace')}</div>`:''}
- <p>Each save updates stock. Reduce craft counts yourself after you finish a batch.</p>
- ${s.paused.length?`<p>Paused · Recipe unavailable or changed. Check again after your next save.</p>
- ${s.paused.map(([id,,count])=>`<div class="pair">Recipe #${id} × ${count} ${btn('Remove','craftForget'+id)}</div>`).join('')}`:''}</article>`
+ <b class="gold">${note?'Session only · '+note:craftOrderCount()?'Craft list saved in this browser':'Craft list · Autosave'}</b>
+ ${s.conflict?`<div class="tools">${btn(s.conflict.startsWith('Cannot')?'Retry':'Use saved list','craftRestore')} ${btn(craftOrderCount()?'Replace saved list':'Delete saved list','craftReplace')}</div>`:''}
+ <p>Bag targets update on reload. Reduce fixed orders yourself after each batch.</p>
+ ${s.paused.length?`<p>Paused · Check the recipe, yield and bag capture. Check again after your next save.</p>
+ ${s.paused.map(([id,,count,mode])=>`<div class="pair">Recipe #${id} · ${mode?'Bag target':'Crafts'} × ${count} ${btn('Remove','craftForget'+id)}</div>`).join('')}`:''}</article>`
 }
 function workshop(){
  syncCraftPlan();
@@ -5243,6 +5295,7 @@ function workshop(){
  <p>${esc(m.sources.join(' / ')||'No source recorded')}</p>${lookup('i'+m.id)}</article>`;
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  ${craftStatus()}
+ ${restockPanel(c.recipes)}
  <p>${esc(c.limits.join(' '))}</p>
  ${opened?`<article id="openRecipe"><div class="label">Open in the last capture</div>
  <h3>${esc(opened.name)} · #${opened.id}</h3>
@@ -5259,7 +5312,7 @@ function workshop(){
  ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
  ${btn('Add to list','addrecipe')}</div>`:''}
  ${basket.size?`<h3 class="gold" id="craftList">Shopping list</h3><p>Shared materials count once across the batch. Quantities are crafts.</p>
- ${c.recipes.filter(r=>basket.has(r.id)).map(r=>`<div class="pair"><b>${esc(r.name)} × ${basket.get(r.id)}</b><div>${btn('−1','less'+r.id)} ${btn('+1','more'+r.id)}</div></div>`).join('')}
+ ${c.recipes.filter(r=>basket.has(r.id)).map(r=>`<div class="pair"><b>${esc(r.name)} × ${basket.get(r.id)}${craftSave.targets.has(r.id)?' · Bag target':''}</b><div>${btn('−1','less'+r.id)} ${btn('+1','more'+r.id)}</div></div>`).join('')}
  ${bankPlan(stock)}
  ${btn(makeParts?'Use direct materials':'Make missing parts','parts')}
  ${makeParts?`<div id="partPlan"><h3>Make these first</h3><p>Use bags and selected banks first. Extra crafts use the minimum saved yield. Check cooldowns and tools. Uncertain recipes stay on the shopping list.</p>
@@ -5830,6 +5883,7 @@ function render(){
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
  $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
+ if($('stockRecipe'))previewStock(true);
  if($('training'))bindTraining($('training'));
  if($('spellForm')&&lastSpellRun){
   for(const [name,value] of lastSpellRun)$('spellForm').elements.namedItem(name).value=value;
@@ -6105,22 +6159,47 @@ document.addEventListener('click',e=>{
   if(!sourceParts.delete(n))sourceParts.add(n);
   resetSupplies();render();$('partPlan').scrollIntoView({block:'center'});return
  }
+ if(act==='stockSet'||act.startsWith('stockDrop')){
+  let id=n;
+  if(act==='stockSet'){
+   if(!$('stockGoal').reportValidity())return;
+   id=Number($('stockRecipe').value);
+   const r=data.crafts.recipes.find(r=>r.id===id);
+   const order=bagOrder(r,inventory.bags,$('stockGoal').valueAsNumber);
+   if(!order)return;
+   const proposed=new Map(basket);
+   proposed.set(id,order.count);
+   try{materialPlan(data.crafts.recipes,proposed,false)}
+   catch(error){
+    if(!(error instanceof RangeError))throw error;
+    $('stockPreview').textContent='Batch too large. Reduce the target.';return
+   }
+   craftSave.targets.set(id,order);
+   if(order.count)basket.set(id,order.count);else basket.delete(id)
+  }else{
+   craftSave.targets.delete(id);basket.delete(id);
+   if(!craftOrderCount()){sourceParts.clear();makeParts=false}
+  }
+  if(!basket.size)craftReleased.clear();
+  resetSupplies();render();$('stockRecipe').value=id;previewStock(true);$('restock').scrollIntoView({block:'center'});return
+ }
  if(act==='craftRestore'){loadCraftPlan();render();return}
  if(act==='craftReplace'){syncCraftPlan(true);render();return}
  if(act.startsWith('craftForget')){
   craftSave.paused=craftSave.paused.filter(([id])=>id!==n);
-  if(!basket.size&&!craftSave.paused.length){makeParts=false;sourceParts.clear();craftReleased.clear();resetSupplies()}
+  if(!craftOrderCount()){makeParts=false;sourceParts.clear();craftReleased.clear();resetSupplies()}
   render();return
  }
  if(act==='parts'||act==='clearlist')resetSupplies();
  if(act==='parts')makeParts=!makeParts;
- if(act==='clearlist'){basket.clear();craftSave.paused=[];makeParts=false;sourceParts.clear();craftReleased.clear()}
+ if(act==='clearlist'){basket.clear();craftSave.targets.clear();craftSave.paused=[];makeParts=false;sourceParts.clear();craftReleased.clear()}
  if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
   resetSupplies();
   const id=act==='addrecipe'?Number($('recipe').value):n;
   const count=(basket.get(id)||0)+(act.startsWith('less')?-1:1);
   if(count>0)basket.set(id,count);else basket.delete(id);
-  if(!basket.size){craftReleased.clear();if(!craftSave.paused.length){makeParts=false;sourceParts.clear()}}
+  craftSave.targets.delete(id);
+  if(!basket.size){craftReleased.clear();if(!craftOrderCount()){makeParts=false;sourceParts.clear()}}
   render();$('recipe').value=id;$('recipe').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
@@ -6184,6 +6263,7 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
+ if(e.target.id==='stockRecipe'){previewStock(true);return}
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
  const el=e.target;if(el.closest('#training,#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-mana-range],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
@@ -6211,6 +6291,7 @@ document.addEventListener('change',e=>{
  if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
 });
 document.addEventListener('input',e=>{
+ if(e.target.id==='stockGoal'){previewStock(false);return}
  if(e.target.id==='bagFind'){
   bagSearch=e.target.value;const at=e.target.selectionStart;
   redrawBags();$('bagFind').focus({preventScroll:true});$('bagFind').setSelectionRange(at,at);return

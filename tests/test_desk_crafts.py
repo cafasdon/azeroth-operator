@@ -14,8 +14,26 @@ class CraftSaveTests(unittest.TestCase):
         result = js('readCraftPlan', 'craftSnapshot', """readCraftPlan(JSON.stringify(d),[
           {id:1,output_item_id:20},{id:2,output_item_id:21},{id:4,output_item_id:40,learned:false}
         ])""", plan)
-        self.assertEqual(result, dict(active=[[1, 4]], paused=plan['orders'][1:],
+        self.assertEqual(result, dict(active=[[1, 4]], targets=[], paused=plan['orders'][1:],
                                       parts=True, source=[91]))
+
+    def test_bag_targets_follow_stack_totals_yield_and_missing_captures(self):
+        plan = dict(orders=[[1, 20, 10, 'bags'], [2, 30, 4]], parts=True, source=[])
+        rows = js('readCraftPlan', 'craftSnapshot', """(()=>{
+          const r={id:1,output_item_id:20,learned:true,yield_min:3};
+          const run=(bags,patch={})=>readCraftPlan(JSON.stringify(d),[{...r,...patch},
+            {id:2,output_item_id:30}],bags);
+          return [run([{id:20,count:3},{id:20,count:2},{id:30,count:90}]),
+            run([{id:20,count:12}]),run([]),run(null),run([],{yield_min:null}),
+            run([],{ambiguous_output:true}),run([],{learned:null}),run([{id:20,count:-1}])]
+        })()""", plan)
+        self.assertEqual(rows[0]['active'], [[1, 2], [2, 4]])
+        self.assertEqual(rows[1]['active'], [[2, 4]])
+        self.assertEqual(rows[1]['targets'], [[1, dict(target=10, have=12, count=0)]])
+        self.assertEqual(rows[2]['active'], [[1, 4], [2, 4]])
+        for row in rows[3:]:
+            self.assertEqual(row['active'], [[2, 4]])
+            self.assertEqual(row['paused'], plan['orders'][:1])
 
     def test_restore_rejects_unsafe_combined_material_count(self):
         plan = dict(orders=[[1, None, 5000000], [2, None, 5000000]], parts=False, source=[])
@@ -28,7 +46,7 @@ class CraftSaveTests(unittest.TestCase):
         plan = dict(orders=[[1, 20, 2]], parts=False, source=[])
         bad = [dict(plan, orders=[plan['orders'][0], row]) for row in
                ([1, 20, 3], [0, 10, 1], [2, -1, 1], [2, None, 0],
-                [2, 10, 10000000], [2, 10, 1.5], [2, 10, '1'])]
+                [2, 10, 10000000], [2, 10, 1.5], [2, 10, '1'], [2, 10, 1, 'other'], [2, None, 1, 'bags'])]
         bad.extend([dict(plan, parts=1), dict(plan, source=['3']), dict(plan, source=[1, 1])])
         self.assertTrue(js('readCraftPlan', 'craftSnapshot',
                            """['{','null',' '.repeat(65537),...d.map(x=>JSON.stringify(x))]

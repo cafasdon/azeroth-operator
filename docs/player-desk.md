@@ -656,7 +656,13 @@ on failed quests, title conflicts and unavailable map references.
 **Craft** uses the last saved profession. The browser saves craft counts
 and component choices for this character and profession. Open **Resume crafts**
 on Today after a reload. The desk recalculates materials from the latest save.
-Reduce completed orders yourself. A change in bag stock cannot prove which
+Use **Keep in bags** to set an item target for a learned recipe with a known
+minimum yield and unique output. Each reload totals the item across bag slots
+and rounds the shortfall up to whole crafts. A stocked target stays on the
+list for future saves. Missing bag data pauses the target. The count excludes
+banks and equipment and precedes any other planned use of those items.
+The target replaces the order for that recipe. A change to the craft count
+converts it back to a fixed order. Reduce completed fixed orders yourself. A change in bag stock cannot prove which
 crafts you finished. Quest reserves apply again after a reload.
 If a recipe disappears or the output changes, the order pauses and uses no
 stock. Remove it or capture the profession again. If another tab changed
