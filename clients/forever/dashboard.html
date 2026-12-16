@@ -1419,8 +1419,10 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
 function pairAllowed(a,b,carried){
  if(a.id===b.id||a.category&&a.category===b.category||a.choice||b.choice)return false;
  if(carried.has(a.id)||carried.has(b.id))return false;
- const quests=x=>x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
- return !quests(a).some(id=>quests(b).includes(id))
+ // Older exports only include the visible source list.
+ const quests=x=>x.questIds??x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
+ const left=quests(a),right=quests(b);
+ return !left.some(id=>!id||right.includes(id))&&!right.some(id=>!id)
 }
 function wideSearch(priority,f,t,bags,gear,mode){
  // Enumerate one branch at a time. Retain winners and a bounded fight cache.
@@ -1720,6 +1722,29 @@ function jointSearch(spells,f,t,report,owned,widePool=null){
     if(better(result,state.owned))state.owned=result;
     if(!row.set.items.length&&better(result,state.equipped))state.equipped=result
    }
+  }
+ }
+ return {state,trials:trials()}
+}
+function pathGearSearch(tree,plans,depth,rules,spells,f,report,widePool){
+ const builds=[{i:-1,steps:[]},...plans.map((slot,i)=>({i,steps:slot.steps.slice(0,depth)})).filter(x=>x.steps.length)];
+ if(!Number.isInteger(depth)||depth<1||builds.length<2||builds.slice(1).some(b=>b.steps.length!==depth))
+  throw Error('Invalid shared point budget');
+ const state={builds:builds.length,results:[],done:0};
+ function* trials(){
+  for(const build of builds){
+   const t=talentEffects(planRanks(tree,build.steps),rules);
+   // Stream every legal set again. The path can change mana and profile equivalence.
+   const run=jointSearch(spells,f,t,report,null,widePool);
+   state.current=run.state;
+   const before=state.done;
+   for(const _ of run.trials){
+    state.done=before+run.state.done;
+    yield
+   }
+   const {best,equipped,owned}=run.state;
+   if(!best||!equipped||!owned){state.error='No valid baseline for this comparison.';return}
+   state.results.push({...build,t,best,equipped,owned})
   }
  }
  return {state,trials:trials()}
@@ -2313,9 +2338,9 @@ function upgradeBoard(report,owned,inventory){
  ${winner?`<button type="button" data-single-route="${i}">Track this option in Routes</button>`:''}
  ${book['i'+item.id]?.name===item.name?lookup('i'+item.id,'View item details'):''}</details>`).join('')}</div></section>`
 }
-function bagHandoff(row,marks,heading=null,showItems=!heading){
+function bagHandoff(row,marks,heading=null,showItems=!heading,inline=false){
  const items=row.set.items,code=reviewCodes(marks,items);
- return `<article id="bagHandoff"><div class="label">${esc(heading||'Best owned · review in game')}</div>
+ return `<article ${inline?'class="inlineHandoff"':'id="bagHandoff"'}><div class="label">${esc(heading||'Best owned · review in game')}</div>
  ${!showItems?'<p>Follow the slot order above. Rings and trinkets need add-on 0.73 or later. Refresh the save if you move an item or change gear first.</p>':`<ol>${items.map(x=>`<li>${names[x.slot]} · ${esc(x.name)} #${x.id} · bag ${x.bag}, slot ${x.index}</li>`).join('')}</ol>`}
  ${code?`<button class="go" data-copy-plan>Copy gear plan</button>
  <p>Paste into Azeroth → Match plan. Review each item, then click Equip item. Add-on 0.80 previews the next item after confirmation. Use Match plan to resume. Only bound, unique copies qualify.</p>
@@ -2324,7 +2349,7 @@ function bagHandoff(row,marks,heading=null,showItems=!heading){
 }
 document.addEventListener('click',async e=>{
  if(!e.target.closest('[data-copy-plan]'))return;
- const area=$('bagHandoff').querySelector('textarea');
+ const area=e.target.closest('article').querySelector('textarea');
  try{await navigator.clipboard.writeText(area.value);area.nextElementSibling.textContent='Copied for the addon'}
  catch{area.select();area.nextElementSibling.textContent='Press Ctrl+C to copy'}
 });
@@ -2338,7 +2363,7 @@ function trackGear(button,row,priority,f,t){
    button.textContent='No valid one-slot path · check baseline stats';button.disabled=true;return
   }
   const move=f.trial>=0?talentChanges()[f.trial]:null;
-  const build=move?changeLabel(move):f.trial===-2?'Character plan':'Saved build';
+  const build=move?changeLabel(move):f.trial===-2?(f.pathLabel||'Character plan'):'Saved build';
   gearTrail={steps:row.set.items.map(item=>({item})),priority,f,t,plan,build,effort,checked:new Set(),hunt:{skip:new Set(),vendors:false,nearby:false,
    supplies:{gear:true,bank:false,skip:new Set(),done:new Set(),avoid:new Set(),vendors:false,make:new Set(),source:new Set(),fill:false}}};
   tab=2;render();$('gearTrail').scrollIntoView()
@@ -2427,6 +2452,68 @@ function gearChecklist(){
     ${record?lookup(key,leads.length?'Guide · '+leads.join(' / '):'Item guide'):''}`}
    <p>${btn(checked.has(i)?'Undo collection':'Collected','trailItem'+i,left===i?'go':'')}</p></article>`
  }).join('')}</div></section>`
+}
+function bindPathGear(box,lab,f,report,widePool,noBagGain){
+ const panel=box.querySelector('#pathComparison');
+ if(!panel)return;
+ const button=panel.querySelector('[data-path-search]'),depthField=panel.querySelector('[data-path-depth]');
+ const out=panel.querySelector('[data-path-results]');
+ depthField.onchange=()=>{out.replaceChildren()};
+ button.onclick=()=>{
+  const depth=Number(depthField.value);
+  const {state,trials}=pathGearSearch(data.talents,paths,depth,lab.modifiers,lab.spells,f,report,widePool);
+  button.disabled=depthField.disabled=true;
+  out.innerHTML='<p role="status"></p><button type="button">Stop path search</button>';
+  const stop=out.querySelector('button');
+  const finish=message=>{
+   button.disabled=depthField.disabled=false;
+   out.textContent=message
+  };
+  stop.onclick=()=>finish('Stopped. No partial recommendation.');
+  function advance(){
+   if(!stop.isConnected)return;
+   const until=performance.now()+12;
+   do{
+    if(trials.next().done){
+     finish(state.error||'');
+     if(!state.error)show();
+     return
+    }
+   }while(performance.now()<until);
+   out.querySelector('p').textContent='Build '+(state.results.length+1)+' of '+state.builds+' · '+state.done.toLocaleString()+' simulations';
+   setTimeout(advance,0)
+  }
+  setTimeout(advance,0);
+  function show(){
+   const [saved,...plans]=state.results;
+   const peak=Math.max(...state.results.map(r=>r.best.dps));
+   const renderTier=(tier,label,row)=>{
+    const r=row[tier];
+    return `<div class="pair"><b>${label}</b><strong>${fmt(r.dps)} DPS</strong></div>
+     ${bar(peak?100*r.dps/peak:0,tier==='best'?'var(--gold)':'var(--sky)')}
+     <small>${difference(r.dps-saved[tier].dps)} DPS vs saved talents with the same gear limits</small>
+     <p class="gold">${r.order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</p>
+     ${r.row.set.items.length?`<p>${r.row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')}</p>`:''}`
+   };
+   out.innerHTML=`<p>${state.done.toLocaleString()} simulations · ${depth} added point${depth===1?'':'s'} per path. Each result uses its own best spell order and gear. The saved build adds no points.</p>
+    <p>Saved talents · equipped ${fmt(saved.equipped.dps)} · owned ${fmt(saved.owned.dps)} · potential ${fmt(saved.best.dps)} DPS</p>`;
+   for(const row of plans.sort((a,b)=>b.best.dps-a.best.dps||b.owned.dps-a.owned.dps)){
+    const card=document.createElement('article');
+    const name=pathModes[row.i],code=talentPathCode(data.talents,row.steps,p.class_token);
+    const bag=row.owned.dps>row.equipped.dps,target=row.best.dps>row.owned.dps;
+    card.innerHTML=`<h3>${name} · ${fmt(row.best.dps)} DPS</h3>
+     ${code?`<div class="routeBook"><button type="button" data-act="routeBook">Copy tested talent path</button> <small role="status"></small>
+     <p>Azeroth → Route book → Load → Watch. Replaces the loaded route. Requires add-on 0.86 or later.</p>
+     <details><summary>${name} points and code</summary><ol>${row.steps.map(id=>`<li>${esc(data.talents.trees.flatMap(tr=>tr.nodes).find(n=>n.definition_id===id).name)}</li>`).join('')}</ol>
+     <textarea readonly rows="2" aria-label="${name} talent code">${code}</textarea></details></div>`:''}
+     ${renderTier('equipped','Equipped',row)}
+     ${bag?renderTier('owned','Best owned',row)+bagHandoff(row.owned.row,lab.review,'Owned gear · '+name,false,true):`<p>${esc(noBagGain)}</p>`}
+     ${target?renderTier('best','Best potential set',row)+'<button type="button" data-path-route>Track upgrades in Routes</button>':'<p>No extra gain from selected targets.</p>'}`;
+    out.append(card);
+    trackGear(card.querySelector('[data-path-route]'),row.best.row,row.best.order,{...f,trial:-2,pathLabel:name+' +'+depth},row.t)
+   }
+  }
+ }
 }
 function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,widePool=null){
  const panel=box.querySelector('#joint'),start=panel.querySelector('button');
@@ -3055,6 +3142,7 @@ function runSpells(form){
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
  bindRankForecast(box,priority,f,t,best,'top set');
+ bindPathGear(box,lab,f,report,widePool,noBagGain);
  bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,wide?widePool:null);
  if(report.pairLimit)box.querySelector('[data-wide]').onclick=startWide
  }
@@ -4540,7 +4628,12 @@ function pathComparison(priority,f,best){
  ${btn(steps.length===1?'Retest 1 point':'Retest all '+steps.length+' points','trialPath'+i)}</div>
  ${bar(peak&&score?100*score/peak:0)}
  <small>${steps.slice(0,depth).map(id=>esc(data.talents.trees.flatMap(tr=>tr.nodes).find(x=>x.definition_id===id).name)).join(' → ')}</small>`).join('')}
- <p>Retest selects the full path and ranks gear again.</p></article>`
+ <p>Retest selects the full path and ranks gear again.</p>
+ <h3>Optimise each path separately</h3>
+ <p>Search all eligible sets in this pool and spell orders of up to three distinct spells. Includes pairs for jewellery. Large searches can take time.</p>
+ <div class="tools"><label>Points per path <select data-path-depth>${opts(Array.from({length:depth},(_,i)=>[i+1,i+1]),depth)}</select></label>
+ <button type="button" class="go" data-path-search>Compare builds</button></div>
+ <div data-path-results></div></article>`
 }
 function pathShelf(){
  const slot=paths[pathMode],total=slot.done+slot.steps.length;
@@ -5310,7 +5403,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#spellForm,#talentAdvice,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#spellForm,#talentAdvice,#pathComparison,[data-rank-forecast],[data-rest-report],[data-gear-results]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

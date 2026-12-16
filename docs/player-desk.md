@@ -174,6 +174,12 @@ For standard gear comparisons in Sim, **Talent paths** uses the shortest remaini
 Each path gets the same number of points and uses the current top set, spell ranks and fight settings.
 Retest a full plan to select it and rank gear again. The comparison models supported spell effects only.
 
+Choose **Points per path** and **Compare builds** to optimise gear and spell order separately for each path.
+Sim tests the same number of new points on every path, up to the shortest plan. Saved talents add no points.
+Each bar compares DPS against saved talents under the same gear limits. Sim tests orders of up to three
+distinct supported spells. **Stop path search** discards incomplete results.
+Copy only the tested points to the add-on, review bag swaps or track the potential set in Routes.
+
 ### Follow a talent path in game
 
 After you plan points in Character, use **Copy talent path**. This also works for a path sent from Sim to Character.

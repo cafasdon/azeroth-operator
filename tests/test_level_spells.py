@@ -253,6 +253,14 @@ class TrinketTests(unittest.TestCase):
 
 
 class JewelleryPairTests(unittest.TestCase):
+    def test_shared_quest_outside_visible_sources(self):
+        first=dict(id=21,power=15,questIds=[1,2,3,4],
+                   sources=[dict(kind='quest',detail=dict(id=i)) for i in (1,2,3)])
+        second=dict(id=22,power=10,sources=[dict(kind='quest',detail=dict(id=4))])
+        self.assertFalse(self.compare([first,second])['count'])
+        self.assertTrue(self.compare([dict(first,questIds=[1,2,3,5]),second])['count'])
+        self.assertFalse(self.compare([dict(first,questIds=[None]),second])['count'])
+
     def compare(self, options, **setup):
         f=dict(mana=1000,seconds=25,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)
         f.update(setup)
@@ -440,6 +448,38 @@ class AcquisitionTests(unittest.TestCase):
 
 
 class WideSearchTests(unittest.TestCase):
+    def test_paths_use_equal_prefixes_and_independent_gear_and_orders(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={mana:120,seconds:12,distance:0,power:0,buff:0,vulnerability:0,crit:0,miss:0,mp5:0};
+          const tree={points_spent:0,trees:[{nodes:['Focus','Shock'].map((name,i)=>({
+            name,definition_id:i+1,rank:0,row:0,max_rank:5,prerequisite:null}))}]};
+          const plans=[{steps:[1,1]},{steps:[]},{steps:[2]}];
+          const rules={Focus:[{kind:'cost',ranks:[-50,-99],spells:['Lightning Bolt']}],
+                       Shock:[{kind:'direct',ranks:[200],spells:['Earth Shock']}]};
+          const item=(id,power,mana)=>({id,slot:1,power,mana,mp5:0,intellect:0,sources:[]});
+          const bags=[item(1,25,0),item(2,0,120)].map(x=>({...x,bag:0,index:x.id}));
+          const targets=[{slot:1,options:[item(3,60,0)]}];
+          const pool=(order,t)=>wideSearch(order,f,t,bags,targets,'single');
+          const run=n=>pathGearSearch(tree,plans,n,rules,d,f,{count:4,skipped:0},pool);
+          try{run(2);return null}catch(e){if(!e.message.includes('budget'))throw e}
+          const {state,trials}=run(1);
+          for(const _ of trials){}
+          return state.results.map((r,i)=>{
+            const t=talentEffects([{}, {Focus:1}, {Shock:1}][i],rules);
+            const scores=[...spellOrders(d)].map(order=>{
+              const owned=compareSpells(order,f,t,poolGroups(bags,[]));
+              const all=oneUpgrade(order,f,t,bags,targets,owned);
+              return [owned.current.dps,owned.rows[0].dps,all.rows[0].dps]
+            });
+            return [r.i,r.steps,['equipped','owned','best'].map(k=>r[k].dps),
+                    [0,1,2].map(j=>Math.max(...scores.map(s=>s[j])))]
+          })
+        })()""",level_spells.profile(save(915,8045))['spells'],extra=[('talentState','talentSearch')])
+        self.assertEqual([r[:2] for r in result],[[-1,[]],[0,[1]],[2,[2]]])
+        for _,_,actual,expected in result:
+            self.assertEqual(actual,expected)
+        self.assertEqual(len({r[2][2] for r in result}),3)
+
     def test_all_pools_match_quick_search(self):
         result=js('castSequence','spellTalents',"""(()=>{
           const f={mana:120,seconds:10,distance:0,power:0,buff:0,vulnerability:0,

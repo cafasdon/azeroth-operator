@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim optimises gear and spell order for each talent path. Compare equipped, owned and potential sets with the same point budget.
+
 - Character remembers four talent paths per character, checks progress on fresh saves and compares equal point budgets in Sim.
 
 - Forever 0.86.0-dev follows talent paths from Character and Sim. The Route book checks live ranks and suggests the next point.
