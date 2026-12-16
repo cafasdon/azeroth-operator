@@ -70,8 +70,22 @@ def tracked_inventory(snapshot, account_key):
     result['containers'] = [dict(bag=int(slot), id=bag['equipped_item']['item_id'])
                             for slot, bag in sections.get('bag_capacity', {}).items() if 'equipped_item' in bag]
     if 'bags' in sections:
-        result['bags'] = [dict(bag=int(bag), slot=int(slot), id=item['item_id'], count=item['count'])
-                          for bag, slots in sections['bags'].items() for slot, item in slots.items()]
+        variants = {}
+        result['bags'] = []
+        for bag, slots in sections['bags'].items():
+            for slot, item in slots.items():
+                row = dict(bag=int(bag), slot=int(slot), id=item['item_id'], count=item['count'])
+                if isinstance(item.get('equip_location'), str):
+                    row['gear'] = item['equip_location'] not in ('', 'INVTYPE_NON_EQUIP_IGNORE')
+                if 'sell_price_copper' in item:
+                    row['price'] = item['sell_price_copper']
+                limit = item.get('reported_stack_limit')
+                if item.get('link') and limit and limit > 1 and limit >= item['count']:
+                    key = (item['item_id'], item['link'])
+                    row.update(limit=limit, variant=variants.setdefault(key, len(variants)+1))
+                result['bags'].append(row)
+        result['capacity'] = {bag: row['total_slots'] for bag, row in sections.get('bag_capacity', {}).items()
+                              if 'total_slots' in row}
     for kind in ('character_bank', 'account_bank'):
         if kind in sections:
             result[kind] = [dict(container=int(container), slot=int(slot),

@@ -431,6 +431,40 @@ class QuestStockTests(unittest.TestCase):
 
 
 class TrackedItemsTests(unittest.TestCase):
+    def test_bag_projection_uses_local_variant_numbers_without_links(self):
+        base=dict(item_id=7,count=2,link='private',sell_price_copper=30,
+                  reported_stack_limit=5,equip_location='INVTYPE_NON_EQUIP_IGNORE')
+        snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live'),
+                      sections=dict(stats={'class':'MAGE'},bag_capacity={'0':dict(total_slots=16)},
+                                    bags={'0':{'1':base,'2':dict(base,count=3),
+                                               '3':dict(base,link='other',equip_location='INVTYPE_FEET')}}))
+        inv=desk.tracked_inventory(snapshot,'owner')
+        self.assertEqual(inv['capacity'],{'0':16})
+        self.assertEqual([x['variant'] for x in inv['bags']],[1,1,2])
+        self.assertEqual([x['gear'] for x in inv['bags']],[False,False,True])
+        self.assertNotIn('private',str(inv))
+        self.assertNotIn('other',str(inv))
+
+    def test_review_excludes_quests_gear_tracked_recipes_and_unknowns(self):
+        rows=js('bagReview(','bagReviewPanel',"""(()=>{
+          const items=d.map((x,i)=>({bag:0,slot:i+1,id:i+1,gear:false,price:18,count:2,...x}));
+          const records=Object.fromEntries(items.slice(0,-1).map(x=>['i'+x.id,{name:'Item'}]));
+          return bagReview(items,records,new Set([2]),new Set([3]),new Set([4]),new Set([5])).rows
+        })()""",
+        [{},{},{},{},{},dict(gear=True),dict(gear=None),dict(price=0),dict(price=2**53),{}])
+        self.assertEqual([r['id'] for r in rows if r['review']],[1])
+        self.assertEqual(rows[0]['value'],36)
+
+    def test_stack_moves_keep_variants_and_limits_separate(self):
+        rows=[dict(bag=0,slot=i,id=7,count=n,limit=10,variant=1) for i,n in enumerate([7,6,4,3],1)]
+        rows+=[dict(rows[0],slot=5,variant=2),dict(rows[0],slot=6,variant=2,limit=20)]
+        plan=js('bagReview(','bagReviewPanel',"""bagReview(d,{},new Set(),new Set(),new Set(),new Set()).merges""",rows)
+        group,=plan
+        self.assertEqual(group['freed'],2)
+        self.assertEqual(group['moves'],[{'from':'0_4','to':'0_1','count':3},
+                                         {'from':'0_3','to':'0_2','count':4}])
+
+
     def test_actor_scope_survives_level_and_build_changes(self):
         snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live',build=1),
                       sections=dict(stats={'class':'MAGE','level':12},

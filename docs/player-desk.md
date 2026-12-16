@@ -100,6 +100,28 @@ at that stop. Check the full list on the desktop. The add-on keeps the
 route until you clear it, edit the code, reload or log out. Progress
 does not sync back. Copy a new route after changing the plan.
 
+## Review your bags
+
+Select **Today → Review bags** or **Character → Adventurer’s bags**.
+Select a slot or search by name or item ID. The symbols indicate uses,
+not item art. The panel shows the saved stack, bag number, slot, bank
+locations and links to known quests and recipes. Where the snapshot
+lacks a reliable capacity, only occupied positions appear.
+
+**Vendor review** lists named stacks with a positive saved vendor price
+and a known non-equipment type. It omits tracked items, matched quest
+supplies, known recipe ingredients, Craft materials and possible gear
+trail materials. The latter include alternative component crafts.
+The guide may miss tools, consumables and future needs. Check each item
+yourself. Select **Add to vendor checklist** to estimate the copper and
+slots for whole stacks. The list clears on reload. It never sells items.
+
+**Combine stacks** appears when partial stacks with the same item link
+and matching saved stack limit could free space. Check bag restrictions
+and binding in game. The desk uses local variant numbers to group matching
+links. It does not publish raw links. Refresh the snapshot after moving
+items before using the checklist.
+
 ## Compare gear you own
 
 In **Gear**, choose a goal. **Owned gear** uses the saved level even when

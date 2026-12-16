@@ -151,6 +151,12 @@ summary::-webkit-details-marker{display:none}
 }
 #view input:is([type=checkbox],[type=radio]){accent-color:#ae3922;width:16px;height:16px;vertical-align:middle}
 @media(forced-colors:active){#view select::picker-icon{content:"▼";height:auto;width:auto;border:0}}
+.bagSlots{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0 12px}
+#view .bagSlots>*{position:relative;box-sizing:border-box;width:36px;height:36px;min-width:0;min-height:0;border-radius:4px;padding:0;background:#140e0a;box-shadow:inset 0 0 7px #000;border:1px solid #664629}
+#view #pack .bagSlots button{border:2px solid #a67a3f;background:radial-gradient(at 45% 20%,var(--lit),var(--shade));box-shadow:inset 0 0 4px #150c04,0 1px 2px #000}
+#view #pack .bagSlots button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#ffe798;box-shadow:0 0 7px #ffbb39}
+.bagSlots svg{width:100%;height:100%}.bagSlots b{position:absolute;right:1px;bottom:0;color:white;text-shadow:1px 1px 2px black,-1px -1px 2px black}
+#pack .grid>*:first-child,#pack label{min-width:0}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
@@ -440,7 +446,7 @@ function today(v){
  ${btn('Compare gear','tab1')}</article>
  <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
- <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')}</article></div>
+ <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Review bags','bagOpen')}</article></div>
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
@@ -3863,11 +3869,122 @@ function linkPage(i,keys,pos){
 function showReference(){
  tab=7;render();$('refResults')?.scrollIntoView({block:'start'})
 }
+function bagReview(bags,records,quests,uses,materials,tracked,possible=new Set()){
+ const groups=new Map();
+ const rows=bags.map(x=>{
+  const key=x.bag+'_'+x.slot;
+  const record=records['i'+x.id],name=record?.name||'Item #'+x.id;
+  const value=Number.isSafeInteger(x.price)&&x.price>=0&&Number.isSafeInteger(x.price*x.count)?x.price*x.count:null;
+  const reasons=[];
+  if(quests.has(x.id))reasons.push('Quest log');
+  if(tracked.has(x.id))reasons.push('Tracked');
+  if(x.gear!==false)reasons.push(x.gear?'Equipment':'Equipment type unknown');
+  if(materials.has(x.id))reasons.push('Craft list');
+  if(possible.has(x.id))reasons.push('Possible gear material');
+  if(uses.has(x.id))reasons.push('Recipe ingredient');
+  if(!record?.name)reasons.push('Unknown item');
+  const row={...x,key,name,value,reasons,review:!reasons.length&&value>0};
+  if(x.variant&&x.limit>1){
+   const group=x.id+'/'+x.variant;
+   if(!groups.has(group))groups.set(group,[]);
+   groups.get(group).push(row)
+  }
+  return row
+ }).sort((a,b)=>a.bag-b.bag||a.slot-b.slot);
+ const merges=[];
+ for(const stacks of groups.values()){
+  const limit=stacks[0].limit;
+  if(stacks.length<2||stacks.some(x=>x.limit!==limit||x.count>limit))continue;
+  const slots=stacks.map(x=>({...x})).sort((a,b)=>b.count-a.count);
+  let i=0,j=slots.length-1;
+  const moves=[];
+  while(i<j){
+   const to=slots[i],from=slots[j],count=Math.min(limit-to.count,from.count);
+   if(count) moves.push({from:from.key,to:to.key,count});
+   to.count+=count;from.count-=count;
+   if(to.count===limit)i++;
+   if(!from.count)j--
+  }
+  const freed=slots.filter(x=>!x.count).length;
+  if(freed)merges.push({name:slots[0].name,id:slots[0].id,freed,moves})
+ }
+ return {rows,merges}
+}
+const vendorChecks=new Set();
+let bagFilter='All',bagSearch='',bagPick='';
+function bagReviewPanel(){
+ if(!inventory.bags)return '<section id="pack"><h2>Bags</h2><p>No bag snapshot. Capture inventory in game.</p></section>';
+ const quests=activeQuestItems(),uses=new Set(data.crafts.uses.map(x=>x.id));
+ const materials=new Set(currentMaterials().stock.keys()),possible=new Set();
+ for(const recipe of [...data.crafts.recipes,...(data.crafts.components||[])]){
+  if(recipe.learned)for(const m of recipe.materials)uses.add(m.id)
+ }
+ if(gearTrail){
+  const groups=trailCraftGroups(gearTrail.steps.map(s=>s.item),data.views.caster?.levels[L],data.crafts.recipes);
+  const makers=gearMakers(data.crafts);
+  for(const {recipe} of gearOrderRecipes(groups,data.crafts).orders)for(const m of recipe.materials)possible.add(m.id);
+  for(const id of possible)for(const m of makers.get(id)?.materials||[])possible.add(m.id)
+ }
+ const {rows,merges}=bagReview(inventory.bags,book,quests,uses,materials,new Set(trackedIds),possible);
+ const selected=rows.filter(r=>r.review&&vendorChecks.has(r.key));
+ vendorChecks.clear();
+ for(const r of selected)vendorChecks.add(r.key);
+ const filters={'All':()=>true,'Quest':r=>quests.has(r.id),'Gear':r=>r.gear,'Materials':r=>uses.has(r.id)||materials.has(r.id)||possible.has(r.id),'Vendor review':r=>r.review};
+ const visible=rows.filter(r=>filters[bagFilter](r)&&(r.name+' #'+r.id).toLowerCase().includes(bagSearch.toLowerCase()));
+ const pick=visible.find(r=>r.key===bagPick)||visible[0];
+ const total=selected.reduce((sum,r)=>sum+r.value,0);
+ const location=key=>'Bag '+key.replace('_',' · slot ');
+ const bySlot=new Map(rows.map(r=>[r.key,r]));
+ const bags=new Set([...Object.keys(inventory.capacity||{}).map(Number),...rows.map(r=>r.bag)]);
+ const icon=r=>quests.has(r.id)?5:r.gear?1:materials.has(r.id)||uses.has(r.id)||possible.has(r.id)?6:trackedIds.includes(r.id)?2:r.review?0:7;
+ const slots=[...bags].sort((a,b)=>a-b).map(bag=>{
+  const filled=rows.filter(r=>r.bag===bag);
+  const size=inventory.capacity?.[bag];
+  const known=Number.isInteger(size)&&size>=0&&size<=128&&filled.every(r=>r.slot>=1&&r.slot<=size);
+  const keys=known?Array.from({length:size},(_,i)=>bag+'_'+(i+1)):filled.map(r=>r.key);
+  if(!keys.length)return '';
+  if(!filled.length)return `<small style="display:block">Bag ${bag} · ${size} empty slots</small>`;
+  return `<div><small>${bag?'Bag '+bag:'Backpack · 0'} · ${filled.length}${known?' / '+size:''} occupied</small>
+  <div class="bagSlots">${keys.map(key=>{
+   const r=bySlot.get(key);
+   if(!r)return '<span aria-hidden="true"></span>';
+   const hint=esc(r.name+' × '+r.count+' · '+location(key));
+   const [light,dark,path]=emblems[icon(r)];
+   return `<button type="button" title="${hint}" aria-label="${hint}" aria-pressed="${pick===r}" data-act="bagSlot${key}" ${visible.includes(r)?'':'disabled'} style="--lit:${light};--shade:${dark}">
+    <svg aria-hidden="true" viewBox="0 0 40 40"><g fill="#ffdc87" stroke="#442711" stroke-width="1.3">${path}</g></svg><b>${r.count>1?r.count:''}</b></button>`
+  }).join('')}</div></div>`
+ }).join('');
+ const entry=r=>`${location(r.key)} · ${r.count} × ${r.name} (#${r.id}) · ${coins(r.value)}`;
+ return `<section id="pack"><div class="pair"><h2>Adventurer’s bags</h2>${tag(fmt(prof.bag_capacity?.free_slots)+' free slots')}</div>
+ <div class="tools">${Object.keys(filters).map(key=>btn(key+' · '+rows.filter(filters[key]).length,'bagFilter'+key,key===bagFilter?'on':'')).join(' ')}</div>
+ <div class="tools"><input id="bagFind" aria-label="Find in bags" placeholder="Item name or ID" value="${esc(bagSearch)}">
+ <label class="grow">Matching stacks <select id="bagPick" style="width:100%">${opts(visible.map(r=>[r.key,r.name+' × '+r.count+' · '+location(r.key)]),pick?.key)}</select></label></div>
+ <div class="grid"><article>${slots||'No stacks in this save.'}<p><small>Hover for the name or select a slot. Scrolls mark quest items, shields mark gear and stars mark items for review.</small></p></article>
+ <article>${pick?`<div class="label">${location(pick.key)} · #${pick.id}</div><h3 class="gold">${esc(pick.name)} × ${pick.count}</h3>
+ <div class="row">${pick.reasons.map(tag).join('')||tag('Check uses in game')}</div>
+ ${[...(quests.get(pick.id)||[])].map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}
+ <p>${pick.value==null?'No reliable sale value':pick.value?'Vendor · '+coins(pick.price)+' each · '+coins(pick.value)+' per stack':'No saved sale value'}</p>
+ ${data.crafts.uses.filter(m=>m.id===pick.id).map(m=>'<p>Used in '+esc(m.recipes.join(' · '))+'</p>').join('')}
+ ${bankDetail(allBanks.get(pick.id))}
+ <div class="tools">${lookup('i'+pick.id,'Item guide')} ${targetButton(pick.id)} ${pick.gear?btn('Compare gear','tab1'):''}
+ ${recipeActions(pick.id)} ${pick.review?btn(vendorChecks.has(pick.key)?'Remove from checklist':'Add to vendor checklist','bagMark'+pick.key):''}</div>`:'No matching stacks.'}</article></div>
+ ${merges.length?`<details><summary>Combine stacks · up to ${merges.reduce((n,m)=>n+m.freed,0)} slots</summary>
+ <p>Check binding and bag restrictions first. After any moves refresh before using the checklist.</p>
+ ${merges.map(m=>`<b>${esc(m.name)} · #${m.id}</b>${m.moves.map(x=>`<p>Move ${x.count} from ${location(x.from)} to ${location(x.to)}</p>`).join('')}`).join('')}</details>`:''}
+ <h3>Vendor checklist · ${selected.length} ${selected.length===1?'stack':'stacks'}</h3><small>Manual review only. Check consumables, tools and future uses before selling. This list lasts until reload. Nothing moves or sells automatically.</small>
+ ${selected.length?`<div class="craftList"><p class="gold">${Number.isSafeInteger(total)?coins(total):'Total too large'} · ${selected.length} potential free ${selected.length===1?'slot':'slots'}</p>
+ ${btn('Copy checklist','copyTrailCraft')} ${btn('Clear checklist','bagClear')}<textarea readonly rows="4" aria-label="Vendor checklist">${esc(selected.map(entry).join('\n'))}</textarea><small role="status"></small></div>`:''}
+ </section>`
+}
+function redrawBags(){
+ $('pack').outerHTML=bagReviewPanel()
+}
 function character(){
  const t=data.talents;
  return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
  ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
  </section>${talents(t)}
+ ${bagReviewPanel()}
  <section><h2>Character records</h2><p>${prof.observed_sections} recorded sections. Select a category for what was available at export.</p>
  <div class="grid">${Object.entries(prof.coverage).map(([k,fields])=>{const f=Object.entries(fields);return `<article><details><summary class="cap">${nice(k)} · ${f.filter(x=>x[1]==='observed').length}/${f.length}</summary>
  ${f.map(([name,state])=>`<div class="pair"><small>${nice(name)}</small><small class="${state==='observed'?'mint':''}">${nice(state)}</small></div>`).join('')}</details><div class="strip">${f.map(([n,state])=>`<i class="${state==='observed'?'ok':''}"></i>`).join('')}</div></article>`}).join('')}</div></section>`;
@@ -3953,10 +4070,26 @@ document.addEventListener('click',e=>{
   form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
+ if(act==='bagOpen'){tab=4;render();$('pack').scrollIntoView();return}
+ if(act.startsWith('bagFilter')||act.startsWith('bagSlot')||act.startsWith('bagMark')||act==='bagClear'){
+  if(act.startsWith('bagFilter'))bagFilter=act.slice(9);
+  if(act.startsWith('bagSlot'))bagPick=act.slice(7);
+  if(act.startsWith('bagMark')&&!vendorChecks.delete(act.slice(7)))vendorChecks.add(act.slice(7));
+  if(act==='bagClear')vendorChecks.clear();
+  redrawBags();
+  $('pack').querySelector('button[data-act="'+act+'"]')?.focus({preventScroll:true});
+  return
+ }
  if(act==='watchOpen'){tab=2;render();$('tracked')?.scrollIntoView();return}
  if(act==='watchTrail'||act.startsWith('watchItem')){
   const remove=act!=='watchTrail'&&trackedIds.includes(n);
   saveTargets(act==='watchTrail'?gearTrail.steps.map(s=>s.item.id):[n],remove);
+  if(e.target.closest('#pack')){
+   redrawBags();
+   const note=document.createElement('p');note.setAttribute('role','status');note.textContent=targetNotice;
+   $('pack').querySelector('h2').after(note);
+   ($('pack').querySelector('[data-act="watchItem'+n+'"]')||$('bagFind')).focus({preventScroll:true});return
+  }
   if(tab===2){render();($('tracked')||$('gearTrail')||$('view')).scrollIntoView()}
   else for(const control of document.querySelectorAll('button[data-act="watchItem'+n+'"]')){
    control.textContent=trackedIds.includes(n)?'Stop tracking':'Track item'
@@ -4191,6 +4324,7 @@ document.addEventListener('change',e=>{
   recalculateTrail();render();
   $('upgradeStep'+index).querySelector('select').focus();return
  }
+ if(el.id==='bagPick'){bagPick=el.value;redrawBags();$('bagPick').focus({preventScroll:true});return}
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}
  if(el.id==='encounter'){
   encounter=Number(el.value);
@@ -4204,6 +4338,10 @@ document.addEventListener('change',e=>{
  if(el.id==='slot')slot=Number(el.value);if(el.id==='method')method=el.value;render()
 });
 document.addEventListener('input',e=>{
+ if(e.target.id==='bagFind'){
+  bagSearch=e.target.value;const at=e.target.selectionStart;
+  redrawBags();$('bagFind').focus({preventScroll:true});$('bagFind').setSelectionRange(at,at);return
+ }
  if(e.target.id==='findRef'){
   searchText=e.target.value;reading='';trail=[];offset=0;$('refResults').innerHTML=matches();return
  }

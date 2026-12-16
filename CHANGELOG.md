@@ -1,5 +1,7 @@
 # Changelog
 
+- Adventurer’s bags maps saved slots, explains quest and recipe uses, suggests stack merges and totals a manual vendor checklist.
+
 - Quests shows bag slots for quest items, combines distinct item counters and flags recipe conflicts with active and ready quests.
 
 - Forever 0.79.0-dev follows individual quest objectives when the guide names each target with a distinct required quantity.
