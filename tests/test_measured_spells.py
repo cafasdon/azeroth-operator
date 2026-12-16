@@ -75,6 +75,135 @@ class MeasuredSpells(unittest.TestCase):
         self.assertIsNone(self.forecast([miss]*5)['model'])
         self.assertIsNone(self.forecast([f]*3)['model'])
 
+    def test_outfit_evidence_uses_earlier_rates_and_entry_fraction(self):
+        def pull(seconds,now,hits=10,crits=5,misses=2):
+            start=dict(self.fight['start'])
+            if now is not None:
+                start.update(mana=dict(current=now,maximum=1000))
+            casts={'1':dict(id=915,ms=0),'2':dict(id=915,ms=3000)}
+            return dict(self.fight,start=start,ranks_match=True,duration_ms=seconds*1000,
+                        hits={'915':dict(direct=dict(count=hits,critical=crits,damage=hits*100))},
+                        failures={'915':dict(MISS=misses)} if misses else {},casts=casts)
+        fights=[pull(30,500),pull(10,0),pull(20,None)]+[pull(15,1000)]*3
+        expression="""(()=>{
+            const saved={mods:{},knowledge:5};
+            const tests=spellBacktest(d.fights,d.spells,saved,1000).tests;
+            const compare=changes=>historicalGear(tests,{power:0,intellect:0,mana:0,mp5:0,...changes},saved);
+            const last=tests.at(-1);
+            const defaultRate=castSequence(last.priority,{...last.setup,power:last.setup.power+15,
+                rankCrit:{},rankMiss:{},castGap:0,mana:1000,startPercent:50},saved).dps;
+            return [compare({}),compare({power:15}),compare({mana:850,intellect:100}),
+                compare({power:-1}),compare({mp5:-1}),compare({mp5:40}),
+                compare({mana:-1200}),compare({mana:-51,intellect:34}),
+                castSequence(last.priority,{...last.setup,mana:1000},saved).dps,
+                last.rankCrit,last.rankMiss,last.pace,defaultRate]
+        })()"""
+        (same,power,capacity,bad,regen,boost,drop,cancel,expected,
+         rank_crit,rank_miss,pace,default_rate)=js('castSequence','spellTalents',expression,
+            dict(fights=fights,spells=self.spells))
+        self.assertEqual((same['gain'],same['wins'],same['losses']),(0,0,0))
+        self.assertEqual([r['i'] for r in power['rows']],[2,1,0])
+        self.assertEqual(power['rows'][1]['trial'],0)
+        self.assertEqual([r['assumedMana'] for r in power['rows']],[1000,None,None])
+        self.assertGreater(power['gain'],0)
+        self.assertAlmostEqual(power['gain'],sum(r['delta']*r['seconds'] for r in power['rows'])/60)
+        self.assertAlmostEqual(power['error'],sum(abs(r['predicted']-r['observed'])*r['seconds']
+                                                   for r in power['rows'])/60)
+        self.assertAlmostEqual(rank_crit['915']['direct'],50)
+        self.assertAlmostEqual(rank_miss['915'],100*2/12)
+        self.assertEqual(pace,500)
+        self.assertNotAlmostEqual(power['rows'][-1]['trial'],default_rate)
+        self.assertEqual(capacity['skipped'],{'Missing entry mana':1})
+        self.assertEqual(capacity['rows'][0]['trial'],0)
+        self.assertAlmostEqual(capacity['rows'][1]['trial'],expected)
+        self.assertIsNone(bad['gain'])
+        self.assertIsNone(bad['error'])
+        self.assertEqual(bad['skipped'],{'Negative school power':3})
+        self.assertEqual(regen['skipped'],{'Unknown base regeneration':3})
+        self.assertEqual(boost['skipped'],{'Missing entry mana':1})
+        self.assertEqual(boost['wins'],1)
+        self.assertGreater(boost['rows'][1]['casts'],0)
+        self.assertGreater(boost['rows'][1]['delta'],0)
+        self.assertEqual(drop['skipped'],{'Missing entry mana':1,'Invalid mana capacity':2})
+        self.assertEqual((cancel['skipped'],cancel['gain'],len(cancel['rows'])),({},0,3))
+
+    def test_outfit_evidence_mixed_tradeoff_and_invalid_capacity(self):
+        def pull(seconds,now,power):
+            return dict(self.fight,ranks_match=True,duration_ms=seconds*1000,
+                        start=dict(power={'4':power,'8':power},mana=dict(current=now,maximum=1000)))
+        fights=[pull(45,400,20),pull(10,1000,20)]+[pull(15,1000,20)]*3
+        expression="""(()=>{
+            const saved={mods:{},knowledge:0};
+            const tests=spellBacktest(d.fights,d.spells,saved,1000).tests;
+            const trade=historicalGear(tests,{power:-10,intellect:0,mana:1000,mp5:0},saved);
+            const empty=historicalGear(tests,{power:0,intellect:0,mana:-1000,mp5:0},saved);
+            return [trade,empty]
+        })()"""
+        trade,empty=js('castSequence','spellTalents',expression,
+                       dict(fights=fights,spells=self.spells))
+        self.assertEqual((trade['wins'],trade['losses']),(1,1))
+        self.assertLess(trade['rows'][0]['delta'],0)
+        self.assertGreater(trade['rows'][1]['delta'],0)
+        self.assertEqual(empty['skipped'],{'Invalid mana capacity':2})
+        self.assertIsNone(empty['gain'])
+
+    def test_gear_evidence_panel_guards_escaping_and_warnings(self):
+        def pull(seconds,now,damage,targets=1):
+            start=dict(self.fight['start'])
+            if now is not None:
+                start.update(mana=dict(current=now,maximum=1000))
+            return dict(self.fight,start=start,ranks_match=True,targets=targets,
+                        duration_ms=seconds*1000,
+                        hits={'915':dict(direct=dict(count=2,critical=0,damage=damage))})
+        one_test=[pull(20,None,200)]+[pull(15,1000,200)]*3
+        ineligible=[pull(15,1000,200,targets=2),pull(15,1000,200)]
+        expression="""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                bar:(n,color='var(--mint)')=>`<div class="bar"><i style="width:${n}%;background:${color}"></i></div>`,
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                names:{5:'Chest'},
+                data:{talents:{trees:[]},lab:{spells:d.spells,mana:null},meter:{status:'no_sample'}}
+            });
+            const saved={mods:{},knowledge:0};
+            const leaders=[['Equipped',{set:{items:[]}}],
+                ['Target alternative',{set:{power:15,mana:0,intellect:0,mp5:0,
+                    items:[{name:'<img src=x onerror=alert(1)>',slot:5}]}}]];
+            const single=gearEvidence([leaders[0]],saved);
+            const noFights=gearEvidence(leaders,saved);
+            data.meter={status:'different_character_build_or_gear'};
+            const mismatch=gearEvidence(leaders,saved);
+            data.meter={status:'unavailable'};
+            const invalid=gearEvidence(leaders,saved);
+            data.talents={};
+            const noTalents=gearEvidence(leaders,saved);
+            data.talents={trees:[]};
+            data.meter={status:'recorded',fights:d.ineligible};
+            const tooFew=gearEvidence(leaders,saved);
+            data.meter={status:'recorded',fights:d.oneTest};
+            const rendered=gearEvidence(leaders,saved);
+            return {single,noFights,mismatch,invalid,noTalents,tooFew,rendered}
+        })()"""
+        res=js('castSequence','spellTalents',expression,
+               dict(spells=self.spells,oneTest=one_test,ineligible=ineligible),
+               extra=[('comparedItem','replayPanel'),('difference','upgradeBoard'),
+                      ('gearEvidence','spellBacktestPanel')])
+        self.assertEqual(res['single'],'')
+        self.assertIn('Start bags + fights',res['noFights'])
+        self.assertIn('local meter and saved character differ',res['mismatch'])
+        self.assertIn('local sample failed validation',res['invalid'])
+        self.assertIn('validated talent data',res['noTalents'])
+        self.assertIn('1 of 2 recorded fights eligible',res['tooFew'])
+        self.assertIn('Multiple targets · 1',res['tooFew'])
+        self.assertNotIn('<img ',res['rendered'])
+        self.assertIn('&lt;img src=x onerror=alert(1)&gt;',res['rendered'])
+        self.assertIn('Entry mana unknown in 1 of 1 fight.',res['rendered'])
+        self.assertIn('Compare 1 recorded fight</summary>',res['rendered'])
+        self.assertIn('data-history-fight="0">Fight #4 · 20 s</button>',res['rendered'])
+        self.assertIn('The average error exceeds the estimated change.',res['rendered'])
+
     def history(self, damage):
         return js('castSequence','spellTalents',"""(()=>{
           const fights=d.damage.map(n=>({targets:1,start:{power:{8:0}},hits:{

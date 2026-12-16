@@ -1436,6 +1436,23 @@ six comparable fights, **Compare sets** shows an extra comparison if
 earlier observations reduced error for a selected spell. The extra
 comparison leaves the gear plan unchanged.
 
+### Compare outfit changes on past fights
+
+After a spell gear search or Armoury swap comparison, **Would these swaps
+help on past fights?** tests the leading alternatives against the equipped
+set. Each test takes its spell order, cast gaps and available rates from
+earlier fights. It uses the recorded duration, school power and saved talents.
+Inspect any fight to see the original record. Counts of better or worse
+fights describe simulations. Only the equipped character has measurements.
+
+The panel weights the DPS change and absolute baseline error by combat
+time. Baseline error is not an uncertainty interval for gear differences.
+The comparison assumes zero baseline MP5 and ignores active trinkets,
+movement and added buffs. It skips negative regeneration changes and
+impossible power or mana totals. With known entry mana, keep the same
+starting percentage after a capacity change. Without it, only unchanged
+capacity and regeneration qualify, with the displayed fallback mana.
+
 ### Same landed spells
 
 Import a single encounter or select **Recorded pulls** and compare sets.

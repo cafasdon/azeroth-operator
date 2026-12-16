@@ -1146,7 +1146,7 @@ function spellBacktest(fights,spells,t,mana){
     buff:0,vulnerability:0,crit:5,miss:5,castGap:pace.ms??0,rankCrit,rankMiss};
    const run=castSequence(priority,setup,t);
    const full=entry&&entry.current<entry.maximum?castSequence(priority,{...setup,mana:entry.maximum},t).dps:run.dps;
-   tests.push({i,seconds,prior:previous.length,priority,pace:pace.ms,rankCrit,rankMiss,entry,full,
+   tests.push({i,seconds,setup,prior:previous.length,priority,pace:pace.ms,rankCrit,rankMiss,entry,full,
     prediction:run.dps,reference:damage/time,actual:report.actual/seconds,
     outside:Object.values(report.ignored).reduce((a,b)=>a+b,0),casts:run.events.length})
   }
@@ -1159,6 +1159,31 @@ function spellBacktest(fights,spells,t,mana){
  const mean=(key,rows=tests)=>rows.length?rows.reduce((sum,r)=>sum+Math.abs(r[key]-r.actual),0)/rows.length:null;
  return {eligible:previous.length,skipped,tests,model:mean('prediction'),reference:mean('reference'),
   partial:partial.length,entryError:mean('prediction',partial),fullError:mean('full',partial)}
+}
+function historicalGear(tests,set,saved){
+ const rows=[],skipped={};
+ const zero=n=>Math.abs(n)<=1e-8?0:n;
+ const extra=zero(set.mana+set.intellect*3*saved.knowledge/10);
+ for(const test of tests){
+  const {setup,entry,priority}=test;
+  const power=setup.power+set.power;
+  const maximum=zero((entry?.maximum??setup.mana)+extra);
+  const reason=power<0?'Negative school power':set.mp5<0?'Unknown base regeneration':
+   !entry&&(extra!==0||set.mp5!==0)?'Missing entry mana':maximum<=0?'Invalid mana capacity':'';
+  if(reason){skipped[reason]=(skipped[reason]||0)+1;continue}
+  const mana=entry?entry.current+extra*(entry.current/entry.maximum):maximum;
+  // Entry mana is the available pool. The prediction has no baseline regeneration.
+  const trial=castSequence(priority,{...setup,power,mp5:set.mp5,mana:maximum,
+   startPercent:100*mana/maximum},saved);
+  const delta=zero(trial.dps-test.prediction);
+  rows.push({i:test.i,seconds:test.seconds,assumedMana:entry?null:setup.mana,predicted:test.prediction,observed:test.actual,
+   delta,trial:trial.dps,outside:test.outside,casts:trial.events.length-test.casts})
+ }
+ const seconds=rows.reduce((s,r)=>s+r.seconds,0);
+ const weighted=fn=>seconds?rows.reduce((s,r)=>s+fn(r)*r.seconds,0)/seconds:null;
+ const gain=weighted(r=>r.delta);
+ return {rows,skipped,gain:gain==null?null:zero(gain),error:weighted(r=>Math.abs(r.predicted-r.observed)),
+  wins:rows.filter(r=>r.delta>0).length,losses:rows.filter(r=>r.delta<0).length}
 }
 function spellHistory(fights,spells,saved){
  const groups=new Map();
@@ -4245,7 +4270,7 @@ function armResults(box,lab,priority,f,t,saved){
  <div class="tools"><button type="button" class="go">Compare all pairs</button><button type="button" data-sourced>Known catalogue sources only</button>${focus?'<button type="button" data-selected>Find a partner for the selected swap</button>':''}</div>
  <div data-pairs aria-live="polite"></div></article>`:''}
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
- ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
+ ${gearEvidence(leaders,saved)}${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
  ${absencePanel(priority,f,t,leaders)}${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
  if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,selected,lab.bags.options,lab.questPreviews);
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
@@ -4386,6 +4411,7 @@ function runSpells(form){
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  <p>Top set · ${fmt(best.mana*f.startPercent/100)} / ${fmt(best.mana)} mana at the start</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ ${gearEvidence(leaders,saved)}
  ${pathComparison(priority,f,best)}
  <article id="damageSpread"><h3>How consistent is this gear?</h3>
  <p>Roll misses and critical hits for the same spell order and fight plan. A missed spell loses its ticks. Each landed hit and tick can crit separately. Cast times, base damage and decisions stay fixed.</p>
@@ -4678,6 +4704,36 @@ function recordedCasts(f){
  <small>Time since combat entry. Success does not guarantee a hit. Earlier casts can be missing. Gold bars mark spells outside the model.</small>
  ${usable?`<p>Try the first supported rank of each of up to three different spells as a repeating priority. The simulation uses its own timing.</p>
  <button type="button" class="go" data-useopener>Compare my opener</button>`:''}</article>`
+}
+function gearEvidence(leaders,saved){
+ if(leaders.length<2)return '';
+ const meter=data.meter,fights=meter?.fights||[];
+ if(!data.talents.trees)return `<p class="gold" id="gearEvidence">No recorded cross-check for these outfits. Needs validated talent data and at least four single-target fights with the same gear and talents.</p>`;
+ if(!fights.length)return `<p class="gold" id="gearEvidence">No recorded cross-check for these outfits. ${meter?.status==='different_character_build_or_gear'?'The local meter and saved character differ. Capture the same character and equipment.':meter?.status==='unavailable'?'The local sample failed validation. Record a new encounter.':'Use Azeroth → Start bags + fights. Record at least four single-target fights with the same gear and talents.'}</p>`;
+ const backtest=spellBacktest(fights,data.lab.spells,saved,data.lab.mana??1000),tests=backtest.tests;
+ if(!tests.length)return `<article id="gearEvidence"><h3>Would these swaps help on past fights?</h3>
+ <p class="gold">${backtest.eligible} of ${fights.length} recorded ${fights.length===1?'fight':'fights'} eligible. Record at least four single-target fights of 1–300 seconds with matching talents, hit records, school power and supported spell damage.</p>
+ ${Object.entries(backtest.skipped).map(([reason,n])=>tag(reason+' · '+n)).join(' ')}</article>`;
+ return `<article id="gearEvidence"><h3>Would these swaps help on past fights?</h3>
+ <small>Saved talents and permanent stats only. Each prediction uses the spell order and rates from earlier fights. The new gear was not worn.</small>
+ ${leaders.slice(1).map(([label,r])=>{
+  const result=historicalGear(tests,r.set,saved);
+  const {rows,gain,error,wins,losses}=result;
+  const exclusions=Object.entries(result.skipped).map(([reason,n])=>tag(reason+' · '+n)).join(' ');
+  const heading=`<h4>${label} · ${r.set.items.map(comparedItem).join(' + ')}</h4>`;
+  if(!rows.length)return heading+'<p>No comparable fights.</p>'+exclusions;
+  const assumed=rows.filter(x=>x.assumedMana!=null);
+  const max=Math.max(.01,...rows.map(x=>Math.abs(x.delta)));
+  return heading+`<div class="pair"><b>Estimated change · ${difference(gain)} DPS</b><span>${wins} better · ${losses} worse · ${rows.length-wins-losses} unchanged</span></div>
+  <p>Equipped prediction error · ${fmt(error)} DPS. ${losses?'Some fights favour your current gear. ':''}${error>Math.abs(gain)?'The average error exceeds the estimated change.':''}</p>
+  ${assumed.length?`<p class="gold">Entry mana unknown in ${assumed.length} of ${rows.length} ${rows.length===1?'fight':'fights'}. Assumed ${fmt(assumed[0].assumedMana)} mana (${data.lab.mana==null?'default':'saved maximum'}).</p>`:''}
+  ${exclusions}<details><summary>Compare ${rows.length} recorded ${rows.length===1?'fight':'fights'}</summary>
+  ${rows.slice().reverse().map(x=>`<div class="pair"><button type="button" data-history-fight="${x.i}">Fight #${fights.length-x.i} · ${x.seconds} s</button>
+  <b>${difference(x.delta)} DPS · ${signed(x.casts)} ${Math.abs(x.casts)===1?'cast':'casts'}</b></div>
+  ${bar(100*Math.abs(x.delta)/max,x.delta<0?'var(--gold)':'var(--mint)')}
+  <small>Observed ${fmt(x.observed)} · equipped model ${fmt(x.predicted)} · swap model ${fmt(x.trial)} DPS · ${fmt(x.outside)} excluded damage${x.assumedMana!=null?' · assumed '+fmt(x.assumedMana)+' mana':''}</small>`).join('')}</details>`
+ }).join('')}
+ <small>Duration-weighted change and absolute error on supported spells. Error measures baseline accuracy only. Keep the recorded mana fraction for capacity changes. Assume zero base MP5, 10 yards and no extra buffs, movement or active trinkets. This check does not change the ranking.</small></article>`
 }
 function spellBacktestPanel(fights){
  if(!data.lab?.spells?.length||!data.talents.trees)return '';

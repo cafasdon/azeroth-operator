@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim checks bag, target and Armoury spell swaps against recorded fights. Compare predicted gains, equipped prediction errors and skipped tests without changing the gear ranking.
+
 - Craft ranks gathering areas by the number of missing materials with possible sources. Open a proposed trip in the atlas or compare alternative areas.
 
 - Combine multiple gathering sources in one World atlas trip. Select possible sources from craft shortages and inspect each resource at shared stops.
