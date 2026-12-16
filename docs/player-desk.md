@@ -906,8 +906,15 @@ Use **Azeroth → Record fights** with add-on 0.87 or later. Reload or log out a
 Open **Sim → Spell accuracy** to see landed hits, criticals and reasons for failed spells.
 Select **Recorded for ready ranks** and run the comparison. Sim uses the recorded rate
 for each eligible direct spell rank and adjusts for changes to hit talents.
-It keeps the manual miss value for all other ranks. Critical chance stays manual.
-Switch back to **Manual for all spells** to compare your assumptions.
+It keeps the manual miss value for all other ranks.
+
+Under **Critical hits**, select **Recorded for ready effects** to use the observed
+share of criticals among landed hits. Each spell rank needs 20 direct hits for its
+direct rate and 20 periodic ticks for its periodic rate. Either can qualify alone.
+The simulation uses manual Crit for each missing rate. It adjusts for changes to
+supported talent bonuses. Check for overlap with Moonkin Aura and other buffs.
+The two selectors work independently and start at **Manual for all spells**.
+The expected DPS and random trials use the same rates.
 
 Each rank needs at least 20 eligible outcomes in single-target fights with matching
 equipment, level and purchased ranks. This threshold limits small samples. It does

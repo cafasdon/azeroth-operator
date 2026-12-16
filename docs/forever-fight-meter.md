@@ -46,6 +46,13 @@ immunity, other failures and periodic ticks stay outside the calculation.
 This estimates a failure rate for the recorded opponents. It cannot isolate enemy
 resistance, buffs or spell hit rating. Different effects can share a spell ID.
 
+**Critical hits** uses separate counts for each spell rank and damage type.
+Only landed events enter the denominator. Direct hits and periodic ticks each need
+20 events from eligible fights. The simulator subtracts the saved crit talent bonus,
+adds the trial bonus and any selected Moonkin Aura, then limits the result to 0–100%.
+This estimates rates for the saved equipment. Gear changes do not project a new crit rating.
+A small sample, several ticks from a single cast or buffs can distort the estimate.
+
 ## What gets measured
 
 The observer reads the player's own

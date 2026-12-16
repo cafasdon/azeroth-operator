@@ -647,13 +647,15 @@ function castSequence(priority,f,t,state=null){
   const m=s.mod,amount=e=>e?e.base+e.coef*power:0;
   const miss=Math.min(100,Math.max(0,(f.rankMiss?.[s.id]??f.miss)-(m.hit||0)))/100;
   const hit=(1-miss)*(1+f.vulnerability/100)*(1+schoolValue(effects.curse)/100);
-  const chance=Math.min(100,f.crit+(effects.moonkin?.value||0)+(m.crit||0))/100;
-  const bonus=.5*(1+(m.criticalBonus||0)/100),crit=1+chance*bonus;
-  const roll=f.rolls?{chance,bonus,scale:(1-miss)*crit}:null;
+  const recorded=f.rankCrit?.[s.id],added=(effects.moonkin?.value||0)+(m.crit||0);
+  const chance=Math.max(0,Math.min(100,(recorded?.direct??f.crit)+added))/100;
+  const tickChance=Math.max(0,Math.min(100,(recorded?.periodic??f.crit)+added))/100;
+  const bonus=.5*(1+(m.criticalBonus||0)/100),crit=1+chance*bonus,tickCrit=1+tickChance*bonus;
+  const roll=f.rolls?{chance,tickChance,bonus,scale:(1-miss)*crit,tickScale:(1-miss)*tickCrit}:null;
   return {...s,miss,roll,hasDirect:!!s.direct,direct:hit*amount(s.direct)*crit*(m.direct??1),
-   tick:hit*amount(s.dot)*crit*(m.periodic??1),
+   tick:hit*amount(s.dot)*tickCrit*(m.periodic??1),
    extraHit:hit*(s.direct?.coef||0)*crit*(m.direct??1),
-   extraTick:hit*(s.dot?.coef||0)*crit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
+   extraTick:hit*(s.dot?.coef||0)*tickCrit*(m.periodic??1),flight:s.speed?Math.round(1000*f.distance/s.speed):0};
  });
  while(time<end){
   let next=Infinity,spell;
@@ -692,7 +694,7 @@ function castSequence(priority,f,t,state=null){
      if(changed)phaseTicks++;
      const value=tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1);
      amount+=value;
-     if(roll?.scale)roll.hits.push({base:value/roll.scale})
+     if(roll?.tickScale)roll.hits.push({base:value/roll.tickScale,chance:roll.tickChance})
     }
    }
    total+=amount;
@@ -721,8 +723,8 @@ function castSequence(priority,f,t,state=null){
    const surviving=tickPower*s.miss**(j-i-1);
    if(changed&&surviving>0)event.phaseTicks++;
    const value=(active?1+infusion.value/100:1)*surviving*(changed?phase.factor:1);
-   if(roll?.scale)roll.hits.push({
-    base:tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1)/roll.scale,
+   if(roll?.tickScale)roll.hits.push({
+    base:tickPower*(active?1+infusion.value/100:1)*(changed?phase.factor:1)/roll.tickScale,chance:roll.tickChance,
     replaced:burns.slice(i+1,j).map(b=>b.roll.index-roll.index)
    });
    if(active&&value>0)event.boostedTicks++;
@@ -865,6 +867,29 @@ function measuredSpells(fight,spells,t){
  const total=key=>rows.reduce((sum,x)=>sum+x[key],0);
  const actual=total('actual'),expected=total('expected');
  return {actual,expected,ignored,priority:observedPriority(rows),rows}
+}
+function spellCriticals(fights,spells,saved){
+ const rows=[],rates={};
+ for(const s of spells){
+  for(const type of ['direct','periodic']){
+   if(!(type==='direct'?s.direct:s.dot))continue;
+   let count=0,critical=0,pulls=0;
+   for(const fight of fights){
+    if(fight.targets!==1||fight.ranks_match!==true)continue;
+    const part=fight.hits?.[s.id]?.[type];
+    if(!part)continue;
+    pulls++;
+    count+=part.count;
+    critical+=part.critical
+   }
+   if(!count)continue;
+   const percent=100*critical/count;
+   // Keep the signed residual. Clamp only after the new talent bonus is added.
+   if(saved&&count>=20)(rates[s.id]??={})[type]=percent-(saved.mods[s.name]?.crit||0);
+   rows.push({s,type,count,critical,pulls,percent})
+  }
+ }
+ return {rows,rates}
 }
 function spellOutcomes(fights,spells,saved){
  const rows=[],rates={};
@@ -1168,7 +1193,7 @@ function damageTrials(plan,seed){
   for(let i=0;i<rolls.length;i++){
    const cast=rolls[i];
    for(const hit of cast.hits){
-    const bonus=random()<cast.chance?cast.bonus:0;
+    const bonus=random()<(hit.chance??cast.chance)?cast.bonus:0;
     if(!landed[i])continue;
     // Only later successful Fireballs before this tick replace its burn.
     if(hit.replaced?.some(offset=>landed[i+offset]))continue;
@@ -2294,9 +2319,11 @@ function movementPanel(priority,f,t,leaders){
  </article>`
 }
 function outcomeControls(spells){
- const {rows,rates}=spellOutcomes(data.meter?.fights||[],spells,data.talents.trees?spellTalents():null);
+ const saved=data.talents.trees?spellTalents():null,fights=data.meter?.fights||[];
+ const {rows,rates}=spellOutcomes(fights,spells,saved);
+ const crit=spellCriticals(fights,spells,saved),eligible=Object.keys(crit.rates).length;
  const ready=Object.keys(rates).length;
- return `<details id="spellOutcomes"><summary>Spell accuracy · ${ready} ${ready===1?'rank':'ranks'} ready</summary>
+ return `<details id="spellOutcomes"><summary>Spell accuracy · ${ready} ${ready===1?'rank':'ranks'} ready for miss · ${eligible} for crit</summary>
  ${ready?`<label>Miss chance <select name="useOutcomes"><option value="0">Manual for all spells</option>
  <option value="1">Recorded for ready ranks</option></select></label>`:''}
  <p>Record single-target fights with Azeroth → Record fights (0.87 or later). Reload or log out to save. Each direct spell rank needs 20 hits, misses or full resists. Only fights with the same confirmed talent ranks as the save qualify.</p>
@@ -2304,7 +2331,15 @@ function outcomeControls(spells){
  <span>${percent==null?'No sample':fmt(percent)+'% missed or resisted'} · ${rates[s.id]!=null?'Ready':sample>=20?'Check saved talents':sample+' / 20 events'}</span></div>
  ${sample?bar(100*hits/sample,'var(--sky)'):''}
  <small>${pulls} ${pulls===1?'fight':'fights'} · ${hits} landed (${critical} critical)${Object.entries(reasons).map(([key,n])=>' · '+esc(key)+' '+n).join('')}</small>`).join('')}
- <p>Blue shows landed hits. Only MISS and RESIST count against accuracy. Other failures and periodic ticks stay out of the rate. Sim adjusts for changes to hit talents. Other ranks use manual Miss. Crit stays manual. Different enemies or buffs can change these rates.</p></details>`
+ <p>Blue shows landed hits. Only MISS and RESIST count against accuracy. Other failures and periodic ticks stay out of the rate. Sim adjusts for changes to hit talents. Other ranks use manual Miss.</p>
+ <h3>Critical hits</h3>
+ ${eligible?`<label>Crit chance <select name="useCriticals"><option value="0">Manual for all spells</option>
+ <option value="1">Recorded for ready effects</option></select></label>`:''}
+ <p>Each rank needs 20 landed direct hits or 20 periodic ticks. Sim checks them separately. Gold shows the critical share. Other effects use manual Crit.</p>
+ ${crit.rows.map(({s,type,count,critical,pulls,percent})=>`<div class="pair"><b>${esc(s.name)} R${s.rank} · ${type}</b>
+ <span>${fmt(percent)}% · ${crit.rates[s.id]?.[type]!=null?'Ready':count>=20?'Check saved talents':count+' / 20'}</span></div>
+ ${bar(percent,'var(--gold)')}<small>${critical} critical of ${count} landed · ${pulls} ${pulls===1?'fight':'fights'}</small>`).join('')}
+ <p>Sim adjusts for changes to supported crit talents. Recorded rates can include buffs. Check for overlap before adding Moonkin Aura. Different enemies can change the results.</p></details>`
 }
 function mixControls(){
  const plans=recordedPlans(data.meter?.fights);
@@ -3226,7 +3261,11 @@ function armResults(box,lab,priority,f,t,saved){
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
 let lastSpellRun;
+function clearRateNotes(){
+ $('pullInfo').querySelectorAll('[data-rate-note]').forEach(note=>note.remove())
+}
 function runSpells(form){
+ clearRateNotes();
  toggleTrinket(form);
  toggleMovement(form);
  toggleMix(form);
@@ -3239,6 +3278,7 @@ function runSpells(form){
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
  const bags=lab.bags.options;
  const f=Object.fromEntries([...values].map(([k,v])=>[k,Number(v)])),saved=spellTalents();
+ if(f.useCriticals)f.rankCrit=spellCriticals(data.meter?.fights||[],lab.spells,saved).rates;
  if(f.useOutcomes)f.rankMiss=spellOutcomes(data.meter?.fights||[],lab.spells,saved).rates;
  if(f.useSource===100&&lab.trinkets)f.autoUses=lab.trinkets;
  else if(f.useSource&&(!f.usePower||!f.useFor||f.useEvery&&f.useEvery<f.useFor)){
@@ -3288,7 +3328,8 @@ function runSpells(form){
  const planned=f.trial===-2&&talentSteps.length;
  const t=planned?talentEffects(planRanks(data.talents,talentSteps),lab.modifiers):
   trial?talentEffects(trial.ranks,lab.modifiers):saved;
- if(f.rankMiss)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold">Recorded miss rates · ${lab.spells.filter(s=>f.rankMiss[s.id]!=null).map(s=>esc(s.name)+' R'+s.rank).join(', ')}. Other ranks use manual Miss.</p>`);
+ if(f.rankCrit)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded crit · ${priority.filter(s=>f.rankCrit[s.id]).map(s=>esc(s.name)+' R'+s.rank+' ('+Object.keys(f.rankCrit[s.id]).join(', ')+')').join(' · ')||'No selected ranks qualify'}. Other effects use manual Crit.${f.effects.moonkin?' Moonkin Aura adds to recorded rates. Check for overlap.':''}</p>`);
+ if(f.rankMiss)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded miss rates · ${lab.spells.filter(s=>f.rankMiss[s.id]!=null).map(s=>esc(s.name)+' R'+s.rank).join(', ')}. Other ranks use manual Miss.</p>`);
  const pool=values.get('pool');
  if(pool==='armoury')return armResults(box,lab,priority,f,t,saved);
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
@@ -3596,7 +3637,11 @@ document.addEventListener('input',e=>{
  if(['multi','shortCount','longCount','fixedRest'].includes(e.target.name))toggleMix($('spellForm'));
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
- if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});
+ if(e.target.closest('#spellForm')){
+  clearRateNotes();
+  $('spellResult').textContent='Compare again to update the results.'
+ }
+});
 
 
 function openerComparison(fight,trace){

@@ -766,6 +766,16 @@ class DamageTrialTests(unittest.TestCase):
             zero:values.filter(v=>!v).length,seconds:plan.seconds}
         })()""",dict(s=spells,f=f))
 
+    def test_direct_and_tick_criticals_use_independent_rates(self):
+        for direct,periodic in [(0,100),(100,0),(0,0)]:
+            result=self.sample(8052,seconds=9,crit=30,rankCrit={
+                '8052':dict(direct=direct,periodic=periodic)})
+            expected=(55*(1+direct/200)+36*(1+periodic/200))/9
+            self.assertAlmostEqual(result['expected'],expected)
+            self.assertAlmostEqual(result['mean'],expected)
+        fire=self.sample(133,seconds=12,miss=30,crit=80,rankCrit={'133':dict(direct=10,periodic=95)})
+        self.assertAlmostEqual(fire['mean'],fire['expected'],delta=.08)
+
     def test_one_cast_distribution(self):
         result=self.sample(915,miss=25,crit=50)
         self.assertTrue(result['same'])
@@ -795,6 +805,32 @@ class DamageTrialTests(unittest.TestCase):
 
 
 class RecordedAccuracyTests(unittest.TestCase):
+    def test_critical_rates_match_rank_effect_and_saved_talents(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const hits={8052:{direct:{count:20,critical:0},periodic:{count:19,critical:19}},
+                      915:{direct:{count:10,critical:3}}};
+          const a={targets:1,hits,ranks_match:true};
+          const fights=[a,{...a,targets:2},{...a,ranks_match:false},{targets:1,hits},
+                        {...a,hits:{915:{direct:{count:10,critical:1}}}}];
+          const saved={mods:{'Flame Shock':{crit:5},'Lightning Bolt':{crit:2}}};
+          const {rates}=spellCriticals(fights,d,saved);
+          const score=(id,crit,moonkin=0)=>{
+            const f={mana:1000,seconds:id===915?3:9,distance:0,power:0,buff:0,vulnerability:0,
+                     crit:10,miss:0,mp5:0,rankCrit:rates,effects:{moonkin:{value:moonkin}}};
+            const spell=d.find(s=>s.id===id);
+            return castSequence([spell],f,{mods:{[spell.name]:{crit}}}).total
+          };
+          return [rates,score(8052,5),score(8052,0),score(915,2),score(915,5,3),
+                  spellCriticals(fights,d,null).rates]
+        })()""",level_spells.profile(save(915,8052))['spells'])
+        self.assertEqual(result[0],{'8052':{'direct':-5},'915':{'direct':18}})
+        self.assertAlmostEqual(result[1],55+36*1.075)
+        self.assertAlmostEqual(result[2],55+36*1.05)
+        self.assertAlmostEqual(result[3],74*1.10)
+        self.assertAlmostEqual(result[4],74*1.13)
+        self.assertEqual(result[5],{})
+
+
     def test_only_matched_single_target_events_adjust_hit_talents(self):
         result=js('castSequence','spellTalents',"""(()=>{
           const hits={915:{direct:{count:17,critical:2},periodic:{count:8,critical:0}},

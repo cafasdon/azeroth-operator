@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim can use recorded critical hit rates for direct hits and periodic ticks separately. Spell accuracy shows sample counts and keeps manual values for effects with insufficient data.
+
 - Sim checks how the best spell outfit changes across a range of maximum mana values. Send the outfit with the smallest worst DPS loss to Routes.
 
 - Sim compares talent paths across item limits in one search. It can find upgrades that only help after a talent change. Pinned items stay in the outfit search even if the single swap has invalid stats.
