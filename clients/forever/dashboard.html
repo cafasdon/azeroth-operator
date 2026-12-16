@@ -5623,7 +5623,7 @@ function questList(){
  ${items.length?questRoutePanel():''}</details>`
 }
 function instancePrep(guide,area,chosen){
- const records=guide.records,rows=[],stops=new Map();
+ const records=guide.records,rows=[],stops=new Map(),returnMap=new Map(),areaId=Number(area);
  for(const key of guide.instanceQuests?.[area]||[]){
   const q=records[key];
   if(!q||q.titleMismatch||q.completed)continue;
@@ -5636,8 +5636,31 @@ function instancePrep(guide,area,chosen){
    contact?.skipContact?'Check faction':!contact?.spot?.[4]?'Check start in Guide':'Possible pickup');
   const pickup=reason==='Possible pickup';
   const inside=!q.state&&!earlier&&!q.introduction&&!q.checkRequirements&&!q.completedConflict&&
-   !contact?.skipContact&&contact?.instance===Number(area);
-  rows.push({key,q,reason,pickup,contact,inside});
+   !contact?.skipContact&&contact?.instance===areaId;
+  const prereqs=[];
+  if(!q.state){
+   const addPrereqs=(list,mode)=>{
+    for(const pk of list||[]){
+     const pr=records[pk];
+     if(pr)prereqs.push({key:pk,name:pr.name||pk,state:pr.state||null,completed:Boolean(pr.completed),mode})
+    }
+   };
+   if(pending){addPrereqs(pending.group,'all');addPrereqs(pending.options,'one')}
+   else{addPrereqs(links['Earlier quests - group'],'all');addPrereqs(links['Earlier quests - alternatives'],'one')}
+  }
+  const returns=[];
+  for(const rk of links['Return to']||[]){
+   const r=records[rk];
+   if(!r||r.skipContact)continue;
+   returns.push({key:rk,name:r.name||rk,spot:r.spot||null,inside:r.instance===areaId})
+  }
+  rows.push({key,q,reason,pickup,contact,inside,prereqs,returns});
+  const activeRun=(q.state&&q.state!=='Failed')||(pickup&&chosen.has(key));
+  if(activeRun&&returns.length===1&&!returns[0].inside&&returns[0].spot?.[4]){
+   const ret=returns[0];
+   if(!returnMap.has(ret.key))returnMap.set(ret.key,{name:ret.name,spot:ret.spot,quests:[]});
+   returnMap.get(ret.key).quests.push({title:q.name,id:Number(key.slice(1))})
+  }
   if(!pickup||!chosen.has(key))continue;
   const id=contacts[0];
   if(!stops.has(id))stops.set(id,{name:contact.name,spot:contact.spot,quests:[]});
@@ -5645,7 +5668,7 @@ function instancePrep(guide,area,chosen){
  }
  rows.sort((a,b)=>Number(!!b.q.state)-Number(!!a.q.state)||Number(b.pickup)-Number(a.pickup)||
   (a.q.level||0)-(b.q.level||0)||a.q.name.localeCompare(b.q.name));
- return {rows,steps:[...stops.values()]}
+ return {rows,steps:[...stops.values()],returnStops:[...returnMap.values()]}
 }
 function withInstanceRewards(groups,previews,guide,level,skipped){
  const byQuest=new Map();
@@ -5674,40 +5697,121 @@ function withInstanceRewards(groups,previews,guide,level,skipped){
  return [...byArea.values()]
 }
 function instanceTrip(area,chosen,gate){
- const {steps}=instancePrep(library,area,chosen);
- if(!steps.length)return '<small>Tick a possible pickup to add a stop before the entrance.</small>';
- const stops=[...steps,{name:'Entrance '+gate.name,spot:gate.spot}];
- return `<p class="gold">Before the entrance · ${steps.length} pickup ${steps.length===1?'stop':'stops'}</p>
- ${steps.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
- <p>${stops.length}. ${esc(gate.name)} · ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
- ${routeBook(stops)}`
-}
-function instanceJournal(area,gates){
- const {rows}=instancePrep(library,area,new Set());
- if(!rows.length)return '';
- const logged=rows.filter(r=>r.q.state).length;
- return `<details data-prep="${area}"><summary>Dungeon quests · ${logged} in log · ${rows.length-logged} to check</summary>
- <p>Guide area matches. Check completed quests, requirements and group access in game. Only single mapped starts without known prerequisites enter the route.</p>
- ${rows.some(r=>r.pickup)?`<div class="tools">${btn('Select all pickups','pickInstanceAll')} ${btn('Clear pickups','pickInstanceNone')}</div>`:''}
- ${rows.map(({key,q,pickup,reason,contact})=>`<div class="pair"><div>
- ${pickup?`<label><input type="checkbox" data-pickup="${key}"> ${esc(q.name)}</label>`:`<b>${esc(q.name)}</b>`}
- <br><small>${esc(reason)}${q.level?' · Level '+q.level+'+':''}${pickup?' · '+esc(contact.name)+' · '+esc(contact.spot[0]):''}</small></div>
- <div>${q.state&&data.quests.some(r=>r.matched&&'q'+r.id===key)?btn('Quest help','helpQuest'+key.slice(1)):''} ${lookup(key,'Guide')}</div></div>`).join('')}
- ${rows.some(r=>r.pickup)?` ${gates.length>1?`<label>Entrance <select data-pickup-gate>${gates.map((g,i)=>`<option value="${i}">${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</option>`).join('')}</select></label>`:''}
- <div data-pickup-route>
- ${instanceTrip(area,new Set(),gates[0])}</div>`:''}</details>`
-}
-function instanceDirectory(){
- const groups=new Map();
- for(const gate of Object.values(library.entrances||{})){
-  if(!library.instanceQuests?.[gate.area]?.some(k=>!book[k]?.completed))continue;
-  if(!groups.has(gate.area))groups.set(gate.area,[]);
-  groups.get(gate.area).push(gate)
+ const {rows,steps,returnStops}=instancePrep(library,area,chosen);
+ const hasPickups=rows.some(r=>r.pickup);
+ let out='';
+ if(steps.length&&gate?.spot?.[4]){
+  const stops=[...steps,{name:'Entrance '+gate.name,spot:gate.spot}];
+  out+=`<p class="gold">Before the entrance · ${steps.length} pickup ${steps.length===1?'stop':'stops'}</p>
+  ${steps.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+  <p>${stops.length}. ${esc(gate.name)} · ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
+  ${routeBook(stops)}`
+ }else if(steps.length){
+  out+='<small>No mapped outdoor entrance for this pickup route.</small>'
+ }else if(hasPickups){
+  out+='<small>Tick a possible pickup to add a stop before the entrance.</small>'
  }
- if(!groups.size)return '';
- const sorted=[...groups.values()].sort((a,b)=>a[0].name.localeCompare(b[0].name));
- return `<details id="instanceDirectory"><summary>Dungeon and raid quests · ${groups.size} locations</summary>
- ${sorted.map(gates=>`<article><h3>${esc(gates[0].name)}</h3>${instanceJournal(gates[0].area,gates)}</article>`).join('')}</details>`
+ if(returnStops.length){
+  out+=`<p class="gold">After the run · ${returnStops.length} return ${returnStops.length===1?'contact':'contacts'}</p>
+  ${returnStops.map((s,i)=>`<p>${i+1}. ${esc(s.name)} · ${esc(s.spot[0])} ${fmt(s.spot[2])}, ${fmt(s.spot[3])} · ${s.quests.map(q=>esc(q.title)).join(' / ')}</p>`).join('')}
+  ${routeBook(returnStops)}`
+ }
+ return out
+}
+function instanceLoot(area,name,views,level,goal,inventory){
+ const view=views?.[goal]?.levels?.[level];
+ if(!view?.slots)return [];
+ const areaId=Number(area),bySlot=new Map(view.slots.map(r=>[r.slot,r.equipped])),byItem=new Map();
+ const tier=e=>e.wornInSlot?3:!e.unscored&&e.delta>0?0:e.unscored||e.delta==null?1:2;
+ const rank=e=>e.delta??e.rawDelta;
+ const better=(a,b)=>tier(a)!==tier(b)?tier(a)<tier(b):rank(a)!==rank(b)?rank(a)>rank(b):!a.unscored&&b.unscored;
+ for(const r of view.slots){
+  for(const c of r.choices||[]){
+   if(c.future||c.level>level)continue;
+   const drops=(c.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===areaId&&(!name||s.zone===name));
+   if(!drops.length)continue;
+   const wornInSlot=Boolean(r.equipped&&!r.equipped.empty&&r.equipped.item_id===c.item_id);
+   const unscored=!wornInSlot&&comparisonUnscored(c,bySlot,r.slot);
+   const bosses=[...new Set(drops.map(s=>s.npc||s.detail?.otherName).filter(Boolean).map(n=>n==='Trash'?'Non-boss enemies':n))];
+   const avail=storageAvailability(c.item_id,inventory);
+   const owned=wornInSlot||avail.worn||avail.bags.length>0||avail.bank.length>0;
+   const delta=unscored||wornInSlot?null:c.delta;
+   const rawDelta=c.delta??-Infinity;
+   const entry={slot:r.slot,item:c,wornInSlot,unscored,bosses,owned,delta,rawDelta};
+   const prev=byItem.get(c.item_id);
+   if(!prev||better(entry,prev))byItem.set(c.item_id,entry)
+  }
+ }
+ return [...byItem.values()].sort((a,b)=>{
+  const diff=Number(a.owned)-Number(b.owned)||tier(a)-tier(b);
+  if(diff)return diff;
+  const ra=rank(a),rb=rank(b);
+  if(rb!==ra)return rb>ra?1:-1;
+  return a.item.name.localeCompare(b.item.name)
+ })
+}
+function instanceJournal(area,gates,options={}){
+ const {includeEntrance=false,includeLoot=false,goal=preset}=options;
+ const {rows,returnStops}=instancePrep(library,area,new Set());
+ const mappedGates=(gates||[]).filter(g=>g.spot?.[4]);
+ const loot=includeLoot?instanceLoot(area,mappedGates[0]?.name||gates?.[0]?.name,data.views,L,goal,inventory):[];
+ if(!rows.length&&!loot.length)return '';
+ const logged=rows.filter(r=>r.q.state).length;
+ const parts=[];
+ if(rows.length)parts.push(`${logged} in log · ${rows.length-logged} to check`);
+ if(includeLoot&&loot.length)parts.push(`${loot.length} ${esc(goal)} ${loot.length===1?'drop':'drops'}`);
+ const showRoute=rows.some(r=>r.pickup)||returnStops.length>0;
+ const renderPrereqs=prereqs=>{
+  if(!prereqs.length)return '';
+  const all=prereqs.filter(p=>p.mode==='all'),one=prereqs.filter(p=>p.mode==='one');
+  const group=(list,label)=>list.length?`<div><small>${label}: </small>${list.map(p=>lookup(p.key,p.name+(p.completed?' · done':p.state?' · '+p.state:''))).join(' ')}</div>`:'';
+  return group(all,'Prerequisite quests (all)')+group(one,'Prerequisite quests (any one)')
+ };
+ const renderReturns=returns=>{
+  if(!returns.length)return '';
+  return `<div><small>Return to · ${returns.map(r=>esc(r.name)+(r.inside?' (inside dungeon)':r.spot?.[0]?' · '+esc(r.spot[0])+' '+fmt(r.spot[2])+', '+fmt(r.spot[3]):'')).join(' / ')}</small></div>`
+ };
+ return `<details data-prep="${area}"><summary>${includeEntrance||includeLoot?'Run prep':'Dungeon quests'} · ${parts.join(' · ')}</summary>
+ ${includeEntrance&&mappedGates.length?`<div class="list">${mappedGates.map(g=>`<div><p class="gold">Entrance · ${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</p>
+  ${g.key?btn('Copy entrance','vendorGate'+g.key)+' ':''}${routeBook([{name:'Entrance '+g.name,spot:g.spot}])}</div>`).join('')}</div>`:''}
+ ${rows.length?`<p>Guide area matches. Check completed quests, requirements and group access in game. Only single mapped starts without known prerequisites enter the pickup route; single outdoor return contacts enter the post-run route.</p>
+ ${rows.some(r=>r.pickup)?`<div class="tools">${btn('Select all pickups','pickInstanceAll')} ${btn('Clear pickups','pickInstanceNone')}</div>`:''}
+ ${rows.map(({key,q,pickup,reason,contact,prereqs,returns})=>`<div class="pair"><div>
+ ${pickup?`<label><input type="checkbox" data-pickup="${key}"> ${esc(q.name)}</label>`:`<b>${esc(q.name)}</b>`}
+ <br><small>${esc(reason)}${q.level?' · Level '+q.level+'+':''}${pickup?' · '+esc(contact.name)+' · '+esc(contact.spot[0]):''}</small>
+ ${renderPrereqs(prereqs)}${renderReturns(returns)}</div>
+ <div>${q.state&&data.quests.some(r=>r.matched&&'q'+r.id===key)?btn('Quest help','helpQuest'+key.slice(1)):''} ${lookup(key,'Guide')}</div></div>`).join('')}
+ ${showRoute?`${mappedGates.length>1&&rows.some(r=>r.pickup)?`<label>Entrance <select data-pickup-gate>${mappedGates.map((g,i)=>`<option value="${i}">${esc(g.spot[0])} ${fmt(g.spot[2])}, ${fmt(g.spot[3])}</option>`).join('')}</select></label>`:''}
+ <div data-pickup-route>${instanceTrip(area,new Set(),mappedGates[0])}</div>`:''}`:''}
+ ${includeLoot&&loot.length?`<h4>Relevant loot · ${esc(goal)} · Level ${L}</h4>
+ <div class="list">${loot.map(({slot,item:c,wornInSlot,unscored,bosses,delta})=>`<div><div class="pair"><span>${esc(names[slot])} · <b>${esc(c.name)}</b>
+  <br><small>${esc(bosses.join(' / ')||'Check drop source')} · Level ${fmt(c.level)}</small></span>
+  ${wornInSlot?'<strong class="mint">Equipped</strong>':unscored?'<strong class="gold">Gain hidden · effect unscored</strong>':`<strong class="${delta>0?'mint':delta<0?'neg':''}">${delta==null?'Score unavailable':signed(delta)+' pts'}</strong>`}</div>
+  ${itemStorageBadges(c.item_id,inventory,true)}
+  <div class="row">${wornInSlot?'':btn('Inspect','inspectArm-'+goal+'-'+slot+'-'+c.item_id)+' '}${targetButton(c.item_id)} ${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id,'Guide'):''}</div></div>`).join('')}</div>`:''}</details>`
+}
+let instanceGoal='';
+function instanceDirectory(open=false){
+ const goals=Object.keys(data.views||{});
+ const goal=data.views?.[instanceGoal]?instanceGoal:preset;
+ const groups=new Map();
+ for(const [key,gate] of Object.entries(library.entrances||{})){
+  if(!gate.spot?.[4])continue;
+  if(!groups.has(gate.area))groups.set(gate.area,[]);
+  groups.get(gate.area).push({key,...gate})
+ }
+ const allGroups=[...groups.values()];
+ const hasQuests=area=>Boolean(library.instanceQuests?.[area]?.some(k=>book[k]&&!book[k].completed&&!book[k].titleMismatch));
+ const active=allGroups.filter(gates=>hasQuests(gates[0].area)||
+  instanceLoot(gates[0].area,gates[0].name,data.views,L,goal,inventory).length>0)
+  .sort((a,b)=>a[0].name.localeCompare(b[0].name));
+ const anyMatch=active.length>0||allGroups.some(gates=>goals.some(g=>
+  instanceLoot(gates[0].area,gates[0].name,data.views,L,g,inventory).length>0));
+ if(!anyMatch&&!open)return '';
+ return `<details id="instanceDirectory"${open?' open':''}><summary>Dungeon and raid prep · ${active.length} ${active.length===1?'location':'locations'}</summary>
+ <div class="tools"><label>Loot goal <select id="instanceGoal">${opts(goals.map(k=>[k,k[0].toUpperCase()+k.slice(1)]),goal)}</select></label></div>
+ <small>Bundles each dungeon’s outdoor entrance, quests, prerequisites, return contacts and shortlisted drops for your saved level. Confirm lockouts, drops and group needs in game.</small>
+ ${active.length?active.map(gates=>`<article><h3>${esc(gates[0].name)}</h3>${instanceJournal(gates[0].area,gates,{includeEntrance:true,includeLoot:true,goal})}</article>`).join(''):`<p>No dungeon quests or shortlisted ${esc(goal)} drops at saved level ${L}. Choose another loot goal above.</p>`}</details>`
 }
 function questPreviewButton(){
  return data.lab?.questPreviews?.length?btn('Simulate future quest rewards','questPreviewSim','go'):''
@@ -8319,10 +8423,38 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('change',e=>{
+ if(e.target.id==='instanceGoal'){
+  const dir=$('instanceDirectory');
+  const openAreas=new Set([...(dir?.querySelectorAll('[data-prep][open]')||[])].map(el=>el.dataset.prep));
+  const picked=new Map([...(dir?.querySelectorAll('[data-prep]')||[])].map(el=>[
+   el.dataset.prep,{keys:[...el.querySelectorAll('[data-pickup]:checked')].map(b=>b.dataset.pickup),
+    gate:el.querySelector('[data-pickup-gate]')?.value}
+  ]));
+  instanceGoal=e.target.value;
+  if(dir){
+   dir.outerHTML=instanceDirectory(true);
+   const next=$('instanceDirectory');
+   for(const panel of next?.querySelectorAll('[data-prep]')||[]){
+    const area=panel.dataset.prep;
+    if(openAreas.has(area))panel.open=true;
+    const saved=picked.get(area);
+    if(saved?.keys?.length||saved?.gate!=null){
+     for(const b of panel.querySelectorAll('[data-pickup]'))b.checked=saved.keys.includes(b.dataset.pickup);
+     const gateSel=panel.querySelector('[data-pickup-gate]');
+     if(gateSel&&saved.gate!=null)gateSel.value=saved.gate;
+     const gates=Object.values(library.entrances||{}).filter(g=>g.area===Number(area)&&g.spot?.[4]);
+     const route=panel.querySelector('[data-pickup-route]');
+     if(route)route.innerHTML=instanceTrip(Number(area),new Set(saved.keys),gates[Number(gateSel?.value||0)])
+    }
+   }
+   $('instanceGoal')?.focus({preventScroll:true})
+  }
+  return
+ }
  if(e.target.matches('[data-pickup],[data-pickup-gate]')){
   const panel=e.target.closest('[data-prep]'),area=Number(panel.dataset.prep);
   const chosen=new Set([...panel.querySelectorAll('[data-pickup]:checked')].map(el=>el.dataset.pickup));
-  const gates=Object.values(library.entrances).filter(g=>g.area===area);
+  const gates=Object.values(library.entrances||{}).filter(g=>g.area===area&&g.spot?.[4]);
   const gate=gates[Number(panel.querySelector('[data-pickup-gate]')?.value||0)];
   panel.querySelector('[data-pickup-route]').innerHTML=instanceTrip(area,chosen,gate);
   return

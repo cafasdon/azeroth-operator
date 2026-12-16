@@ -500,3 +500,252 @@ class GuideTests(unittest.TestCase):
         self.assertEqual([c['have'] for c in row['todo']],[0,None,None,None])
         self.assertFalse(row['earned'])
         self.assertTrue(row['account'])
+
+    def test_dungeon_run_bundle_includes_entrance_prereqs_returns_and_loot(self):
+        guide=dict(
+            records=dict(
+                n1=dict(name='Sentinel Aluwyn',spot=['Darnassus',1457,64.2,24.4,'/tway #1457 64.2 24.4']),
+                n2=dict(name='Argent Guard Thaelrid',instance=719),
+                n3=dict(name='Horde Scout',spot=['Orgrimmar',1454,50,50,'/tway #1454 50 50'],skipContact=True),
+                n4=dict(name='Second Contact',spot=['Ironforge',1455,40,40,'/tway #1455 40 40']),
+                q10=dict(name='Earlier Step',state='In log'),
+                q11=dict(name='Blackfathom Villainy',level=18,links={
+                    'Start at':['n1'],'Return to':['n1','n3'],
+                }),
+                q12=dict(name='Deep Chain',level=20,links={
+                    'Start at':['n1'],'Return to':['n4'],'Earlier quests - alternatives':['q10'],
+                }),
+                q13=dict(name='In Search of Thaelrid',level=19,state='In log',links={
+                    'Start at':['n1'],'Return to':['n2'],
+                }),
+                q14=dict(name='Logged Outdoor Return',level=20,state='In log',links={
+                    'Start at':['n1'],'Return to':['n4'],
+                }),
+                q15=dict(name='Failed Quest',level=20,state='Failed',links={
+                    'Start at':['n1'],'Return to':['n1'],
+                }),
+                q16=dict(name='Ambiguous Return',level=20,state='In log',links={
+                    'Start at':['n1'],'Return to':['n1','n4'],
+                }),
+                i501=dict(name='Scored Robe'),
+                i502=dict(name='Proc Dagger'),
+                i503=dict(name='SFK Shoulders'),
+            ),
+            instanceQuests={'719':['q11','q12','q13','q14','q15','q16']},
+            entrances=dict(
+                d719_0=dict(area=719,name='Blackfathom Deeps',
+                            spot=['Ashenvale',1440,14.5,14.2,'/tway #1440 14.5 14.2']),
+                d209_0=dict(area=209,name='Shadowfang Keep',
+                            spot=['Silverpine Forest',1421,44.8,67.8,'/tway #1421 44.8 67.8']),
+            ),
+        )
+        views=dict(
+            caster=dict(levels={22:dict(slots=[
+                dict(slot=5,equipped=dict(item_id=1,score=10,effects_unscored=False),choices=[
+                    dict(item_id=501,name='Scored Robe',level=20,future=False,score=40,delta=30,
+                         displaced=[5],effects_unscored=False,
+                         sources=[dict(kind='drop',npc='Kelris',zone='Blackfathom Deeps',detail=dict(zoneId=719))]),
+                ]),
+                dict(slot=16,equipped=dict(item_id=2,score=10,effects_unscored=False),choices=[
+                    dict(item_id=502,name='Proc Dagger',level=20,future=False,score=50,delta=40,
+                         displaced=[16],effects_unscored=True,
+                         sources=[dict(kind='drop',npc='Aku-Mai',zone='Blackfathom Deeps',detail=dict(zoneId=719))]),
+                ]),
+                dict(slot=3,equipped=dict(item_id=3,score=10,effects_unscored=False),choices=[
+                    dict(item_id=503,name='SFK Shoulders',level=22,future=False,score=35,delta=25,
+                         displaced=[3],effects_unscored=False,
+                         sources=[dict(kind='drop',npc='Arugal',zone='Shadowfang Keep',detail=dict(zoneId=209))]),
+                ]),
+            ])}),
+        )
+        inv=dict(equipped=[],bags=[dict(id=501,bag=0,slot=2,gear=True)],character_bank=[],account_bank=[])
+        result=js('instancePrep','questPreviewButton',"""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                opts:(rows,cur)=>rows.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join(''),
+                lookup:(k,l)=>`<button data-ref="${k}">${esc(l)}</button>`,
+                targetButton:id=>`<button data-act="watchItem${id}">Track</button>`,
+                routeBook:steps=>`<div data-rb="${steps.length}">${steps.map(s=>s.name).join('|')}</div>`,
+                names:{3:'Shoulders',5:'Chest',16:'Main hand'},L:22,preset:'caster',
+                library:d.guide,book:d.guide.records,inventory:d.inv,
+                data:{views:d.views,quests:[]}
+            });
+            const prepNone=instancePrep(d.guide,719,new Set());
+            const prepPicked=instancePrep(d.guide,719,new Set(['q11']));
+            const bfdLoot=instanceLoot(719,'Blackfathom Deeps',d.views,22,'caster',d.inv);
+            const sfkLoot=instanceLoot(209,'Shadowfang Keep',d.views,22,'caster',d.inv);
+            const dirHtml=instanceDirectory(true);
+            const simJournal=instanceJournal(719,[{key:'d719_0',...d.guide.entrances.d719_0}]);
+            const pickedTrip=instanceTrip(719,new Set(['q11']),d.guide.entrances.d719_0);
+            return {prepNone,prepPicked,bfdLoot,sfkLoot,dirHtml,simJournal,pickedTrip}
+        })()""",dict(guide=guide,views=views,inv=inv),extra=[('storageAvailability','ownedPanel')])
+        # Return stops: Logged Outdoor Return (n4) is active immediately; Failed (q15), inside-only (q13 -> n2),
+        # and ambiguous 2-contact return (q16 -> n1+n4) stay out of returnStops; skipContact (n3) is filtered out.
+        self.assertEqual([s['name'] for s in result['prepNone']['returnStops']],['Second Contact'])
+        # Picking q11 adds Sentinel Aluwyn (n1, since Horde Scout n3 was filtered out as skipContact)
+        self.assertEqual([s['name'] for s in result['prepPicked']['returnStops']],['Sentinel Aluwyn','Second Contact'])
+        self.assertEqual([r['item']['item_id'] for r in result['bfdLoot']],[502,501])  # unowned 502 before owned 501
+        self.assertTrue(result['bfdLoot'][0]['unscored'])
+        self.assertIsNone(result['bfdLoot'][0]['delta'])
+        self.assertEqual(result['bfdLoot'][1]['delta'],30)
+        self.assertEqual([r['item']['item_id'] for r in result['sfkLoot']],[503])
+        # Directory bundles BOTH Blackfathom Deeps (quests+loot) and Shadowfang Keep (loot-only)
+        self.assertIn('Blackfathom Deeps',result['dirHtml'])
+        self.assertIn('Shadowfang Keep',result['dirHtml'])
+        self.assertIn('vendorGated719_0',result['dirHtml'])
+        self.assertIn('vendorGated209_0',result['dirHtml'])
+        self.assertIn('Prerequisite quests (any one)',result['dirHtml'])
+        self.assertIn('Earlier Step · In log',result['dirHtml'])
+        self.assertIn('Argent Guard Thaelrid (inside dungeon)',result['dirHtml'])
+        self.assertNotIn('Horde Scout',result['dirHtml'])
+        self.assertIn('After the run · 1 return contact',result['dirHtml'])
+        self.assertIn('Gain hidden · effect unscored',result['dirHtml'])
+        self.assertNotIn('+40 pts',result['dirHtml'])
+        self.assertIn('+30 pts',result['dirHtml'])
+        self.assertIn('Equip now · Bag 0, slot 2',result['dirHtml'])
+        self.assertIn('+25 pts',result['dirHtml'])
+        # Sim journal omits duplicate entrance & loot sections while keeping prereqs & return contacts
+        self.assertNotIn('vendorGated719_0',result['simJournal'])
+        self.assertNotIn('Relevant loot',result['simJournal'])
+        self.assertIn('Prerequisite quests (any one)',result['simJournal'])
+        self.assertIn('After the run · 1 return contact',result['simJournal'])
+        # Ticking q11 produces both Before the entrance and After the run routes
+        self.assertIn('Before the entrance · 1 pickup stop',result['pickedTrip'])
+        self.assertIn('After the run · 2 return contacts',result['pickedTrip'])
+
+    def test_dungeon_prep_goal_switch_dedup_sort_equipped_and_prereq_edges(self):
+        guide=dict(
+            records=dict(
+                n1=dict(name='Scout',spot=['Town',1421,20,20,'/tway #1421 20 20']),
+                q1=dict(name='Prereq'),
+                q2=dict(name='Ready Quest',state='Ready',links={'Earlier quests - group':['q1']}),
+                q3=dict(name='No Gate Pickup',links={'Start at':['n1']}),
+            ),
+            instanceQuests={'719':['q2'],'209':['q3'],'999':['qMissing']},
+            entrances=dict(
+                d209_0=dict(area=209,name='Shadowfang Keep',
+                            spot=['Silverpine Forest',1421,44.8,67.8,'/tway #1421 44.8 67.8']),
+                d999_0=dict(area=999,name='Missing Quest Cave',
+                            spot=['Nowhere',1411,10,10,'/tway #1411 10 10']),
+            ),
+        )
+        src=lambda npc='Boss': [dict(kind='drop',npc=npc,zone='Shadowfang Keep',detail=dict(zoneId=209))]
+        views=dict(
+            caster=dict(levels={22:dict(slots=[
+                # Multi-slot proc trinket: Trinket 1 occupied (-30) vs Trinket 2 empty (+10)
+                # Plus plain stat drop 608: confirmed +35 on plain slot 13 beats unscored +40 on proc slot 14!
+                dict(slot=13,equipped=dict(item_id=12,score=5,empty=False,effects_unscored=False),choices=[
+                    dict(item_id=603,name='Proc Trinket',level=20,future=False,score=10,delta=-30,
+                         displaced=[13],effects_unscored=True,sources=src()),
+                    dict(item_id=608,name='Stat Trinket',level=20,future=False,score=40,delta=35,
+                         displaced=[13],effects_unscored=False,sources=src()),
+                ]),
+                dict(slot=14,equipped=dict(item_id=13,score=0,empty=False,effects_unscored=True),choices=[
+                    dict(item_id=603,name='Proc Trinket',level=20,future=False,score=10,delta=10,
+                         displaced=[14],effects_unscored=True,sources=src()),
+                    dict(item_id=608,name='Stat Trinket',level=20,future=False,score=40,delta=40,
+                         displaced=[14],effects_unscored=False,sources=src()),
+                ]),
+                # Missing native_stats (delta: null, unscored: false, tier 1) vs negative downgrade (-40, tier 2)
+                dict(slot=1,equipped=dict(item_id=19,score=None,empty=False,effects_unscored=False),choices=[
+                    dict(item_id=609,name='Unknown-Base Ring',level=20,future=False,score=40,delta=None,
+                         displaced=[1],effects_unscored=False,sources=src()),
+                ]),
+                dict(slot=11,equipped=dict(item_id=10,score=5,empty=False,effects_unscored=True),choices=[
+                    dict(item_id=601,name='Plain Ring',level=20,future=False,score=40,delta=35,
+                         displaced=[11],effects_unscored=False,sources=src()),
+                ]),
+                dict(slot=12,equipped=dict(item_id=11,score=80,empty=False,effects_unscored=False),choices=[
+                    dict(item_id=601,name='Plain Ring',level=20,future=False,score=40,delta=-40,
+                         displaced=[12],effects_unscored=False,sources=src()),
+                    dict(item_id=602,name='Weak Ring',level=20,future=False,score=50,delta=-30,
+                         displaced=[12],effects_unscored=False,sources=src()),
+                    dict(item_id=609,name='Unknown-Base Ring',level=20,future=False,score=40,delta=-40,
+                         displaced=[12],effects_unscored=False,sources=src()),
+                ]),
+                # 2H weapon displacing unscored off-hand
+                dict(slot=16,equipped=dict(item_id=15,score=10,empty=False,effects_unscored=False),choices=[
+                    dict(item_id=604,name='Plain Staff',level=20,future=False,score=50,delta=30,
+                         displaced=[16,17],effects_unscored=False,sources=src()),
+                ]),
+                dict(slot=17,equipped=dict(item_id=16,score=10,empty=False,effects_unscored=True),choices=[]),
+                # Already-equipped item in slot 5 (unscored self) + positive scored drop in slot 3
+                dict(slot=5,equipped=dict(item_id=605,score=25,empty=False,effects_unscored=True),choices=[
+                    dict(item_id=605,name='Worn Set Chest',level=20,future=False,score=25,delta=0,
+                         displaced=[5],effects_unscored=True,sources=src()),
+                ]),
+                dict(slot=3,equipped=dict(item_id=18,score=10,empty=False,effects_unscored=False),choices=[
+                    dict(item_id=606,name='Best Shoulders',level=20,future=False,score=35,delta=25,
+                         displaced=[3],effects_unscored=False,sources=src()),
+                    # Missing s.zone must not bypass zone name cross-check
+                    dict(item_id=607,name='Unresolved Zone Drop',level=20,future=False,score=90,delta=80,
+                         displaced=[3],effects_unscored=False,sources=[dict(kind='drop',npc='Mystery',detail=dict(zoneId=209))]),
+                ]),
+            ])}),
+            melee=dict(levels={22:dict(slots=[])}),
+        )
+        inv=dict(equipped=[dict(slot=5,id=605)],bags=[],character_bank=[],account_bank=[])
+        result=js('instancePrep','questPreviewButton',"""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+                opts:(rows,cur)=>rows.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join(''),
+                lookup:(k,l)=>`<button data-ref="${k}">${esc(l)}</button>`,
+                targetButton:id=>`<button data-act="watchItem${id}">Track</button>`,
+                routeBook:steps=>`<div data-rb="${steps.length}"></div>`,
+                names:{1:'Head',3:'Shoulders',5:'Chest',11:'Ring 1',12:'Ring 2',13:'Trinket 1',14:'Trinket 2',16:'Main hand',17:'Off hand'},
+                L:22,preset:'melee',library:d.guide,book:d.guide.records,inventory:d.inv,
+                data:{views:d.views,quests:[]}
+            });
+            // Default preset melee has 0 drops (and strip q3 for initial collapsed empty-goal check)
+            const savedQ=d.guide.instanceQuests['209'];
+            delete d.guide.instanceQuests['209'];
+            instanceGoal='melee';
+            const dirEmptyCollapsed=instanceDirectory(false);
+            const dirEmptyGoal=instanceDirectory(true);
+            d.guide.instanceQuests['209']=savedQ;
+            instanceGoal='caster';
+            const dirCaster=instanceDirectory(true);
+            const loot=instanceLoot(209,'Shadowfang Keep',d.views,22,'caster',d.inv);
+            const prepReady=instancePrep(d.guide,719,new Set());
+            const noGateTrip=instanceTrip(209,new Set(['q3']),undefined);
+            return {dirEmptyCollapsed,dirEmptyGoal,dirCaster,loot,prepReady,noGateTrip}
+        })()""",dict(guide=guide,views=views,inv=inv),extra=[('storageAvailability','ownedPanel')])
+        # Empty goal keeps #instanceDirectory and #instanceGoal selector alive (both collapsed and open), and omits missing-record area 999
+        self.assertIn('id="instanceDirectory"',result['dirEmptyCollapsed'])
+        self.assertIn('id="instanceGoal"',result['dirEmptyCollapsed'])
+        self.assertIn('id="instanceDirectory"',result['dirEmptyGoal'])
+        self.assertIn('id="instanceGoal"',result['dirEmptyGoal'])
+        self.assertIn('No dungeon quests or shortlisted melee drops',result['dirEmptyGoal'])
+        self.assertNotIn('Missing Quest Cave',result['dirEmptyGoal'])
+        self.assertNotIn('Missing Quest Cave',result['dirCaster'])
+        # Deduplication & sort order:
+        # 608 (+35 confirmed on slot 13 beats +40 unscored on slot 14!), 606 (+25 scored) ->
+        # unscored/unknown items (601 slot 11, 604 slot 16, 603 slot 14, 609 slot 11) -> 602 (-30 scored) -> 605 (equipped)
+        # 607 excluded because s.zone is missing
+        ids=[r['item']['item_id'] for r in result['loot']]
+        self.assertNotIn(607,ids)
+        self.assertEqual(ids[:2],[608,606])
+        self.assertEqual(ids[-2:],[602,605])
+        by_id={r['item']['item_id']:r for r in result['loot']}
+        self.assertEqual((by_id[608]['slot'],by_id[608]['unscored'],by_id[608]['delta']),(13,False,35))
+        self.assertEqual((by_id[609]['slot'],by_id[609]['unscored'],by_id[609]['delta']),(1,False,None))
+        self.assertIn('Score unavailable',result['dirCaster'])
+        self.assertEqual(by_id[601]['slot'],11)
+        self.assertTrue(by_id[601]['unscored'])
+        self.assertEqual(by_id[603]['slot'],14)
+        self.assertTrue(by_id[604]['unscored'])
+        self.assertTrue(by_id[605]['wornInSlot'])
+        # Already-equipped item omits Inspect button and shows Equipped instead of unscored warning
+        self.assertNotIn('inspectArm-caster-5-605',result['dirCaster'])
+        self.assertIn('<strong class="mint">Equipped</strong>',result['dirCaster'])
+        # Ready quest does NOT show stale Prerequisite quests when Rewards history is absent
+        self.assertEqual(result['prepReady']['rows'][0]['prereqs'],[])
+        self.assertIn('No mapped outdoor entrance for this pickup route.',result['noGateTrip'])

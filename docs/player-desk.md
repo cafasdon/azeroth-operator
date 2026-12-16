@@ -404,13 +404,17 @@ the drop search. Entry requirements, group availability, time and drop
 probabilities are outside the estimate. Expand a result to inspect items,
 copy an outdoor entrance to TomTom or send its drops to **Route book**.
 
-### Pick up quests before the entrance
+### Pick up quests and prepare for a dungeon run
 
-Open **Quests → Dungeon and raid quests**, or expand **Dungeon quests**
-under a Sim result. The Guide matches the quest area to a mapped entrance.
-It checks minimum level, class and race against the saved character.
-Matched quests already in the log stay visible. Area tags do not prove
-that every objective is inside.
+Open **Quests → Dungeon and raid prep**, or expand **Dungeon quests**
+under a Sim result. The Guide matches each dungeon’s outdoor entrance,
+quests, inline prerequisite quest links, return contacts (noting contacts
+inside the dungeon and building a post-run **Route book** trip for logged
+and selected quests with a single outdoor return contact), and relevant
+shortlisted loot for the chosen goal (respecting unscored-effect hiding
+and bag/bank storage badges). It checks minimum level, class and race
+against the saved character. Matched quests already in the log stay
+visible. Area tags do not prove that every objective is inside.
 
 With the Rewards store and add-on 0.93.0-dev or later, a fresh save can
 include completion flags. Quests shows the number matched in the Guide.

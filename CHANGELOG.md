@@ -1,5 +1,7 @@
 # Changelog
 
+- Quests → Dungeon and raid prep bundles each dungeon’s outdoor entrance, quests with inline prerequisite links and return contacts (including a post-run Route book trip), and role-filtered shortlisted loot with storage badges and unscored-effect hiding.
+
 - Forever 0.97.0-dev binds the optional Rewards side store to a 124-bit content mark of the exact character export payload, and desktop Sim rejects mixed same-second files and unbound maximum mana readings (closes `SIM-MANA-01`).
 
 - Today, Gear, Owned gear, Target outfit and Armoury hide weighted point gains whenever a catalogued candidate or displaced equipped item has unscored effects or set bonuses, and compact Sim upgrade cards pair each DPS gain with its exact baseline, fight length and worst-case duration result.
