@@ -1,6 +1,11 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.82.0-dev · interface 16001
+16 December 2026 · 0.83.0-dev · interface 16001
+
+Open a local recipe and hover over **Recipe help** beside **Quest rewards**.
+Click to cycle through 1, 5, 10 and 20 crafts. The tooltip shows up to eight fixed ingredients, largest shortage first.
+The counts use carried stacks only. Charges, cooldowns, missing tools and stations can still limit production.
+No click crafts an item. Use **Capture now** with the recipe open and reload or log out to pass the recipe to Craft.
 
 With the Rewards add-on active, a refresh can save maximum mana even if current mana changes.
 The add-on checks for mana as the primary resource and reads the public maximum twice outside combat.

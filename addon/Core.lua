@@ -470,7 +470,7 @@ if AO.family == "forever" then
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
             ["Start bags + fights"]="INV_Misc_Bag_08",
-            ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01",
+            ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01", ["Recipe help"]="Trade_Engineering",
             ["Route book"]="INV_Misc_Book_11", ["Point"]="INV_Misc_Map_01",
         }
         local function movable(widget)

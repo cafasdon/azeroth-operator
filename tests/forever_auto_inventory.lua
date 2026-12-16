@@ -137,7 +137,7 @@ refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
 do
-    local help=assert(buttons[18])
+    local help=assert(buttons[19])
     assert(help.text=="Quest help" and help.x==74 and route.x==-74)
     local oldApi,oldTom,oldSecret=C_QuestLog,TomTom,issecretvalue
     local id,failed,ready,x=126,false,false,0.25
@@ -197,6 +197,45 @@ do
     combat=false; hover(); help.scripts.OnLeave(help); help:click()
     assert(not GameTooltip.shown and pins==1 and arrows==1)
     C_QuestLog,TomTom=oldApi,oldTom
+end
+do
+    local guide=assert(buttons[16])
+    assert(guide.text=="Recipe help" and guide.x==74 and buttons[15].x==-74)
+    local oldFrame,oldProf,oldTrade,oldEnum=ProfessionsFrame,Professions,C_TradeSkillUI,Enum
+    local oldInfo=C_Item.GetItemInfo
+    local info={recipeID=123,name="Sturdy coat",learned=true}
+    local function slot(id,n)
+        return {required=true,reagents={{itemID=id}},variableQuantities={},quantityRequired=n}
+    end
+    local slots={slot(600,1),slot(600,1),slot(601,2)}
+    local form={IsVisible=function() return true end,GetRecipeInfo=function() return info end,
+        recipeSchematic={recipeID=123,isRecraft=false,recipeType=1,reagentSlotSchematics=slots}}
+    ProfessionsFrame={CraftingPage={SchematicForm=form}}
+    Professions={InLocalCraftingMode=function() return true end}
+    Enum={TradeskillRecipeType={Item=1,Enchant=2}}
+    C_TradeSkillUI={IsNPCCrafting=function() return false end,
+        GetRecipeCooldown=function() return 60,false,0,2 end,
+        GetRecipeRequirements=function() return {{name="Needle",met=false,type=1}} end}
+    C_Item.GetItemInfo=function(id) return id==600 and "Cloth" or "Thread" end
+    local function hover()
+        guide.scripts.OnEnter(guide)
+        return GameTooltip.hint
+    end
+    local body=hover()
+    assert(body:find("Missing: Needle") and body:find("Charges: 0/2") and body:find("Cooldown: 60 s"))
+    assert(body:find("Thread 0/2") and body:find("Cloth 2/2") and body:find("cover 0 crafts"))
+    guide:click()
+    assert(GameTooltip.text=="Sturdy coat x 5" and GameTooltip.hint:find("Cloth 2/10"))
+    guide:click(); guide:click(); assert(GameTooltip.text=="Sturdy coat x 20")
+    guide:click(); assert(GameTooltip.text=="Sturdy coat x 1")
+    locked=true; assert(hover():find("wait for bag changes")); locked=false
+    badCount=true; assert(hover():find("wait for bag changes")); badCount=false
+    info.learned=false; assert(hover():find("not learned")); info.learned=true
+    slots[1].variableQuantities={1}; assert(hover():find("Choose reagents"))
+    combat=true; assert(hover():find("outside combat")); combat=false
+    guide.scripts.OnLeave(guide)
+    ProfessionsFrame,Professions,C_TradeSkillUI,Enum=oldFrame,oldProf,oldTrade,oldEnum
+    C_Item.GetItemInfo=oldInfo
 end
 local initial=AzerothOperatorExport
 do
@@ -376,7 +415,7 @@ toggle("on"); quantity=6; fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LOGOUT"); tic
 assert(not next(events))
 -- This control shares both original toggles, without changing their separate lifetimes.
 do
-    local play,meter=buttons[17],buttons[13]
+    local play,meter=buttons[18],buttons[13]
     local previous,paid=AzerothOperatorExport,wallet
     assert(play.text=="Start bags + fights")
     play.scripts.OnEnter(play)

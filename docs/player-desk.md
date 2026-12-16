@@ -644,6 +644,14 @@ are unknown, shortfalls remain unknown. Individual recipe counts always use
 bags alone. Check access, binding and shared stock in game. No item moves
 automatically. A change to bank selection resets supply route progress.
 
+### Plan the recipe open in game
+
+Craft puts the learned fixed recipe from the last capture first when its schematic matches.
+If only the open schematic was saved, Craft can still calculate the materials.
+The in-game batch size is local to the tooltip. Select **Plan at least** on the desk to choose a batch.
+This keeps other recipes and any larger quantity on the shopping list. Open the supply route for missing items.
+A missing condition or a blocking cooldown in either matching observation prevents a ready label.
+
 ### Compare crafted gear
 
 Select **Compare crafted gear** to test the supported outputs of learned

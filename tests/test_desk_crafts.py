@@ -433,6 +433,42 @@ class DeskCraftsTest(unittest.TestCase):
     def run_guide(self):
         return guide({'sections': self.sections}, self.world)
 
+    def test_open_recipe_cooldown_from_either_read(self):
+        selected=dict(recipe_id=11,learned=True,requirements='fixed_items',reagents=self.row['reagents'])
+        self.sections['selected_recipe']=selected
+        waiting=dict(remaining_seconds=60,charges=0,max_charges=1)
+        for a,b in [(None,waiting), (waiting,dict(charges=1)), (dict(charges=1),waiting)]:
+            self.row['cooldown'],selected['cooldown']=a,b
+            recipe,=self.run_guide()['recipes']
+            self.assertFalse(recipe['ready'])
+            self.assertEqual(recipe['cooldown'],waiting)
+        selected['cooldown']=dict(remaining_seconds=15,charges=None,max_charges=None)
+        self.assertFalse(self.run_guide()['recipes'][0]['ready'])
+        del self.sections['profession_recipe_materials']
+        selected['cooldown']=None
+        self.assertIsNone(self.run_guide()['recipes'][0]['ready'])
+
+    def test_open_recipe_priority_and_conditions(self):
+        self.mat['entries'].update({str(i):self.row for i in range(20,80)})
+        selected=dict(recipe_id=99,name='Lining',learned=True,requirements='fixed_items',
+                      reagents={'1':4},profession=dict(profession_id=10),
+                      crafting_conditions={'1':dict(name='Needle',met=False)})
+        self.sections['selected_recipe']=selected
+        self.mat['entries']['99']=dict(status='fixed_items',reagents={'1':4},reported_craftable_count=1)
+        result=self.run_guide()
+        self.assertEqual(len(result['recipes']),48)
+        first=result['recipes'][0]
+        self.assertTrue(first['opened'] and first['learned'])
+        self.assertEqual((first['id'],first['crafts_from_bags'],first['unmet'],first['ready']),(99,1,['Needle'],False))
+        selected['reagents']={'1':5}
+        self.assertFalse(any(r.get('opened') for r in self.run_guide()['recipes']))
+        del self.sections['profession_recipe_materials']
+        only,=self.run_guide()['recipes']
+        self.assertTrue(only['opened'])
+        self.assertEqual(only['materials'][0]['need'],5)
+        selected['learned']=False
+        self.assertFalse(self.run_guide()['recipes'])
+
     def test_vendor_faction_before_limit(self):
         self.world.records['item',1][0]['fields']['vendors'] = {str(i):9 for i in range(1,36)}
         self.world.records['item',1][0]['fields']['vendors']['36'] = 10

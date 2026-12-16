@@ -228,6 +228,111 @@ function AO.RewardSnapshot(snapshot,json,hex)
     if #payload<=32768 then return (payload:gsub(".",hex)) end
 end
 
+-- Read only carried stacks. Do not request item links or scan equipped gear.
+local function recipeStock()
+    local function public(value)
+        assert(not issecretvalue or not issecretvalue(value))
+        return value
+    end
+    local function integer(value,low,high)
+        assert(type(public(value))=="number" and value>=low and value<=high and value%1==0)
+        return value
+    end
+    local counts={}
+    local last=integer(NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS,4,5)
+    for bag=0,last do
+        local size=integer(C_Container.GetContainerNumSlots(bag),bag==0 and 1 or 0,512)
+        local occupied=0
+        for slot=1,size do
+            local item=public(C_Container.GetContainerItemInfo(bag,slot))
+            if item then
+                assert(public(item.isLocked)==false)
+                local id=integer(item.itemID,1,4294967295)
+                counts[id]=(counts[id] or 0)+integer(item.stackCount,1,4294967295)
+                occupied=occupied+1
+            end
+        end
+        if size>0 then assert(integer(C_Container.GetContainerNumFreeSlots(bag),0,size)==size-occupied) end
+    end
+    return counts
+end
+
+local function recipeHelp(panel,button,y)
+    local batches={1,5,10,20}
+    local guide,previous,index
+    local function plain(name,fallback)
+        if (not issecretvalue or not issecretvalue(name)) and type(name)=="string"
+            and #name>0 and #name<=128 and not name:find("[|%c]") then return name end
+        return fallback
+    end
+    local function inspect(advance)
+        local recipe=AO.collectors.selected_recipe()
+        local id=recipe.recipe_id
+        local title=plain(recipe.name,"Recipe #"..id)
+        if not recipe.learned then return title,"Recipe not learned. Check the profession window for its source." end
+        if recipe.requirements~="fixed_items" then return title,"Choose reagents in the profession window. No fixed shopping list." end
+        local page=previous==id and index or 1
+        if advance and previous==id then page=page%#batches+1 end
+        local count=batches[page]
+        local lines,rows={},{}
+        local cd=recipe.cooldown
+        if cd and cd.charges then lines[#lines+1]="Charges: "..cd.charges.."/"..cd.max_charges end
+        if cd and (cd.remaining_seconds or 0)>0 then lines[#lines+1]="Cooldown: "..cd.remaining_seconds.." s" end
+        for _,c in pairs(recipe.crafting_conditions or {}) do
+            if not c.met then lines[#lines+1]="Missing: "..plain(c.name,c.kind) end
+        end
+        local before=recipeStock()
+        local stock=recipeStock()
+        local capacity
+        for key,amount in pairs(recipe.reagents) do
+            local item=tonumber(key)
+            assert(before[item]==stock[item])
+            local have,need=stock[item] or 0,amount*count
+            capacity=math.min(capacity or math.huge,math.floor(have/amount))
+            local ok,name=pcall(C_Item.GetItemInfo,item)
+            rows[#rows+1]={id=item,name=plain(ok and name,"Item #"..key),have=have,need=need,left=math.max(0,need-have)}
+        end
+        table.sort(rows,function(a,b)
+            if a.left==b.left then return a.id<b.id end
+            return a.left>b.left
+        end)
+        lines[#lines+1]=capacity and ("Bag materials cover "..capacity.." crafts.") or "No fixed items required."
+        for i=1,math.min(#rows,8) do
+            local r=rows[i]
+            lines[#lines+1]=r.name.." "..r.have.."/"..r.need..(r.left>0 and (" - need "..r.left) or " - enough")
+        end
+        if #rows>8 then lines[#lines+1]="Check "..(#rows-8).." more in the profession window." end
+        lines[#lines+1]="Bags only. Check tools and availability. Click to change batch."
+        lines[#lines+1]="Capture with this recipe open to plan supplies in Craft."
+        local check=AO.collectors.selected_recipe()
+        assert(check.recipe_id==id and check.learned and check.requirements=="fixed_items" and not InCombatLockdown())
+        for k,v in pairs(recipe.reagents) do assert(check.reagents[k]==v) end
+        for k,v in pairs(check.reagents) do assert(recipe.reagents[k]==v) end
+        previous,index=id,page
+        return title.." x "..count,table.concat(lines,"\n")
+    end
+    local function show(advance)
+        if not GameTooltip then return "Recipe tooltip unavailable." end
+        local title,body="Recipe help","Available outside combat."
+        if not InCombatLockdown() then
+            local ok,header,text=pcall(inspect,advance)
+            if ok then title,body=header,text
+            else
+                previous=nil
+                body="Open a local recipe and wait for bag changes to finish."
+            end
+        end
+        GameTooltip:SetOwner(guide,"ANCHOR_RIGHT")
+        GameTooltip:SetText(title)
+        GameTooltip:AddLine(body,1,1,1,true)
+        GameTooltip:Show()
+        return "Recipe help: "..title
+    end
+    guide=button(panel,y,"Recipe help","Check materials for the open recipe.",function() return show(true) end)
+    guide:SetScript("OnEnter",function() show(false) end)
+    return guide
+end
+
 function AO.GearPanel(panel,button,label,feedback)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
@@ -413,6 +518,11 @@ function AO.GearPanel(panel,button,label,feedback)
         match:SetSize(142,28)
         match:ClearAllPoints()
         match:SetPoint("TOP",74,y)
-        button(panel,y-34,"Quest rewards","Select a quest in the log. Click to cycle item choices against equipped gear. Uses cached base stats and the selected goal. No reward is claimed.",rewards)
+        local reward=button(panel,y-34,"Quest rewards","Select a quest in the log. Click to cycle item choices against equipped gear. Uses cached base stats and the selected goal. No reward is claimed.",rewards)
+        for i,b in ipairs({reward,recipeHelp(panel,button,y-34)}) do
+            b:SetSize(142,28)
+            b:ClearAllPoints()
+            b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,y-34)
+        end
     end
 end

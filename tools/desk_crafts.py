@@ -101,6 +101,13 @@ def guide(snapshot, world, *, compare=None):
     sections = snapshot['sections']
     opposite = {'Horde':'A','Alliance':'H'}.get(sections.get('stats',{}).get('faction'))
     materials = sections.get('profession_recipe_materials', {})
+    selected = sections.get('selected_recipe') or {}
+    selected_id = selected.get('recipe_id')
+    selected_profession = (selected.get('profession') or {}).get('profession_id')
+    if not materials and selected.get('learned') is True and selected.get('requirements') == 'fixed_items':
+        # A filtered profession can leave only the open schematic in the save.
+        materials = dict(profession_id=selected_profession,
+                         entries={str(selected_id): dict(selected, status='fixed_items')})
     profession = materials.get('profession_id')
     view = sections.get('profession_recipe_view', {})
     if profession != view.get('profession_id'):
@@ -138,16 +145,28 @@ def guide(snapshot, world, *, compare=None):
             skipped += 1
             continue
         reagents = row['reagents']
+        opened = (selected_id == int(key) and selected.get('learned') is True
+                  and selected.get('requirements') == 'fixed_items' and selected.get('reagents') == reagents
+                  and selected_profession in (None, profession)
+                  and all(selected.get(k) is None or row.get(k) is None or selected[k] == row[k]
+                          for k in ('output_item_id', 'base_output_quantity')))
+        if opened:
+            observed = {**selected, **observed}
+        unmet = [c['name'] for c in (selected.get('crafting_conditions') or {}).values()
+                 if opened and not c['met']]
         crafts = missing = None
         if bags is not None and reagents:
             crafts = min(stock[int(i)] // n for i, n in reagents.items())
             missing = sum(max(0, n - stock[int(i)]) for i, n in reagents.items())
         reported = row.get('reported_craftable_count')
-        cooldown = row.get('cooldown', {})
-        blocked = (cooldown.get('charges') == 0 or
-                   ('charges' not in cooldown and cooldown.get('remaining_seconds', 0) > 0))
+        cooldown = row.get('cooldown') or {}
+        other = (selected.get('cooldown') or {}) if opened else {}
+        # The two collectors can observe different stages of a cooldown.
+        blocked = next((cd for cd in (cooldown, other) if cd.get('charges') == 0 or
+                        (cd.get('charges') is None and (cd.get('remaining_seconds') or 0) > 0)), None)
+        cooldown = blocked or cooldown or other
         ready = None
-        if blocked or reported == 0 or crafts == 0:
+        if unmet or blocked or reported == 0 or crafts == 0:
             ready = False
         elif reported and (crafts or not reagents):
             ready = True
@@ -164,6 +183,8 @@ def guide(snapshot, world, *, compare=None):
                       skill_ups_reported=observed.get('skill_ups_reported'),
                       crafts_from_bags=crafts, reported_craftable_count=reported,
                       cooldown=cooldown or None, ready=ready, materials=[])
+        if opened:
+            recipe.update(opened=True, unmet=unmet)
         priority = (ready is not True, missing if missing is not None else float('inf'),
                     recipe['can_skill_up'] is not True, recipe['name'].casefold(), int(key))
         plans.append((priority, recipe, reagents))
@@ -183,7 +204,7 @@ def guide(snapshot, world, *, compare=None):
             consumers[item].append(recipe['name'])
 
     budget = 256
-    for _, recipe, reagents in sorted(plans,key=lambda p:(p[1]['output_item_id'] not in preferred,p[0])):
+    for _, recipe, reagents in sorted(plans,key=lambda p:(not p[1].get('opened'),p[1]['output_item_id'] not in preferred,p[0])):
         if len(recipes) == 48 or len(reagents) > budget:
             continue
         budget -= len(reagents)
@@ -234,7 +255,7 @@ def guide(snapshot, world, *, compare=None):
     if not recipes:
         limits.append('Open a profession in game and save a fresh snapshot to see its recipes.')
     if len(recipes)<len(plans):
-        limits.append(f'Showing {len(recipes)} of {len(plans)} recipes. Supported gear takes priority.')
+        limits.append(f'Showing {len(recipes)} of {len(plans)} recipes. The open recipe and supported gear take priority.')
     if components:
         limits.append(f'Make missing parts also checks {len(components)} additional learned component recipes.')
     if incomplete:

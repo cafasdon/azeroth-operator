@@ -1,5 +1,5 @@
 do
-    local start=assert(buttons[16])
+    local start=assert(buttons[17])
     local parse=AO.ParseRouteBook
     local code="AR1;2;101,0,10000,Smith's (tools) #1: A+B/2 - E.F_;2,120,4500,Next;END"
     local rows=parse(code)
