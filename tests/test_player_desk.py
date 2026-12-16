@@ -211,17 +211,59 @@ class QuestComparisonTests(unittest.TestCase):
         self.assertNotIn('questStop0',markup)
 
 
+class QuestStockTests(unittest.TestCase):
+    def setUp(self):
+        self.q=dict(matched=True,readiness_known=True,failed=False,
+                    targets=[dict(kind='item',ids=[43],state='open',remaining=7)],
+                    progress=[dict(kind='item',fulfilled=3,required=10,finished=False)])
+        self.inv=dict(bags=[dict(id=43,count=1),dict(id=43,count=2),dict(id=42,count=5)],
+                      character_bank=[dict(id=43,count=2),dict(id=43,count=1)],
+                      account_bank=[dict(id=43,count=9)])
+        self.recipes=[dict(id=50,output_item_id=43,learned=True,yield_min=2),
+                      dict(id=51,output_item_id=43,learned=False,yield_min=1),
+                      dict(id=52,output_item_id=43,learned=True,yield_min=None)]
+
+    def stock(self):
+        return js('questStock','questItemPanel','questStock(d.q,43,d.inv,d.recipes)',
+                  dict(q=self.q,inv=self.inv,recipes=self.recipes))
+
+    def test_remaining_is_already_net_of_bags(self):
+        result=self.stock()
+        self.assertEqual((result['carried'],result['need'],result['left']),(3,7,4))
+        self.assertEqual([r.get('take') for r in result['banks']],[2,1,None])
+        plan,=result['plans']
+        self.assertEqual((plan['count'],plan['afterBank']),(4,2))
+        self.inv['character_bank'][0]['count']=10
+        result=self.stock()
+        self.assertEqual([r.get('take') for r in result['banks']],[7,None,None])
+        self.assertEqual(result['plans'][0]['afterBank'],0)
+
+    def test_uncertain_counts_suppress_quantity_advice(self):
+        del self.inv['bags']
+        self.assertIsNone(self.stock()['need'])
+        self.inv['bags']=[]
+        result=self.stock()
+        self.assertTrue(result['mismatch'])
+        self.assertFalse(result['plans'])
+        self.inv['bags']=[dict(id=43,count=3)]
+        self.q['targets'][0]['state']='check'
+        self.assertIsNone(self.stock()['need'])
+        self.q['targets'][0]['state']='open'
+        self.q['progress']*=2
+        self.assertFalse(self.stock()['plans'])
+
+
 class TrackedItemsTests(unittest.TestCase):
     def test_actor_scope_survives_level_and_build_changes(self):
         snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live',build=1),
                       sections=dict(stats={'class':'MAGE','level':12},
                                     equipment={'1':dict(item_id=9,guid='private')},
                                     bag_capacity={'1':dict(equipped_item=dict(item_id=11,inventory_slot=20))},
-                                    bags={'0':{'3':dict(item_id=10,link='private')}}))
+                                    bags={'0':{'3':dict(item_id=10,count=4,link='private')}}))
         inv=desk.tracked_inventory(snapshot,'owner')
         self.assertEqual(inv['equipped'],[dict(slot=1,id=9)])
         self.assertEqual(inv['containers'],[dict(bag=1,id=11)])
-        self.assertEqual(inv['bags'],[dict(bag=0,slot=3,id=10)])
+        self.assertEqual(inv['bags'],[dict(bag=0,slot=3,id=10,count=4)])
         self.assertNotIn('private',str(inv))
         snapshot['sections']['stats']['level']=13
         snapshot['client']['build']=2

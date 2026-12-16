@@ -69,7 +69,7 @@ def tracked_inventory(snapshot, account_key):
     result['containers'] = [dict(bag=int(slot), id=bag['equipped_item']['item_id'])
                             for slot, bag in sections.get('bag_capacity', {}).items() if 'equipped_item' in bag]
     if 'bags' in sections:
-        result['bags'] = [dict(bag=int(bag), slot=int(slot), id=item['item_id'])
+        result['bags'] = [dict(bag=int(bag), slot=int(slot), id=item['item_id'], count=item['count'])
                           for bag, slots in sections['bags'].items() for slot, item in slots.items()]
     for kind in ('character_bank', 'account_bank'):
         if kind in sections:

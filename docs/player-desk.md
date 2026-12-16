@@ -223,6 +223,27 @@ continent. On the saved map it uses the closest listed point in the
 selected group by map coordinates. Elsewhere it uses a listed point
 near the group centre. These estimates ignore terrain and travel time.
 
+### Check stock before you travel
+
+Open **Quests → If you are stuck** to find objective items and quest
+supplies in your saved bags and banks. Each stack shows its container
+and slot. An uncaptured bank has unknown stock. Account bank items appear
+separately because access and quest credit can vary.
+
+For a single item objective, the desk checks that the saved bag count
+matches the quest counter. It uses the remaining quantity directly.
+When the counts differ, check the item and your progress in game.
+The desk does not assign quantities to ambiguous targets.
+
+If Craft lists a learned recipe with a known minimum yield, **Plan**
+opens the material list for the shortfall. **After withdrawal** assumes
+the listed character bank stacks count towards the quest. Check that
+the game accepts banked or crafted items. The buttons keep any larger
+order for that recipe. They do not combine demand from separate quests
+or move items in game.
+
+### Check progress and search spots
+
 Select **View stop** inside a quest to open its location directly. If
 the stop is checked off, select **Undo** to restore alternative spots.
 

@@ -2037,16 +2037,62 @@ function rewardChoices(key){
  <p>Check the choices at turn-in. Tracking an item does not select a reward.</p>
  ${(items||[]).map(k=>`<div class="pair">${lookup(k,book[k].name+' #'+k.slice(1))} ${targetButton(Number(k.slice(1)))}</div>`).join('')}</details>`
 }
+function questStock(q,id,inv,recipes){
+ const bags=inv.bags?.filter(x=>x.id===id);
+ const carried=bags?.every(x=>Number.isSafeInteger(x.count)&&x.count>0)?bags.reduce((n,x)=>n+x.count,0):null;
+ const banks=[];
+ for(const kind of ['character_bank','account_bank']){
+  for(const row of inv[kind]||[])if(row.id===id)banks.push({...row,kind})
+ }
+ const target=q.targets.find(t=>t.kind==='item'&&t.ids.includes(id));
+ const counters=q.progress.filter(o=>o.kind==='item');
+ const counter=counters[0];
+ const exact=q.matched&&q.readiness_known&&!q.failed&&target?.state==='open'&&target.ids.length===1&&
+  counters.length===1&&counter.finished===false&&target.remaining>0&&counter.required-counter.fulfilled===target.remaining;
+ const mismatch=!!exact&&carried!=null&&carried!==counter.fulfilled;
+ const need=exact&&!mismatch&&carried!=null?target.remaining:null;
+ let left=need;
+ for(const row of banks){
+  if(left&&row.kind==='character_bank'){
+   row.take=Math.min(left,row.count);
+   left-=row.take
+  }
+ }
+ const plans=[];
+ if(need)for(const r of recipes){
+  if(r.output_item_id!==id||r.learned!==true||!(r.yield_min>0))continue;
+  const count=Math.ceil(need/r.yield_min);
+  const afterBank=left<need?Math.ceil(left/r.yield_min):count;
+  plans.push({r,count,afterBank})
+ }
+ return {bags,carried,banks,mismatch,need,left,plans}
+}
+function questItemPanel(q,id){
+ const {bags,carried,banks,mismatch,need,left,plans}=questStock(q,id,inventory,data.crafts.recipes);
+ const button=(r,count,after)=>btn((after?'After withdrawal · ':'')+'Plan '+count+(count===1?' craft':' crafts'),
+   'questCraft'+q.id+'_'+id+'_'+r.id+'_'+Number(after));
+ return `<article><div class="pair"><b>${esc(book['i'+id]?.name||'Item #'+id)}</b>${tag(carried==null?'Bags unknown':carried+' in bags')}</div>
+ ${(bags||[]).map(x=>`<div>Bag ${x.bag} · slot ${x.slot} · × ${fmt(x.count)}</div>`).join('')}
+ ${banks.map(x=>`<div class="pair"><span>${bankLocation(x)} · × ${fmt(x.count)}</span>
+ ${x.take?tag('Check withdrawal · '+x.take):x.kind==='account_bank'?tag('Shared · check access'):''}</div>`).join('')}
+ ${mismatch?'<p class="gold">The bag count differs from quest credit. Check the item and log in game before you collect more.</p>':''}
+ ${need&&left<need?`<p class="gold">If bank items count, withdraw ${need-left} and check the counter. ${left?left+' still needed.':'This could cover the shortfall.'}</p>`:''}
+ ${plans.map(({r,count,afterBank})=>`<p>${esc(r.name)} · minimum ${r.yield_min} per craft · ${r.ready===true?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>
+ <div class="tools">${button(r,count,false)} ${afterBank&&afterBank<count?button(r,afterBank,true):''}</div>
+ <small>Check whether crafted items give credit. Sets a minimum in Craft for this quest only. Check other uses before you craft.</small>`).join('')}
+ ${lookup('i'+id,'Item guide')}</article>`
+}
 function questRecovery(q){
  if(!q.matched)return '';
  const links=book['q'+q.id]?.links||{};
  const refs=(keys=[])=>keys.map(k=>lookup(k,book[k].name+(book[k].state?' · '+book[k].state:''))).join(' ');
- const items=[...new Set([...(links['Quest item']||[]),...(links['Required items']||[])])];
+ const items=[...new Set([...q.targets.filter(t=>t.kind==='item'&&t.state!=='done').flatMap(t=>t.ids),
+  ...[...(links['Quest item']||[]),...(links['Required items']||[])].map(k=>Number(k.slice(1)))])];
  const earlier=links['Earlier quests - group'],alternatives=links['Earlier quests - alternatives'];
  const allDone=q.progress.length&&q.progress.every(o=>o.finished);
  return `<article><div class="label">If you are stuck</div>
  ${allDone&&!q.failed?'<p>All saved objectives are complete. Check the quest log for a hand-in or an extra step.</p>'+refs(links['Return to']):''}
- ${items.map(k=>`<p>${lookup(k,book[k].name)} · ${!library.bags?'Bag contents unknown':book[k].count?book[k].count+' in bags':'Missing from saved bags'}</p>`).join('')}
+ ${items.length?`<small>${bankCoverage(inventory)}</small><div class="grid">${items.map(id=>questItemPanel(q,id)).join('')}</div>`:''}
  ${items.length?'<p>Check whether the quest asks you to use one of these items at the target. If an item is missing, check its sources or revisit the quest giver.</p>':''}
  ${!q.failed&&q.targets.some(t=>t.kind==='item'&&t.state!=='done')?`<p>${prof.bag_capacity?.free_slots===0?'Your saved bags are full. Free a slot before you loot.':'Check the item counter after you loot. A listed source can take several attempts.'}</p>`:''}
  ${!q.failed&&q.targets.some(t=>t.state==='check')?'<p>The saved counters do not identify each target. Check the remaining objective in game before you travel.</p>':''}
@@ -2798,6 +2844,16 @@ document.addEventListener('click',e=>{
   tab=3;render();
   const form=$('spellForm');form.elements.namedItem('pool').value='craft';form.requestSubmit();
   $('spellResult').scrollIntoView();return
+ }
+ if(act.startsWith('questCraft')){
+  const [quest,item,recipe,after]=act.slice('questCraft'.length).split('_').map(Number);
+  const q=data.quests.find(q=>q.id===quest);
+  const plan=questStock(q,item,inventory,data.crafts.recipes).plans.find(p=>p.r.id===recipe);
+  if(!plan)return;
+  const count=after?plan.afterBank:plan.count;
+  if(!count)return;
+  if(count>(basket.get(recipe)||0)){basket.set(recipe,count);resetSupplies()}
+  tab=6;render();$('recipe').value=recipe;$('craftList').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('planRecipe')){
   if(!basket.has(n)){basket.set(n,1);resetSupplies()}

@@ -1,5 +1,7 @@
 # Changelog
 
+- Quest help locates item stacks in bags and banks. For matched counters and learned recipes, it can plan materials for the shortfall before or after a character bank withdrawal.
+
 - Quests highlights unchanged objective counters across distinct saves and opens the matching search stops directly, including alternative TomTom pins.
 
 - Sim compares equipped gear, bag swaps and target sets against the same recorded spell hits. Each spell shows the damage change with the selected talents and gear.
