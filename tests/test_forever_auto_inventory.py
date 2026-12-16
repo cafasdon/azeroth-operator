@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.80.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.81.0-dev').items():
                 (stage/name).write_bytes(data)
             (stage/'Store.lua').write_bytes((ROOT/'addon/meter/Store.lua').read_bytes())
             (stage/'ForeverFightEvents.lua').write_bytes((ROOT/'addon/ForeverFightEvents.lua').read_bytes())
@@ -89,6 +89,19 @@ class InventoryRefresh(unittest.TestCase):
             self.assertEqual(parsed.returncode,0,parsed.stderr)
             snapshot = json.loads(parsed.stdout)
             from tools.desk_crafts import split_store
+            mana=(stage/'mana.lua').read_bytes()
+            def resource(raw, owner=snapshot):
+                values={}
+                self.assertEqual(split_store(raw,owner,1735689600,resources=values),(b'',[]))
+                return values
+            self.assertEqual(resource(mana),{'mana':1472})
+            self.assertFalse(resource(mana,dict(snapshot,captured_at='stale')))
+            self.assertFalse(resource(mana,dict(snapshot,character={})))
+            for kind in (0,1):
+                sections=dict(snapshot['sections'],player_resources={'primary_power':{'power_type':kind}})
+                self.assertFalse(resource(mana,dict(snapshot,sections=sections)))
+            for value in ('true','-1','0','100001','1.5','"123"'):
+                self.assertFalse(resource(mana.replace(b'1472'.hex().encode(),value.encode().hex().encode())))
             shops=(stage/'shops.lua').read_bytes()
             empty,visits=split_store(shops,snapshot,1735689600)
             self.assertEqual(empty,b'')

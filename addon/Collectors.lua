@@ -2973,6 +2973,7 @@ function AO.SelectedGearChoices()
     local api=C_QuestLog
     local id=api.GetSelectedQuest()
     if not questRewardInteger(id,1,4294967295) then return end
+    if questFlag(api,"IsFailed",id) then return nil,nil,"failed" end
     local _,items=questSelectedRewards(api,id)
     if not items then return end
     local choices={}

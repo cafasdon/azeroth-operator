@@ -2171,7 +2171,7 @@ function spellLab(){
  return `<section id="rotation"><div class="pair"><h2>Spell comparison</h2>${tag('Level '+L+' · single target')}</div>
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
  <form id="spellForm"><input type="hidden" name="pull" value="-1"><div id="pullInfo"></div><div class="tools">${defaults.map(select).join('')}</div>
- <p>${lab.mana?'Full mana from save · '+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
+ <p>${lab.mana?(lab.manaSource==='display'?'Maximum mana from character display · ':'Full mana from save · ')+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <label>Extra cast gap (ms)<input name="castGap" type="number" min="0" max="1500" step="1" value="0" required></label>
  <small>Extra time after each cast or global cooldown, whichever ends last. The first cast starts without a delay. Cooldowns, movement and rest can overlap the gap.</small>
@@ -2552,7 +2552,7 @@ function bindRankForecast(host,priority,f,t,row,label){
  panel.dataset.rankForecast='';
  panel.innerHTML=`<h3>Spell ranks · ${label}</h3>
  <p>Preview later ranks of the selected spells. Gear, talents, spell order and fight settings stay fixed. Check training requirements in game.</p>
- <p class="gold">${data.lab.mana===f.mana?'Saved mana':!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} · gear change ${signed(row.mana-f.mana)} · ${fmt(row.mana)} full mana</p>
+ <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} · gear change ${signed(row.mana-f.mana)} · ${fmt(row.mana)} full mana</p>
  <small>Optional growth assumptions. Add flat mana and intellect separately. Each extra intellect adds 15 mana before Ancestral Knowledge. Assumes more than 20 intellect.</small>
  <div class="tools"><label>Preview level<select>${opts(Array.from({length:61-L},(_,i)=>[L+i,L+i]),pending[0]?.level??60)}</select></label>
  <label>Extra mana<input data-flat type="number" required min="0" max="100000" step="1" value="0"></label>
@@ -2828,7 +2828,7 @@ function armResults(box,lab,priority,f,t,saved){
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
  ${targets.length||lab.bags.options.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
- <p class="gold">${data.lab.mana===f.mana?'Saved mana':!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
+ <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
  <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
  <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
  <div class="tools"><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>

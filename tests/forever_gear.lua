@@ -71,6 +71,10 @@ do
         if key==601 then return nil end
         return info(key)
     end
+    C_QuestLog.IsFailed=function(id) return id==126 end
+    rewards:click()
+    assert(labels[3].text:find("Quest failed",1,true) and not labels[5].text:find("Boots",1,true))
+    C_QuestLog.IsFailed=nil
     rewards:click()
     assert(labels[5].text:find("Feet  +24.00 pts",1,true),labels[5].text.." "..labels[3].text)
     assert(labels[5].text:find("Choice 2: Boots",1,true))

@@ -161,7 +161,7 @@ def owned_review(raw,views,swaps,snapshot=None):
     return review
 
 
-async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None):
+async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,auras=None,rewards_raw=b'',atlas=None,display_mana=None):
     path=LOCAL/'forever/catalogue.json'
     snapshot=selected['snapshot']
     engine=OwnedBuildOptimizer(source,path,LOCAL,LOCAL)
@@ -199,6 +199,8 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     lab=level_spells.profile(snapshot,spell_table)
     pin_views=[v for group in views.values() for v in group['levels'].values()]
     if lab.get('spells'):
+        if lab.get('mana') is None and display_mana is not None:
+            lab.update(mana=display_mana,manaSource='display')
         lab['rewards']=spell_gear.reward_choices(snapshot,rewards_raw)
         lab['jewellery'],lab['trinkets']=spell_gear.jewellery(snapshot,lab['rewards'])
         pin_views.append(dict(slots=[dict(choices=[dict(item_id=x['id'],name=x['name'],sources=x['sources'])
@@ -435,7 +437,8 @@ def publish(source,sync):
     quest_json=json.dumps(quests,sort_keys=True,separators=(',',':'))
     now=int(datetime.now(timezone.utc).timestamp())
     stores_raw=spell_gear.read_rewards(source.export)
-    rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now)
+    resources={}
+    rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now,resources=resources)
     history=quote_history(snapshot,scope,previous,now,visits)
     save_history=bool(history['rows'] or previous) and history!=previous
     encoded=json.dumps(history,sort_keys=True,separators=(',',':'))
@@ -476,7 +479,7 @@ def publish(source,sync):
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
                 return
-    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas))
+    report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas,resources.get('mana')))
     stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)

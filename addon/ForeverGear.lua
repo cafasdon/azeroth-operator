@@ -363,7 +363,8 @@ function AO.GearPanel(panel,button,label,feedback)
             previousOrder=nil
             if pending then return "Scan to verify the last change first." end
             reset()
-            local id,items=AO.SelectedGearChoices()
+            local id,items,reason=AO.SelectedGearChoices()
+            if reason=="failed" then return "Quest failed. Check the quest log for how to restart it." end
             if not id then return "Select a quest in the log. Wait for reward data, then try again." end
             if #items==0 then return "No item choices reported for this quest." end
             local worn=AO.collectors.equipment()

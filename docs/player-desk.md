@@ -129,6 +129,9 @@ In Sim, use **Spell ranks** on the top set or on a selected Armoury outfit. Sele
 The preview tests every combination of saved ranks and projected higher ranks for the selected spell order.
 It uses the pinned class reference only for spell families already observed. A projected rank never enters the saved spellbook.
 By default only damage scaling, spell costs and other rank properties change. Gear, the selected talents and encounter settings stay fixed.
+Sim prefers the primary power reading. If it is missing, Sim can use the displayed maximum from the Rewards add-on.
+The character, realm, client and capture time must match the main export. This value describes a full pool, not mana left in combat.
+
 Sim shows the saved or assumed mana before gear changes. If the save lacks mana, check **Full mana** in Sim before you rely on a recommendation.
 The local WoWSims reference gives level 60 base stats. The preview does not infer a growth curve for earlier levels.
 
@@ -1349,3 +1352,7 @@ files for Forever 0.58.0-dev. Archive SHA-256
 `6b9fc66a8046f846279ab08c2b6abbe68962b18d2532066599f54d4f2bc19e32`.
 The subsequent field guide checks exercised all eight views with networking disabled.
 No live game qualification or universal coverage claim follows.
+
+## Follow-up tickets
+
+- [ ] SIM-MANA-01 (polish) Distinguish saves from the same second. Mixed files from two exports for one character can supply the earlier maximum. Test that Sim rejects the mismatch.

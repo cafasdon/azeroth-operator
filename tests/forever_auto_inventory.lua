@@ -141,6 +141,34 @@ do
     assert(not events.MERCHANT_SHOW)
     toggle("off")
     AzerothOperatorRewardsReady=true
+    UnitPowerType=function() return 0 end
+    UnitPowerMax=function(unit,kind,raw)
+        assert(unit=="player" and kind==0 and raw==nil)
+        return 1472
+    end
+    AO.Capture(false)
+    local mana=assert(AzerothOperatorRewardsData)
+    local file=assert(io.open("mana.lua","wb"))
+    file:write('AzerothOperatorRewardsData = "'..mana..'"')
+    file:close()
+    local function rejected()
+        AO.Capture(false)
+        assert(not AzerothOperatorRewardsData)
+    end
+    issecretvalue=function(value) return value==1472 end
+    rejected()
+    issecretvalue=nil
+    local calls=0
+    UnitPowerType=function() calls=calls+1;return calls-1 end
+    rejected()
+    UnitPowerType=function() return 0 end
+    UnitPowerMax=function() calls=calls+1;return calls end
+    rejected()
+    for _,value in ipairs({0,100001,1.5,"999"}) do
+        UnitPowerMax=function() return value end
+        rejected()
+    end
+    UnitPowerType,UnitPowerMax=nil,nil
     toggle("on")
     local shopExport=AzerothOperatorExport
     MerchantFrame={IsVisible=function() return true end,selectedTab=1}

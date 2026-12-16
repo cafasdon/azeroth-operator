@@ -1,6 +1,11 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.78.0-dev · interface 16001
+16 December 2026 · 0.81.0-dev · interface 16001
+
+With the Rewards add-on active, a refresh can save maximum mana even if current mana changes.
+The add-on checks for mana as the primary resource and reads the public maximum twice outside combat.
+Both readings must match. The next refresh discards the old reading if the check fails.
+The Quest rewards button skips failed quests and points you back to the quest log.
 
 After the updated addon loads, click **Azeroth** below the minimap outside
 combat. Drag the button or panel to move it. Hover for help. No typed

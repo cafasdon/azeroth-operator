@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.81.0-dev saves a stable maximum for Sim when current mana is unavailable. Quest rewards skips failed quests.
+
 - Spell forecasts show assumed mana, accept extra mana and intellect, and chart where selected or higher ranks gain the lead.
 
 - Sim previews higher spell ranks through level 60 and compares their mana costs and damage across fight lengths and planned talent steps.

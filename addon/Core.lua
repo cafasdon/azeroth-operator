@@ -41,13 +41,28 @@ local capturedBanks = "None"
 -- The optional Rewards store also carries the last four merchant observations.
 -- Leave the character export untouched when only a merchant window changes.
 local shopOwner, shopVisits, rewardHex, shopCapture
+-- A changing current value can prevent a stable primary-power pair.
+-- Record only a public, stable displayed maximum for mana users.
+local function manaLimit()
+    local function number(value)
+        assert((not issecretvalue or not issecretvalue(value)) and type(value)=="number")
+        return value
+    end
+    assert(not InCombatLockdown() and number(UnitPowerType("player"))==0)
+    local maximum=number(UnitPowerMax("player",0))
+    assert(maximum>=1 and maximum<=100000 and maximum%1==0)
+    assert(number(UnitPowerMax("player",0))==maximum)
+    assert(number(UnitPowerType("player"))==0 and not InCombatLockdown())
+    return maximum
+end
+
 local function publishStores()
     local value = rewardHex
-    if shopVisits and #shopVisits > 0 then
+    if shopVisits and (#shopVisits > 0 or shopOwner.mana) then
         local visits = {}
         for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
         local payload = json({character=shopOwner.character,client=shopOwner.client,
-            captured=shopOwner.captured,visits=visits})
+            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana})
         assert(#payload <= 160000)
         value = (value or "") .. ":" .. payload:gsub(".",hexByte)
     end
@@ -175,6 +190,10 @@ local function capture(includeWallet, beforePublish)
         if not shopOwner or shopOwner.character.name~=snapshot.character.name
             or shopOwner.character.realm~=snapshot.character.realm then shopVisits={} end
         shopOwner={character=snapshot.character,client=snapshot.client,captured=snapshot.captured_at}
+        if not (sections.player_resources and sections.player_resources.primary_power) then
+            local readable,maximum=pcall(manaLimit)
+            if readable then shopOwner.mana=maximum end
+        end
         shopCapture=AzerothOperatorExport
         if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt) end
         if not pcall(publishStores) then AzerothOperatorRewardsData=rewardHex end

@@ -15,8 +15,8 @@ def shop_place(place):
         return place
 
 
-def split_store(raw, snapshot, now):
-    """Read the optional merchant suffix without interpreting SavedVariables as code."""
+def split_store(raw, snapshot, now, *, resources=None):
+    """Read the optional merchant and mana suffix without interpreting SavedVariables as code."""
     from tools.fight_meter import check, integer, mapping
     if b':' not in raw:
         return raw, []
@@ -29,13 +29,13 @@ def split_store(raw, snapshot, now):
         if match[1]:
             rewards=f'AzerothOperatorRewardsData = "{match[1]}"'.encode()
         data=json.loads(bytes.fromhex(match[2]),object_pairs_hook=mapping)
-        check(type(data) is dict and set(data)=={'client','character','captured','visits'})
+        check(type(data) is dict and set(data)-{'mana'}=={'client','character','captured','visits'})
         client=snapshot['client']
         check((client['family'],client['variant'],client['interface'])==('forever','live',16001))
         check(data['client']==client and data['character']==snapshot['character']
               and data['captured']==snapshot['captured_at'])
         visits=data['visits']
-        check(type(visits) is dict and 1<=len(visits)<=4)
+        check(type(visits) is dict and len(visits)<=4 and (visits or 'mana' in data))
         result=[]
         for index in range(1,len(visits)+1):
             visit=visits[str(index)]
@@ -55,6 +55,10 @@ def split_store(raw, snapshot, now):
             for group in offers.values():
                 group.sort(key=lambda offer:offer['slot'])
             result.append((at,dict(offers),shop_place(visit.get('place'))))
+        mana=data.get('mana')
+        if (resources is not None and type(mana) is int and 1<=mana<=100000
+                and 'primary_power' not in snapshot['sections'].get('player_resources',{})):
+            resources['mana']=mana
         return rewards,result
     except (ValueError,KeyError,TypeError,RecursionError):
         return rewards,[]
