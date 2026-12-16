@@ -106,6 +106,13 @@ class Journal(unittest.TestCase):
         self.assertTrue(0<len(trip['steps'])<=64)
         self.assertEqual(len(trip['steps'])+trip['extra'],74)
 
+    def test_zone_planner_origin_requires_both_coordinates(self):
+        position=self.snapshot['sections']['player_map_position']
+        position.update(x=.25,y=.75)
+        self.assertEqual(itinerary(self.snapshot,*self.read())['origin'],(25,75))
+        position['x']=False
+        self.assertIsNone(itinerary(self.snapshot,*self.read())['origin'])
+
     def test_item_and_current_zone(self):
         rows,pins=self.read()
         self.assertFalse(rows[0]['readiness_known'])

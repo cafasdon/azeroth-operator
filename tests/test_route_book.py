@@ -14,6 +14,36 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RouteBookTests(unittest.TestCase):
+    def test_zone_route_reorders_and_selects_alternates_without_losing_counters(self):
+        result=js('zoneItinerary','zonePlanner',"""(()=>{
+          const step=(id,x,map=1)=>({ui_map_id:map,label:'Spot',x_percent:x,y_percent:0,
+            quests:[{id,target:'Boar',category:'monster',categoryCount:2,requiredCount:6}]});
+          const steps=[step(1,70),step(2,90),step(3,10),step(4,30),step(5,1,2)];
+          steps[1].alternatives=[step(2,40),step(2,20,2)];
+          steps[0].quests.push(...step(6,70).quests);
+          const trip={here:1,origin:[0,0],steps};
+          const route=zoneItinerary(trip,1,new Set([3]),new Set([6]));
+          const away=zoneItinerary(trip,2,new Set(),new Set());
+          const none=zoneItinerary(trip,2,new Set(),new Set([5]));
+          return [route.steps.map(s=>s.index),route.distance,route.baseline,route.exact,
+                  routeBookCode(route.steps,'objective'),away.origin,away.distance,none.steps,
+                  steps[0].quests.length,steps[1].x_percent]
+        })()""",{},extra=[('routeBookCode','routeBook(')])
+        self.assertEqual(result[:4],[[2,1,0],70,170,True])
+        self.assertTrue(result[4].startswith('AR4;3;1,1000,0,M3:2:6,'))
+        self.assertIn(';1,4000,0,M2:2:6,',result[4])
+        self.assertNotIn('M6:',result[4])
+        self.assertEqual(result[5:],[None,0,[],2,90])
+
+    def test_zone_route_large_fallback_cannot_lengthen_the_original(self):
+        result=js('zoneItinerary','zonePlanner',"""(()=>{
+          const steps=[1,70,25,60,2,20,7,8,80,65,90].map((x,id)=>({
+            ui_map_id:3,x_percent:x,y_percent:2,quests:[{id:id+1}]}));
+          const r=zoneItinerary({steps},3,new Set(),new Set());
+          return [r.exact,r.distance<=r.baseline,new Set(r.steps.map(p=>p.index)).size]
+        })()""",{})
+        self.assertEqual(result,[False,True,11])
+
     def test_search_routes_reserve_all_targets_and_skip_uncertain_counters(self):
         result=js('questSearchRoute','questSearchPanel',"""(()=>{
           const pins={},targets=[];

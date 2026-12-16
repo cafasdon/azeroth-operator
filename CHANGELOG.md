@@ -1,5 +1,7 @@
 # Changelog
 
+- Plan quest objectives by zone. Select quests, compare alternate spots on a numbered plot and copy the route into the add-on for TomTom.
+
 - Sim now uses the recorded mana percentage and maximum for imported fights and quick outfit searches. Test partial mana manually or carry resources through consecutive pulls.
 
 - Forever 0.94.0-dev records available mana at combat entry where the game permits it. Sim compares spell DPS estimates with recorded and full mana on the same fights.

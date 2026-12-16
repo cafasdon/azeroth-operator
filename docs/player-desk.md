@@ -43,6 +43,28 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## Plan quest objectives in one zone
+
+Open **Quest help → Quest by zone**. Select a zone and tick the quests
+you want to work on together. Each zone keeps separate choices until
+you refresh the page. The planner uses unchecked stops from the objective
+trail. Mark a stop **Done** there to remove it from the route. **Undo**
+restores it. Turn-ins remain separate.
+
+The plot covers the selected stops with north at the top. A blue dot
+marks the saved position when it belongs to the selected map. Otherwise
+the route can start at any listed stop. Gold numbers show visit order.
+Each stop uses one of the trail's listed spots. For up to ten stops,
+the planner finds the shortest open path across these choices. For larger
+routes it tries the nearest remaining spot at each step and keeps the
+original route if that is shorter. Alternate numbers refer to the other
+locations in that stop's search list, in order.
+
+Distances compare the original and proposed routes in map percentage
+points. Terrain, spawn availability and travel time can change which
+route works best. Select **Copy quest route** to use the add-on instructions
+below. If only the manual route is available, advance the stops yourself.
+
 ## Follow stops in order
 
 For turn-ins and objectives, choose **Copy quest route**. In Forever

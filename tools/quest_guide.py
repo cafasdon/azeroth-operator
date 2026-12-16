@@ -167,7 +167,7 @@ def itinerary(snapshot, entries, pins, continents=None):
                 other['command'] = prepare_route('Quest search', [other])['manual_import_text']
                 step['alternatives'].append(other)
         break
-    return dict(steps=route, extra=len(steps)-len(route), here=here)
+    return dict(steps=route, extra=len(steps)-len(route), here=here, origin=origin)
 
 
 def guide(snapshot, world, areas, continents=None):

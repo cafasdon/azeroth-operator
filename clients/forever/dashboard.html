@@ -24,7 +24,8 @@ hr{height:1px;border:0;background:var(--line);margin:13px 0}.bar{border-radius:1
 summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:34px;display:inline-grid;place-items:center;background:#1e4b50;color:var(--mint);border-radius:50%;flex-shrink:0}
 .point{display:grid;grid-template-columns:36px 1fr auto;align-items:start;gap:10px}.tools{margin:0 0 12px}.tools label{font-size:12px;display:grid;color:var(--dim);gap:4px}
 [data-encounters] label[hidden]{display:none}
-[data-activities] .tools label{display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #795435;background:#17110c;font-size:14px;cursor:pointer}
+[data-activities] .tools label,#zonePlanner .tools label{display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #795435;background:#17110c;font-size:14px;cursor:pointer}
+#zonePlanner input[type=checkbox]{width:auto}#zonePlanner .chart svg{max-height:285px}
 .tierGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
 .tierGrid [data-tier]{width:100%;padding:5px 9px;font-size:13px;white-space:normal}
 .tierGrid .bar{display:block;margin:4px 0 0}
@@ -5362,6 +5363,101 @@ function instanceDirectory(){
 function questPreviewButton(){
  return data.lab?.questPreviews?.length?btn('Simulate future quest rewards','questPreviewSim','go'):''
 }
+function zoneItinerary(trip,map,done,skip){
+ const groups=[];
+ for(const [index,s] of trip.steps.entries()){
+  if(done.has(index)||s.ui_map_id!==map)continue;
+  const quests=s.quests.filter(q=>!skip.has(q.id));
+  if(!quests.length)continue;
+  groups.push([s,...(s.alternatives||[])].filter(p=>p.ui_map_id===map).map((p,j)=>({
+   index,quests,label:s.label,kind:'objective',zone:s.zone,ui_map_id:map,alternate:j,
+   x_percent:Math.round(p.x_percent*100)/100,y_percent:Math.round(p.y_percent*100)/100
+  })))
+ }
+ const origin=map===trip.here&&trip.origin?{x_percent:trip.origin[0],y_percent:trip.origin[1]}:null;
+ const distance=(a,b)=>a?Math.hypot(a.x_percent-b.x_percent,a.y_percent-b.y_percent):0;
+ const length=steps=>steps.reduce((sum,s,i)=>sum+distance(i?steps[i-1]:origin,s),0);
+ const original=groups.map(g=>g[0]),baseline=length(original);
+ const exact=groups.length<=10;
+ let steps=[];
+ if(exact&&groups.length){
+  // For a visited subset and last spot, only the shortest open path can win.
+  const full=(1<<groups.length)-1;
+  const paths=Array.from({length:full+1},()=>new Map());
+  paths[0].set(origin,{cost:0,spot:origin});
+  for(let mask=0;mask<full;mask++){
+   for(const prev of paths[mask].values()){
+    for(let i=0;i<groups.length;i++){
+     if(mask&(1<<i))continue;
+     const next=paths[mask|(1<<i)];
+     for(const spot of groups[i]){
+      const cost=prev.cost+distance(prev.spot,spot);
+      if(!next.has(spot)||cost<next.get(spot).cost)next.set(spot,{cost,spot,prev})
+     }
+    }
+   }
+  }
+  let best=null;
+  for(const path of paths[full].values())if(!best||path.cost<best.cost)best=path;
+  for(let p=best;p.prev;p=p.prev)steps.unshift(p.spot)
+ }else{
+  const left=new Set(groups);
+  while(left.size){
+   let choice,group,shortest=Infinity;
+   for(const g of left)for(const p of g){
+    const d=distance(steps.at(-1)||origin,p);
+    if(d<shortest){choice=p;group=g;shortest=d}
+   }
+   steps.push(choice);left.delete(group)
+  }
+ }
+ if(length(steps)>=baseline)steps=original;
+ return {steps,origin,exact,baseline,distance:length(steps)}
+}
+const zoneSelections=new Map();
+let zoneMap=null;
+function zonePlanner(){
+ const trip=data.trip,zones=new Map();
+ for(const [i,s] of trip.steps.entries()){
+  if(tripDone.has(i))continue;
+  if(!zones.has(s.ui_map_id))zones.set(s.ui_map_id,{id:s.ui_map_id,name:s.zone,quests:new Map()});
+  const zone=zones.get(s.ui_map_id);
+  for(const q of s.quests)zone.quests.set(q.id,q.title)
+ }
+ if(!zones.size)return '<p>All stops checked off. Reset the objective trail to plan again.</p>';
+ const sorted=[...zones.values()].sort((a,b)=>Number(b.id===trip.here)-Number(a.id===trip.here)||b.quests.size-a.quests.size);
+ const zone=zones.get(zoneMap)||sorted[0];
+ if(!zoneSelections.has(zone.id))zoneSelections.set(zone.id,new Set());
+ const zoneSkip=zoneSelections.get(zone.id);
+ const {steps,origin,exact,baseline,distance}=zoneItinerary(trip,zone.id,tripDone,zoneSkip);
+ const points=origin?[origin,...steps]:steps;
+ const xs=points.map(p=>p.x_percent),ys=points.map(p=>p.y_percent);
+ const span=Math.max(12,Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+ const scale=(v,axis)=>50+94*(v-(Math.max(...axis)+Math.min(...axis))/2)/span;
+ const xy=p=>[scale(p.x_percent,xs),scale(p.y_percent,ys)].join(' ');
+ return `<article><h3>Quest by zone</h3>
+ <div class="tools">${sorted.map(z=>`<button type="button" data-zone-map="${z.id}" class="${z===zone?'on':''}" aria-pressed="${z===zone}">${esc(z.name)} · ${z.quests.size}${z.id===trip.here?' · saved zone':''}</button>`).join('')}</div>
+ <p>Choose quests from unchecked stops. Each zone keeps its own choices. Each route covers one zone and excludes turn-ins.</p>
+ <div class="tools">${[...zone.quests].map(([id,title])=>`<label><input type="checkbox" data-zone-quest="${id}" data-quest-map="${zone.id}" ${zoneSkip.has(id)?'':'checked'}> ${esc(title)}</label>`).join('')}</div>
+ ${steps.length?`<div class="grid"><div><h3>${esc(zone.name)} · ${steps.length} ${steps.length===1?'stop':'stops'}</h3>
+ <div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Selected quest route, north at the top">
+ <defs><pattern id="zoneGrid" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#142439"/><path d="M0 10V0H10" fill="none" stroke="#325473" stroke-width=".5"/></pattern></defs>
+ <rect width="100" height="100" fill="url(#zoneGrid)" stroke="#84633e"/>
+ <polyline fill="none" stroke="#f7ce86" stroke-dasharray="2 1" points="${points.map(xy).join(' ')}"/>
+ ${origin?`<circle transform="translate(${xy(origin)})" r="3" fill="#95cacf"/>`:''}
+ ${steps.map((p,i)=>`<g transform="translate(${xy(p)})"><circle r="4" fill="#f7ce86" stroke="#142439" stroke-width=".5"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${i+1}</text></g>`).join('')}
+ </svg></div>
+ <small>Route detail · north up · ${origin?'Blue · saved position':'Free start · no saved position in this zone'} · ${exact?'Shortest line through the listed spot choices':'Nearest stops or original order'}.
+ ${baseline>0?'Map distance · '+fmt(baseline)+' → '+fmt(distance)+' units. ':''}Straight lines ignore terrain and travel time.</small></div>
+ <div><ol>${steps.map(p=>`<li><b>${esc(p.label)}</b> · ${fmt(p.x_percent)}, ${fmt(p.y_percent)} ${p.alternate?tag('Alternate '+p.alternate):''}
+ <p>${p.quests.map(q=>esc(q.title)+' · '+esc(q.target)+(q.remaining?' × '+q.remaining:'')).join('<br>')}</p></li>`).join('')}</ol></div></div>
+ ${routeBook(steps,'objective')||'<p>Route too large. Select fewer quests.</p>'}`:'<p>Select a quest to build the route.</p>'}
+ ${trip.extra?tag(trip.extra+' stops beyond the objective trail limit'):''}</article>`
+}
+function refreshZonePlanner(){
+ const panel=$('zonePlanner');
+ if(panel)panel.innerHTML=zonePlanner()
+}
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p>'+questPreviewButton()+instanceDirectory()+'</section>';
  const rows=data.quests;
@@ -5375,6 +5471,7 @@ function journal(){
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
  <p class="gold">${library.completedCount==null?'No saved completion flags. Check earlier quests in game.':fmt(library.completedCount)+' completed quests matched in the Guide. Unmarked quests may also be complete.'}</p>
  ${questPreviewButton()}
+ ${trip.length?'<div id="zonePlanner">'+zonePlanner()+'</div>':''}
  ${instanceDirectory()}
  ${questSatchel()}
  ${questList()}
@@ -6972,6 +7069,21 @@ document.addEventListener('submit',e=>{
  }
  render();$('prices').scrollIntoView({block:'center'})
 });
+document.addEventListener('change',e=>{
+ const input=e.target.closest('[data-zone-quest]');
+ if(!input)return;
+ const id=Number(input.dataset.zoneQuest),zoneSkip=zoneSelections.get(Number(input.dataset.questMap));
+ if(input.checked)zoneSkip.delete(id);else zoneSkip.add(id);
+ refreshZonePlanner();
+ $('zonePlanner').querySelector('[data-zone-quest="'+id+'"]')?.focus({preventScroll:true})
+});
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-zone-map]');
+ if(!button)return;
+ zoneMap=Number(button.dataset.zoneMap);
+ refreshZonePlanner();
+ $('zonePlanner').querySelector('[data-zone-map="'+zoneMap+'"]')?.focus({preventScroll:true})
+});
 document.addEventListener('click',e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
@@ -7329,6 +7441,7 @@ document.addEventListener('click',e=>{
    if(tripDone.delete(n))tripIndex=n;
    else {tripDone.add(n);tripIndex=Math.max(0,trip.findIndex((_,i)=>!tripDone.has(i)))}
   }
+  if(act==='reset'||act.startsWith('done'))refreshZonePlanner();
   $('objectiveTrail').innerHTML=trailPanel(trip,tripDone,tripIndex,true);return
  }
  if(act.startsWith('copy')){stop=n;return copy(stops[n].command)}
