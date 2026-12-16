@@ -1305,12 +1305,22 @@ AO.collectors.equipment_sets = function()
 end
 
 local function containerItems(bag, capacity, bank)
+    local function pub(value)
+        if bank then assert(not issecretvalue or not issecretvalue(value), "Restricted bank value") end
+        return value
+    end
+    local api = pub(C_Container)
+    local getInfo = type(api)=="table" and pub(api.GetContainerItemInfo) or nil
+    assert(type(getInfo)=="function", "Container API unavailable")
     local slots,occupied = {},0
     for slot = 1, capacity do
-        local info = C_Container.GetContainerItemInfo(bag, slot)
+        local info = pub(getInfo(bag, slot))
         if info then
-            if bank then assert(not info.isLocked, "Bank item is moving") end
-            slots[tostring(slot)] = itemRequiredLevel({item_id=info.itemID,count=info.stackCount,link=info.hyperlink,guid=itemGUID(bag,slot)})
+            if bank then assert(type(info)=="table" and not pub(info.isLocked), "Bank item is moving") end
+            local itemId = pub(info.itemID)
+            local stackCount = pub(info.stackCount)
+            local link = pub(info.hyperlink)
+            slots[tostring(slot)] = itemRequiredLevel({item_id=itemId,count=stackCount,link=link,guid=pub(itemGUID(bag,slot))})
             occupied=occupied+1
         end
     end
@@ -1437,23 +1447,41 @@ AO.collectors.bag_item_cooldowns = function(bags)
 end
 
 local function bankItems(kind)
-    local bankType=Enum and Enum.BankType and Enum.BankType[kind]
-    assert(bankType~=nil and C_Bank and type(C_Bank.CanViewBank)=="function"
-        and C_Bank.CanViewBank(bankType)==true, "Bank is not open")
-    local count=C_Bank.FetchNumPurchasedBankTabs(bankType)
-    local tabs=C_Bank.FetchPurchasedBankTabData(bankType)
+    local function public(value)
+        assert(not issecretvalue or not issecretvalue(value), "Restricted bank value")
+        return value
+    end
+    local enums=public(Enum)
+    local types=type(enums)=="table" and public(enums.BankType) or nil
+    local bankType=type(types)=="table" and public(types[kind]) or nil
+    local bankApi=public(C_Bank)
+    local canView=type(bankApi)=="table" and public(bankApi.CanViewBank) or nil
+    assert(bankType~=nil and type(canView)=="function" and public(canView(bankType))==true, "Bank is not open")
+    local fetchNum=public(bankApi.FetchNumPurchasedBankTabs)
+    local fetchTabs=public(bankApi.FetchPurchasedBankTabData)
+    assert(type(fetchNum)=="function" and type(fetchTabs)=="function", "Bank API unavailable")
+    local count=public(fetchNum(bankType))
+    local tabs=public(fetchTabs(bankType))
     assert(type(count)=="number" and count%1==0 and count>=0 and count<=64
         and type(tabs)=="table" and #tabs==count, "Bank tabs not loaded")
+    local containerApi=public(C_Container)
+    local getNumSlots=type(containerApi)=="table" and public(containerApi.GetContainerNumSlots) or nil
+    local getFreeSlots=type(containerApi)=="table" and public(containerApi.GetContainerNumFreeSlots) or nil
+    assert(type(getNumSlots)=="function" and type(getFreeSlots)=="function", "Container API unavailable")
+    local bagLimit=public(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or public(NUM_BAG_SLOTS) or 4
+    assert(type(bagLimit)=="number" and bagLimit%1==0 and bagLimit>=0 and bagLimit<=64, "Invalid bag slot limit")
     local containers={}
-    for _,tab in ipairs(tabs) do
-        local bag=tab.ID
-        assert(tab.bankType==bankType and type(bag)=="number" and bag%1==0
-            and bag>(NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) and bag<=64
+    for _,rawTab in ipairs(tabs) do
+        local tab=public(rawTab)
+        assert(type(tab)=="table", "Invalid bank tab")
+        local bag=public(tab.ID)
+        assert(public(tab.bankType)==bankType and type(bag)=="number" and bag%1==0
+            and bag>bagLimit and bag<=64
             and not containers[tostring(bag)], "Invalid bank tab")
-        local capacity=C_Container.GetContainerNumSlots(bag)
+        local capacity=public(getNumSlots(bag))
         assert(type(capacity)=="number" and capacity%1==0 and capacity>=1 and capacity<=1024, "Bank slots not loaded")
         local slots,occupied=containerItems(bag,capacity,true)
-        assert(C_Container.GetContainerNumFreeSlots(bag)==capacity-occupied, "Bank slots do not reconcile")
+        assert(public(getFreeSlots(bag))==capacity-occupied, "Bank slots do not reconcile")
         for _,item in pairs(slots) do
             assert(type(item.item_id)=="number" and item.item_id%1==0 and item.item_id>=1 and item.item_id<=4294967295
                 and type(item.count)=="number" and item.count%1==0 and item.count>=1 and item.count<=4294967295

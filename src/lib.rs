@@ -50,6 +50,7 @@ use std::{
 };
 
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_CLOCK_SKEW_SECONDS: i64 = 300;
 
 #[derive(Clone, Copy, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -263,7 +264,7 @@ impl Snapshot {
             );
         }
         ensure!(
-            self.captured_at <= Utc::now(),
+            self.captured_at <= Utc::now() + chrono::Duration::seconds(MAX_CLOCK_SKEW_SECONDS),
             "Capture timestamp is in the future"
         );
         for (name, value) in &self.sections {
@@ -5305,7 +5306,7 @@ impl Store {
         }
         let s = self.read(id)?;
         let mut result = json!({"snapshot_id": id, "client": s.client, "character": s.character,
-            "source": s.source, "captured_at": s.captured_at, "age_seconds": (Utc::now()-s.captured_at).num_seconds(), "live": false});
+            "source": s.source, "captured_at": s.captured_at, "age_seconds": (Utc::now() - s.captured_at).num_seconds().max(0), "live": false});
         if let Some(name) = section {
             ensure!(SNAPSHOT_SECTIONS.contains(&name), "Unknown section");
             result["available"] = json!(s.sections.contains_key(name));
@@ -5353,6 +5354,482 @@ pub fn validate_section_names(sections: &[String]) -> Result<()> {
         "Section filters require distinct known section names"
     );
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct FileIdentity {
+    #[cfg(windows)]
+    volume_serial: u32,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileId {
+    #[cfg(windows)]
+    volume_serial: u32,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(windows)]
+    file_size: u64,
+    #[cfg(windows)]
+    creation_time: u64,
+    #[cfg(windows)]
+    last_write_time: u64,
+    #[cfg(windows)]
+    change_time: i64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    #[cfg(unix)]
+    file_size: u64,
+    #[cfg(unix)]
+    mtime: (i64, i64),
+    #[cfg(unix)]
+    ctime: (i64, i64),
+}
+
+impl FileId {
+    pub(crate) fn is_racy_for_cache(self) -> bool {
+        // Guard against same-tick / coarse-timer racy-stat overwrites (NTFS 15.625ms tick, Linux 4ms jiffy)
+        // and filesystems without kernel-maintained ChangeTime (e.g. FAT32/exFAT where change_time == 0).
+        const RACY_WINDOW_MS: i128 = 100;
+        let Ok(since_epoch) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+            return true;
+        };
+        #[cfg(windows)]
+        {
+            if self.change_time <= 0 {
+                return true;
+            }
+            const EPOCH_DIFF_SECS: i128 = 11_644_473_600;
+            let now_ft = (since_epoch.as_secs() as i128 + EPOCH_DIFF_SECS) * 10_000_000
+                + (since_epoch.subsec_nanos() as i128 / 100);
+            let age_100ns = now_ft - i128::from(self.change_time);
+            age_100ns < RACY_WINDOW_MS * 10_000
+        }
+        #[cfg(unix)]
+        {
+            if self.ctime.0 <= 0 {
+                return true;
+            }
+            let now_ns =
+                since_epoch.as_secs() as i128 * 1_000_000_000 + since_epoch.subsec_nanos() as i128;
+            let ctime_ns = i128::from(self.ctime.0) * 1_000_000_000 + i128::from(self.ctime.1);
+            (now_ns - ctime_ns) < RACY_WINDOW_MS * 1_000_000
+        }
+        #[cfg(not(any(windows, unix)))]
+        {
+            true
+        }
+    }
+
+    pub(crate) fn identity(self) -> FileIdentity {
+        #[cfg(windows)]
+        {
+            FileIdentity {
+                volume_serial: self.volume_serial,
+                file_index: self.file_index,
+            }
+        }
+        #[cfg(unix)]
+        {
+            FileIdentity {
+                dev: self.dev,
+                ino: self.ino,
+            }
+        }
+    }
+}
+
+fn anchor_ordinary_path(path: &Path) -> Result<PathBuf> {
+    ensure!(!path.as_os_str().is_empty(), "Path must not be empty");
+    ensure!(
+        !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir)),
+        "Path must not contain parent-directory traversal"
+    );
+    #[cfg(windows)]
+    {
+        let mut comps = path.components();
+        let first = comps.next();
+        let second = comps.next();
+        match (first, second) {
+            (Some(std::path::Component::Prefix(_)), Some(std::path::Component::RootDir)) => {}
+            (Some(std::path::Component::Prefix(_)), _) => {
+                anyhow::bail!("Path must not be drive-relative");
+            }
+            (Some(std::path::Component::RootDir), _) => {
+                anyhow::bail!("Path must not be root-relative");
+            }
+            _ => {}
+        }
+    }
+    if path.is_absolute() {
+        Ok(path.to_path_buf())
+    } else {
+        Ok(std::env::current_dir()?.join(path))
+    }
+}
+
+fn check_ancestors_ordinary(path: &Path, require_leaf_file: bool) -> Result<()> {
+    #[cfg(windows)]
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+
+    let mut ancestors: Vec<&Path> = path
+        .ancestors()
+        .filter(|ancestor| !ancestor.as_os_str().is_empty())
+        .collect();
+    ancestors.reverse();
+    let last_index = ancestors.len().saturating_sub(1);
+    for (index, ancestor) in ancestors.into_iter().enumerate() {
+        let meta = std::fs::symlink_metadata(ancestor)?;
+        ensure!(
+            !meta.file_type().is_symlink(),
+            "Path must not traverse or target a symbolic link"
+        );
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            ensure!(
+                meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+                "Path must not traverse or target a reparse point"
+            );
+        }
+        if require_leaf_file && index == last_index {
+            ensure!(
+                meta.file_type().is_file(),
+                "Path must be an ordinary regular file"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+mod win_file_check {
+    use super::*;
+    use std::ffi::OsString;
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+
+    pub(super) const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0010;
+    pub(super) const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    pub(super) const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    pub(super) const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_TYPE_DISK: u32 = 0x0001;
+    const FILE_BASIC_INFO_CLASS: u32 = 0;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: [u32; 2],
+        _last_access_time: [u32; 2],
+        last_write_time: [u32; 2],
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileBasicInfo {
+        creation_time: i64,
+        last_access_time: i64,
+        last_write_time: i64,
+        change_time: i64,
+        file_attributes: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(
+            h_file: *mut std::ffi::c_void,
+            lp_file_information: *mut ByHandleFileInformation,
+        ) -> i32;
+        fn GetFileInformationByHandleEx(
+            h_file: *mut std::ffi::c_void,
+            file_information_class: u32,
+            lp_file_information: *mut std::ffi::c_void,
+            dw_buffer_size: u32,
+        ) -> i32;
+        fn GetFinalPathNameByHandleW(
+            h_file: *mut std::ffi::c_void,
+            lpsz_file_path: *mut u16,
+            cch_file_path: u32,
+            dw_flags: u32,
+        ) -> u32;
+        fn GetFileType(h_file: *mut std::ffi::c_void) -> u32;
+    }
+
+    pub(super) fn query_file_id(file: &File) -> Result<FileId> {
+        let handle = file.as_raw_handle();
+        let mut info = ByHandleFileInformation::default();
+        // SAFETY: `handle` is an open file handle owned by `file` and `&mut info` is valid.
+        let ok = unsafe { GetFileInformationByHandle(handle, &mut info) };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let mut basic = FileBasicInfo::default();
+        // SAFETY: `handle` is valid and `basic` matches Win32 `FILE_BASIC_INFO` for class 0.
+        let ok_basic = unsafe {
+            GetFileInformationByHandleEx(
+                handle,
+                FILE_BASIC_INFO_CLASS,
+                (&mut basic as *mut FileBasicInfo).cast(),
+                std::mem::size_of::<FileBasicInfo>() as u32,
+            )
+        };
+        if ok_basic == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        // SAFETY: `handle` is an open file handle owned by `file`.
+        let file_type = unsafe { GetFileType(handle) };
+        ensure!(
+            file_type == FILE_TYPE_DISK
+                && info.file_attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)
+                    == 0
+                && basic.file_attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)
+                    == 0,
+            "Path must be an ordinary regular file"
+        );
+        ensure!(
+            info.number_of_links == 1,
+            "Path must not have multiple hard links"
+        );
+        Ok(FileId {
+            volume_serial: info.volume_serial_number,
+            file_index: (u64::from(info.file_index_high) << 32) | u64::from(info.file_index_low),
+            file_size: (u64::from(info.file_size_high) << 32) | u64::from(info.file_size_low),
+            creation_time: (u64::from(info.creation_time[1]) << 32)
+                | u64::from(info.creation_time[0]),
+            last_write_time: (u64::from(info.last_write_time[1]) << 32)
+                | u64::from(info.last_write_time[0]),
+            change_time: basic.change_time,
+        })
+    }
+
+    pub(super) fn query_attributes(file: &File) -> Result<u32> {
+        let handle = file.as_raw_handle();
+        let mut info = ByHandleFileInformation::default();
+        // SAFETY: `handle` is an open handle owned by `file` and `&mut info` is valid.
+        let ok = unsafe { GetFileInformationByHandle(handle, &mut info) };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(info.file_attributes)
+    }
+
+    pub(super) fn query_final_path(file: &File) -> Result<PathBuf> {
+        let handle = file.as_raw_handle();
+        // SAFETY: Passing null pointer with length 0 queries required UTF-16 buffer size.
+        let needed = unsafe { GetFinalPathNameByHandleW(handle, std::ptr::null_mut(), 0, 0) };
+        if needed == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let mut buf = vec![0u16; needed as usize];
+        // SAFETY: `buf` has capacity `needed` UTF-16 code units.
+        let written = unsafe { GetFinalPathNameByHandleW(handle, buf.as_mut_ptr(), needed, 0) };
+        if written == 0 || written >= needed {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(PathBuf::from(OsString::from_wide(&buf[..written as usize])))
+    }
+}
+
+pub(crate) fn file_id_from_file(file: &File) -> Result<FileId> {
+    #[cfg(windows)]
+    {
+        win_file_check::query_file_id(file)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = file.metadata()?;
+        ensure!(
+            meta.file_type().is_file(),
+            "Path must be an ordinary regular file"
+        );
+        ensure!(meta.nlink() == 1, "Path must not have multiple hard links");
+        Ok(FileId {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            file_size: meta.len(),
+            mtime: (meta.mtime(), meta.mtime_nsec()),
+            ctime: (meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = file;
+        anyhow::bail!("Unsupported platform for ordinary single-link file identity")
+    }
+}
+
+pub(crate) fn open_ordinary_single_link(path: &Path) -> Result<(File, FileId)> {
+    let anchored = anchor_ordinary_path(path)?;
+    check_ancestors_ordinary(&anchored, true)?;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(win_file_check::FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&anchored)?;
+        let id = win_file_check::query_file_id(&file)?;
+        let final_path = win_file_check::query_final_path(&file)?;
+        check_ancestors_ordinary(&anchored, true)?;
+        check_ancestors_ordinary(&final_path, true)?;
+        if let (Some(expected_name), Some(actual_name)) =
+            (anchored.file_name(), final_path.file_name())
+        {
+            ensure!(
+                expected_name
+                    .to_string_lossy()
+                    .to_lowercase()
+                    == actual_name.to_string_lossy().to_lowercase(),
+                "Open file handle resolved to an unexpected path"
+            );
+        }
+        // Walk every directory ancestor of `anchored` (not just immediate parent) so a
+        // grandparent/higher-ancestor junction swap between check and open cannot bypass verification.
+        let mut anchored_anc: Vec<&Path> = anchored
+            .ancestors()
+            .skip(1)
+            .filter(|a| !a.as_os_str().is_empty())
+            .collect();
+        let mut final_anc: Vec<&Path> = final_path
+            .ancestors()
+            .skip(1)
+            .filter(|a| !a.as_os_str().is_empty())
+            .collect();
+        ensure!(
+            anchored_anc.len() == final_anc.len(),
+            "Open file handle ancestor depth does not match checked path"
+        );
+        anchored_anc.reverse();
+        final_anc.reverse();
+        for (anc, expected_final) in anchored_anc.into_iter().zip(final_anc.into_iter()) {
+            let dir_handle = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(
+                    win_file_check::FILE_FLAG_BACKUP_SEMANTICS
+                        | win_file_check::FILE_FLAG_OPEN_REPARSE_POINT,
+                )
+                .open(anc)?;
+            let attrs = win_file_check::query_attributes(&dir_handle)?;
+            ensure!(
+                attrs & win_file_check::FILE_ATTRIBUTE_REPARSE_POINT == 0,
+                "Path must not traverse or target a reparse point"
+            );
+            let actual_final = win_file_check::query_final_path(&dir_handle)?;
+            ensure!(
+                actual_final.as_path() == expected_final,
+                "Open file handle ancestor does not match checked directory"
+            );
+        }
+        Ok((file, id))
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+        #[cfg(all(
+            any(target_os = "linux", target_os = "android"),
+            any(
+                target_arch = "arm",
+                target_arch = "aarch64",
+                target_arch = "powerpc",
+                target_arch = "powerpc64"
+            )
+        ))]
+        const O_NOFOLLOW: i32 = 0o100000;
+        #[cfg(all(
+            any(target_os = "linux", target_os = "android"),
+            not(any(
+                target_arch = "arm",
+                target_arch = "aarch64",
+                target_arch = "powerpc",
+                target_arch = "powerpc64"
+            ))
+        ))]
+        const O_NOFOLLOW: i32 = 0o400000;
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
+        const O_NOFOLLOW: i32 = 0x0100;
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        )))]
+        const O_NOFOLLOW: i32 = 0x20000;
+
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const O_NONBLOCK: i32 = 0o4000;
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
+        const O_NONBLOCK: i32 = 0x0004;
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        )))]
+        const O_NONBLOCK: i32 = 0x0800;
+
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+            .open(&anchored)?;
+        let id = file_id_from_file(&file)?;
+        // Re-verify the anchored path still points to the same ordinary file with no symlink ancestors.
+        check_ancestors_ordinary(&anchored, true)?;
+        let lmeta = std::fs::symlink_metadata(&anchored)?;
+        ensure!(
+            lmeta.dev() == id.dev && lmeta.ino() == id.ino,
+            "Open file handle does not match checked path"
+        );
+        Ok((file, id))
+    }
+
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = anchored;
+        anyhow::bail!("Unsupported platform for ordinary single-link file open")
+    }
 }
 
 #[cfg(test)]
@@ -5469,5 +5946,72 @@ mod tests {
         let listing = store.list(Family::Retail, 0, 20).unwrap();
         assert_eq!(listing["snapshots"], json!([]));
         assert_eq!(listing["invalid_count"], 1);
+    }
+
+    #[test]
+    fn clock_skew_tolerance_and_clamped_age() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: dir.path().into(),
+        };
+        let mut allowed = fixture();
+        allowed.captured_at = Utc::now() + chrono::Duration::seconds(MAX_CLOCK_SKEW_SECONDS - 5);
+        assert!(allowed.validate().is_ok());
+        let id = store.ingest(&allowed).unwrap();
+        assert_eq!(store.inspect(&id, None).unwrap()["age_seconds"], 0);
+
+        let mut too_far = fixture();
+        too_far.captured_at = Utc::now() + chrono::Duration::seconds(MAX_CLOCK_SKEW_SECONDS + 1);
+        assert!(too_far.validate().is_err());
+    }
+
+    #[test]
+    fn open_ordinary_single_link_rejects_hardlinks_and_preserves_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("single.json");
+        std::fs::write(&path, b"hello").unwrap();
+
+        let (mut file, id1) = open_ordinary_single_link(&path).unwrap();
+        let mut buf = Vec::new();
+        file.read_to_end(&mut buf).unwrap();
+        assert_eq!(buf, b"hello");
+        let (_, id2) = open_ordinary_single_link(&path).unwrap();
+        assert_eq!(id1, id2);
+
+        assert!(open_ordinary_single_link(dir.path()).is_err());
+
+        let hardlink = dir.path().join("second.json");
+        std::fs::hard_link(&path, &hardlink).unwrap();
+        assert!(open_ordinary_single_link(&path).is_err());
+        assert!(open_ordinary_single_link(&hardlink).is_err());
+
+        let missing = dir.path().join("missing.json");
+        let err = open_ordinary_single_link(&missing).unwrap_err();
+        assert!(
+            err.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        );
+
+        // Traversal, empty, and Windows drive/root-relative paths are rejected.
+        assert!(open_ordinary_single_link(Path::new("")).is_err());
+        assert!(open_ordinary_single_link(&dir.path().join("..").join("single.json")).is_err());
+        #[cfg(windows)]
+        {
+            assert!(open_ordinary_single_link(Path::new("C:relative.json")).is_err());
+            assert!(open_ordinary_single_link(Path::new(r"\root-relative.json")).is_err());
+        }
+
+        // Ordinary relative path inside the current workspace succeeds when anchored.
+        let rel = Path::new("Cargo.toml");
+        if rel.exists() {
+            assert!(open_ordinary_single_link(rel).is_ok());
+        }
+
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("sym.json");
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            assert!(open_ordinary_single_link(&link).is_err());
+        }
     }
 }

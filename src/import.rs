@@ -1,23 +1,135 @@
 //! Parse our narrow SavedVariables wire format as data, never Lua code.
 use crate::{MAX_BYTES, Snapshot};
 use anyhow::{Result, ensure};
-use std::{fs::File, io::Read, path::Path};
+use serde::de::{self, Deserialize, DeserializeSeed, Visitor};
+use serde_json::Value;
+use std::{io::Read, path::Path};
 const WIRE_LIMIT: u64 = MAX_BYTES * 2 + 32768;
+const MAX_JSON_DEPTH: usize = 32;
+
+fn is_ascii_ws(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\r' | b'\n')
+}
+
+fn trim_ascii_start(text: &str) -> &str {
+    text.trim_start_matches(|c: char| matches!(c, ' ' | '\t' | '\r' | '\n'))
+}
+
+fn trim_ascii(text: &str) -> &str {
+    text.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\r' | '\n'))
+}
+
+struct StrictValue {
+    depth: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for StrictValue {
+    type Value = Value;
+
+    fn deserialize<D: de::Deserializer<'de>>(
+        self,
+        deserializer: D,
+    ) -> std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for StrictValue {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a valid JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> std::result::Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> std::result::Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> std::result::Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> std::result::Result<Value, E> {
+        if !value.is_finite() {
+            return Err(E::custom("Non-finite float"));
+        }
+        serde_json::Number::from_f64(value)
+            .map(Value::Number)
+            .ok_or_else(|| E::custom("Non-finite float"))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> std::result::Result<Value, E> {
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> std::result::Result<Value, E> {
+        Ok(Value::String(value))
+    }
+
+    fn visit_none<E: de::Error>(self) -> std::result::Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_unit<E: de::Error>(self) -> std::result::Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(
+        self,
+        mut seq: A,
+    ) -> std::result::Result<Value, A::Error> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(de::Error::custom("JSON nesting exceeds depth limit"));
+        }
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element_seed(StrictValue {
+            depth: self.depth + 1,
+        })? {
+            items.push(item);
+        }
+        Ok(Value::Array(items))
+    }
+
+    fn visit_map<A: de::MapAccess<'de>>(
+        self,
+        mut map: A,
+    ) -> std::result::Result<Value, A::Error> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(de::Error::custom("JSON nesting exceeds depth limit"));
+        }
+        let mut object = serde_json::Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if object.contains_key(&key) {
+                return Err(de::Error::custom("Duplicate JSON object key"));
+            }
+            let value = map.next_value_seed(StrictValue {
+                depth: self.depth + 1,
+            })?;
+            object.insert(key, value);
+        }
+        Ok(Value::Object(object))
+    }
+}
 
 fn export_assignment(text: &str) -> Result<&str> {
     let mut remaining = text;
     let mut export = None;
     let mut receipts_seen = false;
-    while !remaining.trim().is_empty() {
-        let (name, rest) = remaining
-            .trim_start()
+    while !trim_ascii(remaining).is_empty() {
+        let (name, rest) = trim_ascii_start(remaining)
             .split_once('=')
             .ok_or_else(|| anyhow::anyhow!("Expected assignment"))?;
-        if name.trim() == "AzerothOperatorOperations"
-            && let Some(tail) = rest.trim_start().strip_prefix("nil")
+        let name = trim_ascii(name);
+        let rest = trim_ascii_start(rest);
+        if name == "AzerothOperatorOperations"
+            && let Some(tail) = rest.strip_prefix("nil")
         {
             ensure!(
-                !receipts_seen && (tail.is_empty() || tail.starts_with(char::is_whitespace)),
+                !receipts_seen && (tail.is_empty() || is_ascii_ws(tail.as_bytes()[0])),
                 "Invalid empty receipt checkpoint"
             );
             receipts_seen = true;
@@ -25,13 +137,20 @@ fn export_assignment(text: &str) -> Result<&str> {
             continue;
         }
         let rest = rest
-            .trim_start()
             .strip_prefix('"')
             .ok_or_else(|| anyhow::anyhow!("Expected quoted data"))?;
         let (value, rest) = rest
             .split_once('"')
             .ok_or_else(|| anyhow::anyhow!("Unterminated data"))?;
-        match name.trim() {
+        ensure!(
+            !value.bytes().any(|b| b == b'\\' || b.is_ascii_control()),
+            "Invalid character in quoted data"
+        );
+        ensure!(
+            rest.is_empty() || is_ascii_ws(rest.as_bytes()[0]),
+            "Expected whitespace or end of file after quoted data"
+        );
+        match name {
             "AzerothOperatorExport" => {
                 ensure!(export.is_none(), "Duplicate export");
                 export = Some(value);
@@ -103,7 +222,7 @@ fn export_assignment(text: &str) -> Result<&str> {
 }
 
 pub fn import_file(path: &Path) -> Result<Snapshot> {
-    import_reader(File::open(path)?)
+    import_reader(crate::open_ordinary_single_link(path)?.0)
 }
 
 pub fn import_reader(reader: impl Read) -> Result<Snapshot> {
@@ -114,15 +233,19 @@ pub fn import_reader(reader: impl Read) -> Result<Snapshot> {
 
 pub fn decode(raw: &[u8]) -> Result<Snapshot> {
     ensure!(raw.len() as u64 <= WIRE_LIMIT, "Export exceeds size limit");
-    let text = std::str::from_utf8(raw)?
-        .trim_start_matches('\u{feff}')
-        .trim();
+    let text = std::str::from_utf8(raw)?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let text = trim_ascii(text);
     let json = if text.starts_with('{') {
         text.as_bytes().to_vec()
     } else {
         let hex = export_assignment(text)?;
         ensure!(
-            hex.len() % 2 == 0 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            !hex.is_empty()
+                && hex.len() % 2 == 0
+                && hex
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
             "Invalid hex export"
         );
         hex.as_bytes()
@@ -136,7 +259,10 @@ pub fn decode(raw: &[u8]) -> Result<Snapshot> {
         json.len() as u64 <= MAX_BYTES,
         "Snapshot exceeds size limit"
     );
-    let snapshot: Snapshot = serde_json::from_slice(&json)?;
+    let mut de = serde_json::Deserializer::from_slice(&json);
+    let value = StrictValue { depth: 0 }.deserialize(&mut de)?;
+    de.end()?;
+    let snapshot = Snapshot::deserialize(value)?;
     snapshot.validate()?;
     Ok(snapshot)
 }
@@ -189,5 +315,134 @@ mod tests {
         ] {
             assert!(decode(format!("{lua}{suffix}").as_bytes()).is_err());
         }
+    }
+
+    #[test]
+    fn import_file_rejects_hardlink_and_preserves_not_found_downcast() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("export.json");
+        std::fs::write(&path, FIXTURE).unwrap();
+        assert_eq!(import_file(&path).unwrap().character.name, "Example");
+
+        let link = dir.path().join("export_hardlink.json");
+        std::fs::hard_link(&path, &link).unwrap();
+        assert!(import_file(&path).is_err());
+        assert!(import_file(&link).is_err());
+
+        let missing = dir.path().join("missing.lua");
+        let err = import_file(&missing).unwrap_err();
+        assert!(
+            err.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        );
+    }
+
+    #[test]
+    fn strict_saved_variables_parser_rejects_ambiguous_wire_forms() {
+        let hex: String = FIXTURE.bytes().map(|b| format!("{b:02x}")).collect();
+        let trailing_hex: String = format!("{FIXTURE} {{}}")
+            .bytes()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert!(
+            decode(format!("\u{feff} \t\nAzerothOperatorExport = \"{hex}\"\r\n").as_bytes())
+                .is_ok()
+        );
+        for bad in [
+            format!("AzerothOperatorExport = \"{hex}\"AzerothOperatorOperations = nil"),
+            format!("AzerothOperatorOperations = \"\"AzerothOperatorExport = \"{hex}\""),
+            format!("\u{feff}\u{feff}AzerothOperatorExport = \"{hex}\""),
+            format!("\u{feff}\u{feff}{FIXTURE}"),
+            format!("\u{00a0}AzerothOperatorExport = \"{hex}\""),
+            format!("AzerothOperatorExport\u{00a0}= \"{hex}\""),
+            format!("AzerothOperatorExport =\u{00a0}\"{hex}\""),
+            format!("AzerothOperatorExport = \"{hex}\"\u{00a0}AzerothOperatorOperations = nil"),
+            format!("AzerothOperatorExport = \"{hex}\"\nAzerothOperatorOperations = nil\u{00a0}"),
+            format!("{FIXTURE}\u{00a0}"),
+            format!("AzerothOperatorExport = \"{}\"", hex.to_uppercase()),
+            format!("AzerothOperatorExport = \"{hex}0\""),
+            "AzerothOperatorExport = \"\"".to_string(),
+            format!("AzerothOperatorExport = \"{hex}\\\""),
+            format!("AzerothOperatorExport = \"{hex}\"\nAzerothOperatorOperations = \"\\\\\""),
+            format!("AzerothOperatorExport = \"{hex}\x00\""),
+            format!("AzerothOperatorExport = \"{hex}\"\x0c"),
+            format!("AzerothOperatorExport = \"{hex}\"\nAzerothOperatorOperations = \"\x01\""),
+            format!("{FIXTURE} {{}}"),
+            format!("AzerothOperatorExport = \"{trailing_hex}\""),
+        ] {
+            assert!(decode(bad.as_bytes()).is_err(), "expected error for: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn strict_json_rejects_duplicate_keys_bad_numbers_and_excess_depth() {
+        use serde::de::IntoDeserializer;
+
+        // Duplicate keys at top level, nested struct, and arbitrary section map (including escaped).
+        for dup in [
+            r#"{"schema_version":1,"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{"family":"retail","variant":"live","build":"123","interface":120105},"character":{"name":"Example","realm":"Test"},"sections":{"equipment":{}}}"#,
+            r#"{"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{"family":"retail","family":"retail","variant":"live","build":"123","interface":120105},"character":{"name":"Example","realm":"Test"},"sections":{"equipment":{}}}"#,
+            r#"{"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{"family":"retail","variant":"live","build":"123","interface":120105},"character":{"name":"Example","realm":"Test"},"sections":{"equipment":{"1":{"item_id":1},"1":{"item_id":2}}}}"#,
+            r#"{"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{"family":"retail","variant":"live","build":"123","interface":120105},"character":{"name":"Example","realm":"Test"},"sections":{"equipment":{"1":{"item_id":1},"\u0031":{"item_id":2}}}}"#,
+        ] {
+            let err = decode(dup.as_bytes()).unwrap_err().to_string();
+            assert!(err.contains("Duplicate"), "unexpected error: {err}");
+        }
+
+        // Non-finite floats in StrictValue visitor and malformed / non-finite numbers on the wire.
+        for non_finite in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let res: std::result::Result<Value, serde::de::value::Error> =
+                StrictValue { depth: 0 }.deserialize(non_finite.into_deserializer());
+            assert!(res.is_err());
+        }
+        for bad_num in [
+            "NaN",
+            "Infinity",
+            "-Infinity",
+            "1e999",
+            "-1e999",
+            "01",
+            ".5",
+            "1.",
+            "1e",
+            "+1",
+        ] {
+            let payload = format!(
+                r#"{{"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{{"family":"retail","variant":"live","build":"123","interface":120105}},"character":{{"name":"Example","realm":"Test"}},"sections":{{"stats":{{"level":{bad_num}}}}}}}"#
+            );
+            assert!(
+                decode(payload.as_bytes()).is_err(),
+                "expected error for number {bad_num}"
+            );
+        }
+
+        // Exact depth boundary (32 allowed, 33 rejected) for arrays and objects, plus full decode.
+        for (open, close) in [("[", "]"), (r#"{"a":"#, "}")] {
+            let ok_json = format!(
+                "{}0{}",
+                open.repeat(MAX_JSON_DEPTH),
+                close.repeat(MAX_JSON_DEPTH)
+            );
+            let mut de = serde_json::Deserializer::from_str(&ok_json);
+            assert!(StrictValue { depth: 0 }.deserialize(&mut de).is_ok());
+
+            let deep_json = format!(
+                "{}0{}",
+                open.repeat(MAX_JSON_DEPTH + 1),
+                close.repeat(MAX_JSON_DEPTH + 1)
+            );
+            let mut de = serde_json::Deserializer::from_str(&deep_json);
+            assert!(StrictValue { depth: 0 }.deserialize(&mut de).is_err());
+        }
+        let deep_section = format!(
+            "{}0{}",
+            "[".repeat(MAX_JSON_DEPTH),
+            "]".repeat(MAX_JSON_DEPTH)
+        );
+        let deep_snapshot = format!(
+            r#"{{"schema_version":1,"source":"fixture","captured_at":"2025-01-01T00:00:00Z","client":{{"family":"retail","variant":"live","build":"123","interface":120105}},"character":{{"name":"Example","realm":"Test"}},"sections":{{"equipment":{deep_section}}}}}"#
+        );
+        let err = decode(deep_snapshot.as_bytes()).unwrap_err().to_string();
+        assert!(err.contains("depth"), "unexpected error: {err}");
     }
 }

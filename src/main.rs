@@ -7767,7 +7767,7 @@ impl Operator {
         };
         let mut result = json!({
             "snapshot_id":snapshot_id,"captured_at":snapshot.captured_at,"live":false,
-            "age_seconds":(chrono::Utc::now()-snapshot.captured_at).num_seconds(),
+            "age_seconds":(chrono::Utc::now() - snapshot.captured_at).num_seconds().max(0),
             "spending_budget":{"wallet_copper":wallet,"currencies":currencies,
                 "covered_by_observed_balances":covered_by_observed_balances}
         });

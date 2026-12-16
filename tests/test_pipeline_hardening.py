@@ -223,8 +223,19 @@ class PipelineHardeningTests(unittest.TestCase):
             OwnedBuildSource(link_cfg)._export_snapshot()
 
         if os.name == 'nt':
+            shared_dir = f.root / 'shared-reader'
+            shared_dir.mkdir()
+            shared_reader = shared_dir / 'azeroth-operator.exe'
+            shutil.copy2(f.config['reader'], shared_reader)
+            subprocess.run(
+                ['icacls', str(shared_reader), '/grant', 'Users:R'],
+                check=True, timeout=10, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            shared_cfg = deepcopy(f.config)
+            shared_cfg['reader'] = str(shared_reader)
             with self.assertRaises(ValueError):
-                OwnedBuildSource(deepcopy(f.config), require_private_reader=True)._export_snapshot()
+                OwnedBuildSource(shared_cfg, require_private_reader=True)._export_snapshot()
 
     @unittest.skipUnless(os.name == 'nt', 'Windows private account store')
     def test_client_build_optional_matching_survives_hotfix_bumps(self):

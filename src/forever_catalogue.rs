@@ -6,10 +6,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::File,
     io::Read,
     path::Path,
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
 };
 
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -588,31 +587,92 @@ fn encounter_input(record: &Value, settings: &SimulationSettings) -> Result<Valu
     }))
 }
 
-fn load(path: &Path) -> Result<(&'static Value, Value)> {
-    static PARSED: OnceLock<Value> = OnceLock::new();
-    let provenance: Value = serde_json::from_str(PIN)?;
-    ensure!(
-        path.metadata()?.is_file(),
-        "Catalogue must be a regular file"
-    );
+fn provenance() -> &'static Value {
+    static PROVENANCE: OnceLock<Value> = OnceLock::new();
+    PROVENANCE.get_or_init(|| {
+        serde_json::from_str(PIN).expect("Embedded catalogue provenance lock must be valid JSON")
+    })
+}
+
+fn verify_and_read(
+    path: &Path,
+    expected_sha256: &str,
+    cache: &Mutex<BTreeMap<crate::FileIdentity, crate::FileId>>,
+    parsed_loaded: bool,
+) -> Result<Option<Vec<u8>>> {
+    let (file, file_id) = crate::open_ordinary_single_link(path)?;
+    let identity = file_id.identity();
+    {
+        let mut verified = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if parsed_loaded && verified.get(&identity) == Some(&file_id) {
+            return Ok(None);
+        }
+        verified.remove(&identity);
+    }
     let mut data = Vec::new();
-    File::open(path)?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut data)?;
+    (&file).take(MAX_BYTES + 1).read_to_end(&mut data)?;
     ensure!(data.len() as u64 <= MAX_BYTES, "Catalogue too large");
     ensure!(
-        provenance["sha256"] == format!("{:x}", Sha256::digest(&data)),
+        expected_sha256 == format!("{:x}", Sha256::digest(&data)),
         "Catalogue checksum mismatch"
     );
+    let post_id = crate::file_id_from_file(&file)?;
+    ensure!(post_id == file_id, "Catalogue file changed during verification");
+    if !post_id.is_racy_for_cache() {
+        let mut verified = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if verified.len() >= 16 && !verified.contains_key(&identity) {
+            verified.clear();
+        }
+        verified.insert(identity, file_id);
+    }
+    Ok(Some(data))
+}
+
+fn load(path: &Path) -> Result<(&'static Value, &'static Value)> {
+    static PARSED: OnceLock<Value> = OnceLock::new();
+    static VERIFIED: Mutex<BTreeMap<crate::FileIdentity, crate::FileId>> =
+        Mutex::new(BTreeMap::new());
+    let provenance = provenance();
+    let expected_sha256 = provenance["sha256"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Catalogue lock missing sha256"))?;
+    let data = verify_and_read(path, expected_sha256, &VERIFIED, PARSED.get().is_some())?;
     // Every caller verifies the configured file against the same embedded pin.
     let db = match PARSED.get() {
         Some(db) => db,
         None => {
-            let parsed = serde_json::from_slice(&data)?;
+            let bytes = data.ok_or_else(|| anyhow::anyhow!("Catalogue data missing"))?;
+            let parsed = serde_json::from_slice(&bytes)?;
             PARSED.get_or_init(|| parsed)
         }
     };
     Ok((db, provenance))
+}
+
+fn build_item_index(db: &Value) -> Result<BTreeMap<u64, &Value>> {
+    let rows = db["items"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("Missing catalogue items"))?;
+    let mut index = BTreeMap::new();
+    for row in rows {
+        let id = row["id"]
+            .as_u64()
+            .ok_or_else(|| anyhow::anyhow!("Catalogue IDs are missing or ambiguous"))?;
+        ensure!(
+            index.insert(id, row).is_none(),
+            "Catalogue IDs are missing or ambiguous"
+        );
+    }
+    Ok(index)
+}
+
+fn item_index(db: &'static Value) -> Result<&'static BTreeMap<u64, &'static Value>> {
+    static ITEMS: OnceLock<BTreeMap<u64, &'static Value>> = OnceLock::new();
+    if let Some(items) = ITEMS.get() {
+        return Ok(items);
+    }
+    let index = build_item_index(db)?;
+    Ok(ITEMS.get_or_init(|| index))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -2622,6 +2682,93 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn catalogue_loader_rejects_hardlinks_and_invalidates_cache_on_tamper() {
+        assert!(std::ptr::eq(provenance(), provenance()));
+        assert!(build_item_index(&json!({"items":[{"id":1},{"id":1}]})).is_err());
+        assert!(build_item_index(&json!({"items":[{}]})).is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("catalogue.json");
+        let payload = br#"{"items":[{"id":1,"name":"Test"}]}"#;
+        std::fs::write(&path, payload).unwrap();
+        let expected = format!("{:x}", Sha256::digest(payload));
+        let cache = Mutex::new(BTreeMap::new());
+
+        // Wait past the racy-stat window so the freshly created file is eligible for caching.
+        std::thread::sleep(std::time::Duration::from_millis(120));
+
+        // Cold load reads and caches; repeat verified load skips reading.
+        let read = verify_and_read(&path, &expected, &cache, false).unwrap();
+        assert_eq!(read.as_deref(), Some(payload.as_slice()));
+        assert!(verify_and_read(&path, &expected, &cache, true).unwrap().is_none());
+
+        // Hardlink is rejected even after caching, both in helper and public loader.
+        let link = dir.path().join("catalogue_hardlink.json");
+        std::fs::hard_link(&path, &link).unwrap();
+        assert!(verify_and_read(&path, &expected, &cache, true).is_err());
+        let load_err = load(&path).unwrap_err().to_string();
+        assert!(load_err.contains("hard link"), "unexpected error: {load_err}");
+        std::fs::remove_file(&link).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        // Hardlink create/remove bumps ctime/ChangeTime, so re-verification may re-read once;
+        // the subsequent unchanged call must hit the cache.
+        let _ = verify_and_read(&path, &expected, &cache, true).unwrap();
+        assert!(verify_and_read(&path, &expected, &cache, true).unwrap().is_none());
+
+        // In-place tamper invalidates cache and fails checksum verification.
+        std::fs::write(&path, br#"{"items":[{"id":1,"name":"Tampered!"}]}"#).unwrap();
+        let tamper_err = verify_and_read(&path, &expected, &cache, true)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            tamper_err.contains("Catalogue checksum mismatch"),
+            "unexpected error: {tamper_err}"
+        );
+        assert!(cache.lock().unwrap().is_empty());
+
+        // Same-size overwrite with preserved mtime still invalidates cache (ChangeTime/ctime bumps).
+        std::fs::write(&path, payload).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        assert!(verify_and_read(&path, &expected, &cache, false).unwrap().is_some());
+        assert!(verify_and_read(&path, &expected, &cache, true).unwrap().is_none());
+        let orig_mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let same_size_tamper = br#"{"items":[{"id":1,"name":"Evil"}]}"#;
+        assert_eq!(same_size_tamper.len(), payload.len());
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        {
+            let f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+            std::io::Write::write_all(&mut &f, same_size_tamper).unwrap();
+            f.set_modified(orig_mtime).unwrap();
+        }
+        let same_size_err = verify_and_read(&path, &expected, &cache, true)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            same_size_err.contains("Catalogue checksum mismatch"),
+            "unexpected error: {same_size_err}"
+        );
+
+        // If the pinned local catalogue exists, exercise full `load` + `EquipmentCatalogue::load`.
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("local-data/forever/catalogue.json");
+        if real.exists() {
+            let copy = dir.path().join("real_copy.json");
+            std::fs::copy(&real, &copy).unwrap();
+            assert!(load(&copy).is_ok());
+            assert!(load(&copy).is_ok());
+            assert!(EquipmentCatalogue::load(&copy).is_ok());
+
+            let copy_link = dir.path().join("real_copy_link.json");
+            std::fs::hard_link(&copy, &copy_link).unwrap();
+            assert!(load(&copy).is_err());
+            std::fs::remove_file(&copy_link).unwrap();
+            assert!(load(&copy).is_ok());
+
+            std::fs::write(&copy, b"{}").unwrap();
+            assert!(load(&copy).is_err());
+        }
+    }
 }
 
 fn proficiency_conflict(class: u64, item: &Value) -> Option<&'static str> {
@@ -2812,20 +2959,8 @@ pub struct EquipmentCatalogue {
 
 impl EquipmentCatalogue {
     pub fn load(path: &Path) -> Result<Self> {
-        static ITEMS: OnceLock<BTreeMap<u64, &'static Value>> = OnceLock::new();
         let (db, _) = load(path)?;
-        let rows = db["items"]
-            .as_array()
-            .ok_or_else(|| anyhow::anyhow!("Missing catalogue items"))?;
-        let items = ITEMS.get_or_init(|| {
-            let mut index = BTreeMap::new();
-            for row in rows {
-                if let Some(id) = row["id"].as_u64() {
-                    index.entry(id).or_insert(row);
-                }
-            }
-            index
-        });
+        let items = item_index(db)?;
         Ok(Self { db, items })
     }
 
@@ -2912,7 +3047,7 @@ impl EquipmentCatalogue {
                 "source_references":references})
             })
             .collect::<Vec<_>>();
-        let provenance: Value = serde_json::from_str(PIN)?;
+        let provenance = provenance();
         Ok(json!({"basis":basis,"catalogue_source":provenance,
             "external_item_count":records.len(),"matched_item_count":matched,
             "unmatched_item_count":records.len()-matched,"items_with_recorded_sources":with_sources,
@@ -3542,17 +3677,7 @@ pub fn review_owned(
         "Expected at most sixteen distinct item IDs"
     );
     let (db, provenance) = load(path)?;
-    let items = db["items"]
-        .as_array()
-        .ok_or_else(|| anyhow::anyhow!("Missing catalogue items"))?;
-    let catalogue: BTreeMap<_, _> = items
-        .iter()
-        .filter_map(|item| Some((item["id"].as_u64()?, item)))
-        .collect();
-    ensure!(
-        catalogue.len() == items.len(),
-        "Catalogue IDs are missing or ambiguous"
-    );
+    let catalogue = item_index(db)?;
     let matching_sets = set_name
         .as_deref()
         .filter(|_| set_id.is_none())

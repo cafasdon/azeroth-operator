@@ -57,10 +57,8 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(f.source().select(self.initial['character'])['snapshot_id'], self.first)
         skewed = f.sample(minutes=-4)
         f.save_export(skewed)
-        # Rust decoder clock-skew (+300s) lands in Wave 2A; verify Python +300s skew acceptance now.
-        with patch.object(OwnedBuildSource, '_export_snapshot', return_value=skewed):
-            self.assertTrue(refresh(self.config))
-            selected = f.source().select()
+        self.assertTrue(refresh(self.config))
+        selected = f.source().select()
         self.assertEqual(selected['snapshot']['captured_at'], skewed['captured_at'])
         self.assertEqual(selected['age_seconds'], 0)
 

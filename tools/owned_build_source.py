@@ -17,7 +17,7 @@ from tools.account_inventory import AccountInventory, account, text
 from tools.simulation_cache import private_windows_path
 from tools.sync_exports import absolute, ordinary
 
-DECODER_SHA256 = '1c92b0a7754eaabe7dce83c2b0dcad4104701e808b87e0400202566e75b781a7'
+DECODER_SHA256 = '8daf5c8ae0fcdd69b0e5b30b3b95cc199a4eccd98a8acbea06a8b15323cf08c9'
 ERROR = 'Owned character source unavailable, changed or invalid'
 
 
