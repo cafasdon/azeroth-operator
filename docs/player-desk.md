@@ -546,8 +546,22 @@ Open **Quests → Quest items in your bags** to check bag and slot numbers
 for items linked to your quest log, including ready hand-ins. Select a
 quest to check its objectives or return contact. The list uses matched
 Guide links for objectives, required items and quest supplies. It can miss
-other uses. Craft and gear material lists flag these items before you use
-them, but do not reserve quantities.
+other uses. **Craft** and **Routes → Materials for this set** reserve the
+entire saved bag quantity of each linked ingredient and exclude its bank
+stock by default. This includes ingredients of components. A reserve protects
+the saved count, not a particular copy. It cannot prevent use in game.
+
+Under **Quest supplies**, choose **Use for crafts** to count one ingredient
+on that list. **Reserve again** restores protection. The Craft list and
+gear trail keep separate choices. The vendor checklist still excludes quest
+items. The next skill-up and training recommendations skip extra demand for
+reserved items. Recipe details show usable bag quantities alongside the original game count.
+
+The shopping list and prices cover the extra supplies. Follow and Watch count
+the full quantity that must be in your bags, including the reserve. For example,
+four reserved leather plus ten for recipes gives a bag goal of fourteen.
+Copy the updated route or checklist again after a change. Reloading the
+dashboard restores the default reserves.
 
 For an open item objective, the desk checks that the saved bag count
 matches the quest counter. It uses the remaining quantity directly.
@@ -678,7 +692,7 @@ materials without merchant offers. An unpriced batch cannot win the price compar
 
 The search keeps your existing orders and selected banks. With an empty list it
 compares direct materials and learned components. It excludes extra demand for
-known quest items, missing stock data, unmet conditions, insufficient cooldown charges
+reserved quest items, missing stock data, unmet conditions, insufficient cooldown charges
 and craft limits below the quantity supported by your bags. It cannot check
 unrecorded restrictions or guarantee that a craft will award a skill point.
 

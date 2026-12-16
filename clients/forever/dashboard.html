@@ -334,7 +334,7 @@ function trailMaterials(groups,hunt){
  const banks=state.bank?bankRows(inventory,new Set(['character_bank'])):new Map();
  const shops=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)).shops;
  const makers=gearMakers(data.crafts);
- const {stock,steps,overflow}=gearParts(selected,makers,banks,state,library,L,shops);
+ const {stock,steps,overflow}=gearParts(selected,makers,banks,state,library,L,shops,questReserve(state.released));
  const signature=JSON.stringify(steps.map(s=>[s.recipe.id,s.count]));
  if(signature!==state.parts){state.parts=signature;state.done.clear()}
  const rows=[...stock.values()].filter(m=>!m.made);
@@ -344,7 +344,7 @@ function trailMaterials(groups,hunt){
  const title=unknown?'Stock unknown':missing?'Materials still needed':'All materials covered';
  return `<section id="gearMaterials"><div class="pair"><h2>Materials for this set</h2>${tag(selected.length+' / '+orders.length+' selected')}</div>
  <p>One craft per selected piece. Shared ingredients use the same bag stock. This list stays separate from Craft.</p>
- ${questUseWarning(stock)}
+ ${questUseWarning(stock,true)}
  ${orders.some(o=>!o.saved)||steps.some(s=>!s.recipe.learned)?'<p class="gold">AtlasLoot Classic v1.3.5 · Forever reference. Check materials and recipe access with your crafter before you buy.</p>':''}
  ${unresolved.length?'<p>Outside this estimate · '+unresolved.map(m=>esc(m.name)).join(' · ')+'</p>':''}
  ${orders.map(({item,recipe:r,saved})=>`<div class="pair"><div><b>${esc(item.name)}</b>
@@ -367,7 +367,7 @@ function trailMaterials(groups,hunt){
  ${missing?`<div class="craftList">${btn('Copy missing materials','copyTrailCraft')} ${btn('Open supply route','supplyOpen')}
  <textarea rows="4" readonly aria-label="Gear materials to collect">${esc(missing)}</textarea><small role="status"></small></div>`:''}
  <div class="grid">${rows.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Unknown':m.have>=m.total?'Covered':'Need '+(m.total-m.have))}</div>
- ${bar(100*(m.have||0)/m.total)}<small>${m.have==null?'Stock unknown':m.carried+' in bags'+(m.have>m.carried?' + '+(m.have-m.carried)+' from bank':'')} · ${m.total} required</small>
+ ${bar(100*(m.have||0)/m.total)}<small>${m.have==null?'Stock unknown':m.carried+' usable in bags'+(m.have>m.carried?' + '+(m.have-m.carried)+' from bank':'')} · ${m.total} required</small>
  ${m.have!=null&&m.have<m.total&&makers.has(m.id)?(state.make.has(m.id)?'<p>Cannot expand this recipe. Check for circular ingredients or a large quantity.</p>'+btn('Source directly','gearSource'+m.id):btn('Make '+m.name,'gearMake'+m.id)):''}
  ${lookup('i'+m.id,'Sources')}</article>`).join('')}</div>
  ${missing||state.avoid.size||state.vendors?supplyPanel(stock,shops,state):''}`:'<p>Include a piece to see its materials.</p>'}</section>`
@@ -4298,13 +4298,21 @@ let questBank=false;
 function activeQuestItems(){
  return questLinks(book,data.quests,library.readyQuests||[])
 }
-function questUseWarning(stock){
+const craftReleased=new Set();
+function questReserve(released){
+ const links=activeQuestItems();
+ if(released)for(const id of released)links.delete(id);
+ return links
+}
+function questUseWarning(stock,gear=false){
  const links=activeQuestItems();
  const conflicts=[...stock.values()].filter(m=>links.has(m.id));
  if(!conflicts.length)return '';
- return `<article><b class="gold">Check quest items before you craft</b>
- <p>These ingredients have quest uses. The list counts your stock without a reserve.</p>
- ${conflicts.map(m=>`<div class="pair"><span>${esc(m.name)} · ${m.total} needed</span>
+ return `<article id="questReserve"><b class="gold">Quest supplies</b>
+ <p>Keep saved bag stacks and bank stock for your quests. The list counts extra supplies separately. Check the in-game log before you release stock.</p>
+ ${conflicts.map(m=>`<div class="pair"><span>${esc(m.name)} · ${m.total} needed for crafts<br>
+ <small>${'reserved' in m?m.reserved==null?'Bag count unknown · bank excluded':m.reserved+' in bags reserved · bank excluded':'Released for this list'}</small>
+ ${btn('reserved' in m?'Use for crafts':'Reserve again',(gear?'releaseGear':'releaseCraft')+m.id)}</span>
  <div>${[...links.get(m.id)].map(([key,q])=>lookup(key,q.name+' · '+q.state)).join(' ')}</div></div>`).join('')}</article>`
 }
 function questSatchel(){
@@ -4426,22 +4434,24 @@ function journal(){
  ${t.sources.map(s=>{const pin=data.pins[s.pin];return `<p>${esc(s.label)}</p>${pin?btn('Copy pin · '+pin.zone+' '+fmt(pin.x_percent)+', '+fmt(pin.y_percent),'vendor'+s.pin):'<small>No confirmed map point</small>'}`}).join('')||'No matching source in this guide.'}</article>`).join('')}</div>
  ${q.matched?rewardChoices('q'+q.id):''}${questRecovery(q,focused.get(q))}</details>`).join('')}</section>${trip.length?`<div id="objectiveTrail">${trailPanel(trip,tripDone,tripIndex,true)}</div>`:''}`;
 }
-function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),components=null){
+function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),components=null,reserve=null){
  const stock=new Map(),steps=[],makers=new Map();
  function add(recipe,count){
   for(const m of recipe.materials){
    const total=(stock.get(m.id)?.total||0)+m.need*count;
    if(!Number.isSafeInteger(total))throw new RangeError('Batch too large');
    // Allocate against cumulative demand, including any newly expanded components.
-   let have=m.have;
-   const withdrawals=[];
-   if(have!=null)for(const row of banks.get(m.id)||[]){
+   const protectedStock=reserve?.has(m.id);
+   const reserved=protectedStock?m.have:0;
+   let have=protectedStock&&m.have!=null?0:m.have;
+   const carried=have,withdrawals=[];
+   if(!protectedStock&&have!=null)for(const row of banks.get(m.id)||[]){
     const take=Math.min(row.count,total-have);
     if(take<=0)break;
     withdrawals.push({...row,name:m.name,take});
     have+=take
    }
-   stock.set(m.id,{...m,total,made:0,carried:m.have,have,withdrawals})
+   stock.set(m.id,{...m,total,made:0,carried,have,withdrawals,...(protectedStock?{reserved}:{})})
   }
  }
  for(const r of recipes){
@@ -4495,7 +4505,7 @@ function materialPlan(recipes,orders,expand,banks=new Map(),source=new Set(),com
   }
  }catch(e){
   if(!(e instanceof RangeError))throw e;
-  return {...materialPlan(recipes,orders,false,banks),overflow:true}
+  return {...materialPlan(recipes,orders,false,banks,source,null,reserve),overflow:true}
  }
  return {stock,steps:steps.reverse()}
 }
@@ -4512,10 +4522,10 @@ function gearMakers(crafts){
  }
  return makers
 }
-function gearParts(selected,makers,banks,state,guide,level,shops){
+function gearParts(selected,makers,banks,state,guide,level,shops,reserve=null){
  const orders=new Map(selected.map(r=>[r.id,1]));
  const build=ids=>materialPlan(selected,orders,true,banks,new Set(),new Map(
-  [...ids].filter(id=>makers.has(id)).map(id=>[id,makers.get(id)])));
+  [...ids].filter(id=>makers.has(id)).map(id=>[id,makers.get(id)])),reserve);
  const chosen=new Set(state.make);
  let plan=build(chosen);
  if(!state.fill||plan.overflow)return plan;
@@ -4544,7 +4554,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   const need=m.total-m.have-m.made;
   if(need<=0||collected.has(m.id))continue;
   // Follow compares the live bag total after withdrawals, not the saved shortfall.
-  const item={id:m.id,name:m.name,need,goal:m.total-m.made};
+  const item={id:m.id,name:m.name,need,goal:m.total-m.made+(m.reserved||0)};
   remaining.set(m.id,item);
   const saved=shops[m.id];
   let avoided=false,minLevel=Infinity,eligible=false;
@@ -4757,12 +4767,13 @@ function updateAuction(box,act){
 }
 function bagListCode(stock){
  const keys=[],seen=new Set();
- for(const {id,total,made} of stock.values()){
+ for(const {id,total,made,reserved=0} of stock.values()){
   if(!Number.isInteger(id)||id<1||id>4294967295||seen.has(id)||
      !Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(made)||made<0)return '';
   seen.add(id);
   // Count everything needed before crafting, including stock planned from banks.
-  const goal=total-made;
+  if(!Number.isSafeInteger(reserved)||reserved<0)return '';
+  const goal=Math.max(0,total-made)+reserved;
   if(goal<=0)continue;
   if(goal>9999999||keys.length>=256)return '';
   keys.push('B'+id+':'+goal)
@@ -4773,7 +4784,7 @@ function bagListPanel(stock){
  const code=bagListCode(stock);
  if(!code)return stock.size?'<small>No bag checklist available. Check quantities and the 256-item limit.</small>':'';
  return `<article class="routeBook" data-format="AC1"><h3>Live bag checklist</h3>
- <p>Includes items without map points and planned withdrawals. Counts full quantities before crafting, even for checked stops. Excludes output you plan to make.</p>
+ <p>Includes reserved bag quantities, items without map points and planned withdrawals. Counts full quantities before crafting, even for checked stops. Excludes output you plan to make.</p>
  <div class="tools"><button type="button" class="go" data-act="routeBook">Copy bag checklist · ${code.split(';')[1]} ${code.startsWith('AC1;1;')?'item':'items'}</button>
  <small role="status"></small></div>
  <small>Azeroth → Route book → Load → Watch. Replaces the current route. No TomTom needed. Requires add-on 0.84 or later.</small>
@@ -4876,7 +4887,7 @@ function craftLimitConflict(r,count){
 }
 function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attempts,level){
  const recipes=[...c.recipes,...(c.components||[])];
- const base=materialPlan(recipes,orders,expand,banks,source);
+ const base=materialPlan(recipes,orders,expand,banks,source,null,protectedItems);
  const candidates=c.recipes.filter(r=>skillDifficulty(r)>=0&&skillDifficulty(r)<=level);
  const state={checked:0,valid:0,protected:0,blocked:0,unknown:0,best:{}};
  const shortage=m=>m?Math.max(0,m.total-m.have-m.made):0;
@@ -4894,7 +4905,7 @@ function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attem
   state.checked++;
   const next=new Map(orders);
   for(const [r,n] of add)next.set(r.id,(next.get(r.id)||0)+n);
-  const plan=materialPlan(recipes,next,parts,banks,source);
+  const plan=materialPlan(recipes,next,parts,banks,source,null,protectedItems);
   if(plan.overflow){state.unknown++;return}
   const row={add,parts,ranks:[0,0,0],missing:[],units:0,withdraw:0,make:0};
   for(const [r,n] of add)row.ranks[skillDifficulty(r)]+=n;
@@ -4936,9 +4947,9 @@ function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attem
  }
  return {state,trials:trials()}
 }
-function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false){
+function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false,protectedItems=new Set()){
  const recipes=[...c.recipes,...(c.components||[])];
- const base=materialPlan(recipes,orders,expand,banks,source);
+ const base=materialPlan(recipes,orders,expand,banks,source,null,protectedItems);
  const choices=[];
  const need=m=>m?Math.max(0,m.total-m.have-m.made):0;
  const pulls=m=>m?m.have-m.carried:0;
@@ -4953,8 +4964,9 @@ function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false
   const modes=orders.size||expand?[expand]:[false,true];
   const trials=[];
   for(const parts of modes){
-   const plan=materialPlan(recipes,next,parts,banks,source);
-   if(plan.overflow||[...plan.stock.values()].some(m=>m.have==null))continue;
+   const plan=materialPlan(recipes,next,parts,banks,source,null,protectedItems);
+   if(plan.overflow||[...plan.stock.values()].some(m=>m.have==null||
+     protectedItems.has(m.id)&&m.total>(base.stock.get(m.id)?.total||0)))continue;
    const missing=[],withdraw=[],blocked=[],limits=[],make=[];
    for(const m of plan.stock.values()){
     const old=base.stock.get(m.id);
@@ -5029,7 +5041,7 @@ function trainingPanel(){
  <label>Extra crafts <select data-attempts>${opts(Array.from({length:20},(_,i)=>[i+1,i+1]),5)}</select></label>
  <label>Recipes <select data-difficulty><option value="0">Optimal only</option><option value="1">Optimal or medium</option><option value="2">All skill colours</option></select></label>
  <button type="button" class="go" data-train>Compare batches</button></div>
- <p>Try one recipe or a mix of two. Keep the current list and bank choices. Exclude extra demand for known quest items.</p>
+ <p>Try one recipe or a mix of two. Keep the current list and bank choices. Exclude extra demand for reserved quest items.</p>
  <small>Counts are crafts, not guaranteed points. Difficulty can change after each craft. Check tools and the profession window before you spend.</small>
  <div data-training-results></div></article>`
 }
@@ -5047,7 +5059,7 @@ function bindTraining(panel){
  button.onclick=()=>{
   const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000));
   const {state,trials}=trainingSearch(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,
-   manualPrices,activeQuestItems(),Number(count.value),Number(level.value));
+   manualPrices,questReserve(craftReleased),Number(count.value),Number(level.value));
   button.disabled=true;
   out.innerHTML='<p role="status">Checking materials…</p><button type="button">Stop comparison</button>';
   const stop=out.querySelector('button');
@@ -5098,7 +5110,7 @@ function skillPanel(c){
  if(!c.recipes.length)return '';
  const rank=c.rank;
  if(rank&&rank.rank>=rank.max_rank)return '<article><h3>Skill cap reached</h3><p>Check the profession trainer before you spend materials for skill gains.</p></article>';
- const options=skillOptions(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,manualPrices,preferCost);
+ const options=skillOptions(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,manualPrices,preferCost,questReserve(craftReleased));
  const list=items=>items.map(x=>x.count+' × '+esc(x.name)).join(' · ');
  const row=({recipe:r,parts,missing,withdraw,make,blocked,limits,tier,cost})=>`<article>
  <div class="pair"><b>${esc(r.name)}</b>${tag(r.relative_difficulty)}</div>
@@ -5121,7 +5133,7 @@ function skillPanel(c){
 }
 function currentMaterials(){
  const c=data.crafts;
- return materialPlan([...c.recipes,...(c.components||[])],basket,makeParts,bankRows(inventory,useBanks),sourceParts)
+ return materialPlan([...c.recipes,...(c.components||[])],basket,makeParts,bankRows(inventory,useBanks),sourceParts,null,questReserve(craftReleased))
 }
 function partStep({recipe:r,count},stock){
  const output=stock.get(r.output_item_id),cd=r.cooldown;
@@ -5134,19 +5146,27 @@ function partStep({recipe:r,count},stock){
  ${blocked?`<p class="gold">Check cooldown · ${batch} craft${batch===1?'':'s'} planned${cd.charges!=null?' · '+cd.charges+(cd.charges===1?' charge':' charges')+' saved':''}${cd.remaining_seconds?' · '+fmt(cd.remaining_seconds)+'s left at capture':''}</p>`:''}
  ${btn('Source this part instead','sourcePart'+output.id)} ${lookup('i'+output.id,'Item guide')}</article></li>`
 }
+function recipePreview(r,reserve){
+ if(!r.materials.some(m=>reserve.has(m.id)))return r;
+ const materials=r.materials.map(m=>reserve.has(m.id)?{...m,reserved:m.have,have:m.have==null?null:0}:m);
+ return {...r,materials,protectedStock:true,crafts_from_bags:materials.some(m=>m.have===0)?0:null}
+}
 function workshop(){
  const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)),{stock,steps,overflow}=currentMaterials();
- const opened=c.recipes.find(r=>r.opened);
+ const reserve=questReserve(craftReleased);
+ const previews=c.recipes.map(r=>recipePreview(r,reserve));
+ const opened=previews.find(r=>r.opened);
  const missing=[...stock.values()].filter(m=>m.have!=null&&m.total>m.have+m.made)
   .map(m=>(m.total-m.have-m.made)+' × '+m.name+' (#'+m.id+')').join('\n');
  const material=(m,n)=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.have==null?'Stock unknown':m.have>=n?m.withdrawals?.length?'After withdrawal':'In bags':'Need '+(n-m.have))}</div>
- <small>${fmt(m.withdrawals?.length?m.carried:m.have)} in bags${m.withdrawals?.length?' · '+fmt(m.have-m.carried)+' from bank':''} · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
+ <small>${fmt(m.withdrawals?.length?m.carried:m.have)} usable in bags${'reserved' in m?' · Quest reserve · '+fmt(m.reserved):''}${m.withdrawals?.length?' · '+fmt(m.have-m.carried)+' from bank':''} · ${fmt(n)} required</small>${bar(100*m.have/n,m.have>=n?'var(--mint)':'var(--gold)')}
  <p>${esc(m.sources.join(' / ')||'No source recorded')}</p>${lookup('i'+m.id)}</article>`;
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  <p>${esc(c.limits.join(' '))}</p>
  ${opened?`<article id="openRecipe"><div class="label">Open in the last capture</div>
  <h3>${esc(opened.name)} · #${opened.id}</h3>
  <p>${opened.crafts_from_bags==null?'Check bag quantities in game':'Bag materials cover '+fmt(opened.crafts_from_bags)+' crafts'}. ${opened.ready===false?'Blocked in save.':'Check tools and cooldowns in game.'}</p>
+ ${opened.protectedStock?'<p class="gold">Quest materials reserved. Add the recipe to your list to review them.</p>':''}
  ${opened.unmet.length?`<p class="gold">Missing · ${opened.unmet.map(esc).join(' · ')}</p>`:''}
  <div class="tools">${[1,5,10,20].map(n=>btn('Plan at least '+n,'openBatch'+n,'go')).join('')}</div>
  <small>Number of crafts. Keeps larger quantities and other recipes on your list.</small></article>`:''}
@@ -5169,8 +5189,8 @@ function workshop(){
  <div class="grid">${[...stock.values()].filter(m=>!m.made).map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
  ${basket.size?supplyPanel(stock,c.shops):''}
  <section><h2>Recipes · ${c.recipes.length}</h2>
- ${c.recipes.map(r=>`<details><summary>${esc(r.name)} ${tag(r.ready?'Ready':r.ready===false?'Blocked':'Check in game')} ${r.can_skill_up?tag(r.relative_difficulty==='trivial'||r.skill_ups_reported===0?'Check skill chance':'Skill chance'):''}</summary>
- <p>Materials for ${fmt(r.crafts_from_bags)} crafts · Game reported ${fmt(r.reported_craftable_count)}${r.cooldown?.remaining_seconds?' · Cooldown '+fmt(r.cooldown.remaining_seconds)+'s':''}</p>
+ ${previews.map(r=>`<details><summary>${esc(r.name)} ${tag(r.protectedStock?'Quest reserve':r.ready?'Ready':r.ready===false?'Blocked':'Check in game')} ${r.can_skill_up?tag(r.relative_difficulty==='trivial'||r.skill_ups_reported===0?'Check skill chance':'Skill chance'):''}</summary>
+ <p>Materials for ${fmt(r.crafts_from_bags)} crafts · Game reported ${fmt(r.reported_craftable_count)} before reserves${r.cooldown?.remaining_seconds?' · Cooldown '+fmt(r.cooldown.remaining_seconds)+'s':''}</p>
  <div class="grid">${r.materials.map(m=>material(m,m.need)).join('')}</div>${btn('Add to list','more'+r.id)}</details>`).join('')}</section>
  <section><h2>What can I use this for?</h2>${c.uses.map(m=>`<details><summary>${esc(m.name)} · ${fmt(m.have)} in bags</summary><p>${esc(m.recipes.join(' · '))}</p></details>`).join('')}</section>`;
 }
@@ -5489,7 +5509,7 @@ function detail(){
  ${reading[0]==='i'?bankDetail(allBanks.get(Number(reading.slice(1)))):''}
  ${reading[0]==='i'&&library.bags?`<p>${fmt(r.count||0)} in bags${r.price!=null?' · Saved sale price '+fmt(r.price)+' copper each':''}</p>`:''}
  ${active.length?`<article><b class="gold">${reading[0]==='i'?'Check these quests before you sell':'In your quest log'}</b>${active.map(recordButton).join('')}</article>`:''}
- ${required?`<p class="mint">Craft list · ${required} needed${demand.withdrawals.length?' · '+(demand.have-demand.carried)+' from bank':''}${demand.made?' · '+demand.made+' planned from crafts':''}${demand.have!=null?' · '+Math.max(0,required-demand.have-demand.made)+' missing':''}</p>`:''}
+ ${required?`<p class="mint">Craft list · ${required} needed${demand.reserved?' · '+demand.reserved+' reserved for quests':''}${demand.withdrawals.length?' · '+(demand.have-demand.carried)+' from bank':''}${demand.made?' · '+demand.made+' planned from crafts':''}${demand.have!=null?' · '+Math.max(0,required-demand.have-demand.made)+' missing':''}</p>`:''}
  ${reading[0]==='i'?targetButton(Number(reading.slice(1)))+recipeActions(Number(reading.slice(1))):''}
  ${used?`<article><b>Used in ${esc(data.crafts.profession_name||'saved recipes')}</b><p>${esc(used.recipes.join(' · '))}</p>${btn('Plan crafts','tab6')}</article>`:''}
  ${spot?`<article><h3>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}</h3><p>One reference position. Check the map and phase.</p>${pin}</article>`:['n','o'].includes(reading[0])?'<p>No verified map point.</p>':''}
@@ -5894,6 +5914,13 @@ document.addEventListener('click',e=>{
   else if(!state.skip.delete(n))state.skip.add(n);
   render();$('gearMaterials').scrollIntoView();return
  }
+ if(act.startsWith('releaseCraft')||act.startsWith('releaseGear')){
+  const state=act.startsWith('releaseGear')?gearTrail.hunt.supplies:null;
+  const released=state?(state.released??=new Set()):craftReleased;
+  if(!released.delete(n))released.add(n);
+  if(state){state.done.clear();state.avoid.clear()}else resetSupplies();
+  render();$('questReserve')?.scrollIntoView({block:'center'});return
+ }
  if(act==='supplyOpen'){$('supplyPath').scrollIntoView();return}
  if(act==='include_character_bank'||act==='include_account_bank'){
   const kind=act.slice(8);
@@ -5999,13 +6026,13 @@ document.addEventListener('click',e=>{
  }
  if(act==='parts'||act==='clearlist')resetSupplies();
  if(act==='parts')makeParts=!makeParts;
- if(act==='clearlist'){basket.clear();makeParts=false;sourceParts.clear()}
+ if(act==='clearlist'){basket.clear();makeParts=false;sourceParts.clear();craftReleased.clear()}
  if(act.startsWith('more')||act.startsWith('less')||act==='addrecipe'){
   resetSupplies();
   const id=act==='addrecipe'?Number($('recipe').value):n;
   const count=(basket.get(id)||0)+(act.startsWith('less')?-1:1);
   if(count>0)basket.set(id,count);else basket.delete(id);
-  if(!basket.size)sourceParts.clear();
+  if(!basket.size){sourceParts.clear();craftReleased.clear()}
   render();$('recipe').value=id;$('recipe').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}

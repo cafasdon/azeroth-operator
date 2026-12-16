@@ -410,6 +410,58 @@ class MaterialPlanTests(unittest.TestCase):
             return {steps:p.steps.map(x=>[x.recipe.id,x.count]),stock:Object.fromEntries(p.stock)}
         })()''', dict(recipes=recipes,orders=orders,expand=expand,banks=banks,source=source))
 
+    def test_recipe_preview_separates_raw_game_counts_from_reserved_stock(self):
+        recipe=dict(self.recipe(1,100,[(10,1,4),(11,1,2)]),crafts_from_bags=2,reported_craftable_count=2)
+        held,free=js('recipePreview','workshop',
+                     '[recipePreview(d,new Set([10])),recipePreview(d,new Set())]',recipe)
+        self.assertEqual(held['crafts_from_bags'],0)
+        self.assertEqual(held['reported_craftable_count'],2)
+        self.assertEqual(held['materials'][0]['reserved'],4)
+        self.assertEqual([m['have'] for m in held['materials']],[0,2])
+        self.assertEqual(free,recipe)
+
+    def test_skill_choice_skips_extra_demand_for_reserved_materials(self):
+        recipe=dict(self.recipe(1,100,[(10,1,4)]),can_skill_up=True,relative_difficulty='optimal')
+        result=js('materialPlan','workshop',"""[new Set([10]),new Set()].map(keep=>
+           skillOptions(d,new Map(),false,new Map(),new Set(),new Map(),false,keep).map(r=>r.recipe.id))""",
+                  dict(recipes=[recipe]))
+        self.assertEqual(result,[[],[1]])
+
+    def test_quest_reserve_covers_shared_ingredients_and_live_counts(self):
+        recipes=[self.recipe(1,100,[(10,3,4),(11,1,0)]),
+                 self.recipe(2,11,[(10,2,4)])]
+        result=js('materialPlan','workshop',"""(()=>{
+          const banks=new Map([[10,[{count:4}]]]),orders=new Map([[1,1]]);
+          const guide={records:{i10:{links:{'Buy from':['n1']}},n1:{name:'Shop',spot:['A',1,5,5,'pin']}}};
+          const keep=new Set([10]);
+          const stock=materialPlan(d,orders,true,banks,new Set(),null,keep).stock;
+          const route=supplyRoute(stock,guide,22);
+          const released=materialPlan(d,orders,true,banks).stock;
+          const gear=gearParts([d[0]],new Map([[11,d[1]]]),banks,{make:new Set([11])},guide,22,{},keep);
+          const bill=shoppingCost(stock,{},new Map([[10,12]]));
+          return [stock.get(10),route.steps[0].items[0].need,routeBookCode(route.steps,'supply'),
+                  bagListCode(stock),released.get(10),gear.stock.get(10),bill.total]
+        })()""",recipes)
+        row,need,code,checklist,released,gear,cost=result
+        self.assertEqual(row,gear)
+        self.assertEqual((row['reserved'],row['have'],row['withdrawals']),(4,0,[]))
+        self.assertEqual((need,cost),(5,60))
+        self.assertIn('B10:9',code)
+        self.assertEqual(checklist,'AC1;1;B10:9;END')
+        self.assertEqual((released['have'],released['withdrawals'][0]['take']),(5,1))
+
+    def test_reserved_component_overproduction_and_unknown_inventory(self):
+        recipes=[self.recipe(1,100,[(10,1,3)]),self.recipe(2,10,[(12,2,0)],4)]
+        result=js('materialPlan','workshop',"""(()=>{
+          const plan=()=>materialPlan(d,new Map([[1,1]]),true,new Map(),new Set(),null,new Set([10]));
+          const known=plan();
+          d[0].materials[0].have=null;
+          const unknown=plan();
+          return [bagListCode(known.stock),known.steps[0].count,bagListCode(unknown.stock),
+                  unknown.stock.get(10).have]
+        })()""",recipes)
+        self.assertEqual(result,['AC1;2;B10:3+B12:2;END',1,'',None])
+
     def test_source_one_part_keeps_other_crafts_and_shared_stock(self):
         recipes=[self.recipe(1,100,[(10,3,1),(11,4,0)]),
                  self.recipe(2,10,[(12,3,1)]),self.recipe(3,11,[(12,1,1)],2)]
