@@ -1700,17 +1700,24 @@ function* instanceOutfits(priority,f,t,groups,bags,required=null,limit=80000){
  const rows=[];
  for(const group of groups){
   const pool=[...bags,...group.items];
-  if(required&&!pool.some(x=>x.id===required.id&&x.slot===required.slot))continue;
-  const result=yield* armOutfits(priority,f,t,pool,required,limit);
-  if(result.error)return {error:result.error};
-  if(result.best)rows.push({...group,budgets:result.budgets})
+  const matches=x=>x.id===required.id&&x.slot===required.slot;
+  const canDrop=!required||pool.some(matches);
+  if(!canDrop&&!group.rewards?.some(matches))continue;
+  const drops=canDrop?yield* armOutfits(priority,f,t,pool,required,limit):{budgets:[]};
+  if(drops.error)return {error:drops.error};
+  const combined=group.rewards?.length?
+   yield* armOutfits(priority,f,t,[...pool,...group.rewards],required,limit):drops;
+  if(combined.error)return {error:combined.error};
+  if(combined.best)rows.push({...group,budgets:combined.budgets,dropBudgets:drops.budgets})
  }
  return {base:base.best,rows}
 }
-function rankInstances(report,limit){
+function rankInstances(report,limit,includeRewards=true){
  return report.rows.flatMap(group=>{
-  const best=group.budgets.findLast(b=>b.cost<=limit);
-  return best&&best.row.dps>report.base.dps?[{...group,...best,gain:best.row.dps-report.base.dps}]:[]
+  const drop=group.dropBudgets.findLast(b=>b.cost<=limit);
+  const best=includeRewards?group.budgets.findLast(b=>b.cost<=limit):drop;
+  return best&&best.row.dps>report.base.dps?[{...group,...best,gain:best.row.dps-report.base.dps,
+    dropDps:drop?.row.dps}]:[]
  }).sort((a,b)=>b.gain-a.gain||a.cost-b.cost||a.name.localeCompare(b.name))
 }
 function armPairSearch(priority,f,t,rows,focus=null){
@@ -3154,6 +3161,7 @@ function outfitSourceText(x){
 function outfitActivities(targets,quick=false){
  const rows=Object.entries(activityNames).map(([kind,name])=>{
   const count=new Set(targets.filter(x=>x.sources.some(s=>s.kind===kind)).map(x=>x.id)).size;
+  if(!count&&kind==='quest'&&data.lab?.questPreviews?.length)return `<label><input type="checkbox" data-activity="quest" ${excludedActivities.has(kind)?'':'checked'}> Quests · dungeon previews</label>`;
   if(!count&&!excludedActivities.has(kind))return '';
   return `<label><input type="checkbox" data-activity="${kind}" ${excludedActivities.has(kind)?'':'checked'}> ${name} · ${count}</label>`
  });
@@ -3610,31 +3618,46 @@ function skipTargetButton(x,pinned){
 function showInstances(output,report,current){
  if(report.error){output.textContent=report.error;return}
  const {base,rows}=report;
- if(!rows.length){output.textContent='No matching instance drops. Check Drops, slot locks, pinned items and Guide coverage.';return}
- const max=Math.max(1,...rows.map(g=>g.budgets.at(-1).cost));
+ if(!rows.length){output.textContent='No matching instance gear. Check activities, slot locks, pinned items and Guide coverage.';return}
+ const max=Math.max(1,...rows.flatMap(g=>[g.budgets.at(-1).cost,g.dropBudgets.at(-1)?.cost||0]));
  output.innerHTML=`<h3>Which dungeon or raid next?</h3>
  <p>Equipped · ${fmt(current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
- <p>Potential gain over your best bag setup if you collect every listed drop. Shortlisted gear only. Same fight and talents. Check entry, group needs and drop rates in game.</p>
- <label>New drops per instance <select data-drop-limit>${Array.from({length:max},(_,i)=>`<option value="${i+1}" ${i+1===max?'selected':''}>Up to ${i+1}</option>`).join('')}</select></label>
+ <p>Potential gain over your best bag setup if you obtain the listed items. Shortlisted gear only. Same fight and talents. Check entry, group needs and drop rates in game.</p>
+ ${rows.some(g=>g.rewards?.length)?`<label><input type="checkbox" data-include-rewards checked> Include potential quest rewards</label>
+ <p><small>Each reward counts as one new item. Check quest access, costs and turn-ins. The hunt route tracks drops only.</small></p>`:''}
+ <label>New items per instance <select data-drop-limit>${Array.from({length:max},(_,i)=>`<option value="${i+1}" ${i+1===max?'selected':''}>Up to ${i+1}</option>`).join('')}</select></label>
  <div data-instance-list></div>`;
  const limit=output.querySelector('[data-drop-limit]'),list=output.querySelector('[data-instance-list]');
+ const include=output.querySelector('[data-include-rewards]');
  const prep=new Map();
  function draw(){
   for(const node of list.querySelectorAll('[data-prep]')){
    prep.set(node.dataset.prep,{node,open:node.closest('[data-instance]').open})
   }
-  const ranked=rankInstances(report,Number(limit.value));
-  list.innerHTML=`<p>${ranked.length} of ${rows.length} instances improve DPS within this limit.</p>`+ranked.map(({area,name,entrances,row,cost,gain},i)=>{
-   const drops=row.set.items.filter(x=>x.bag==null),bags=row.set.items.filter(x=>x.bag!=null);
+  const active=include?.checked?rows:rows.filter(g=>g.items.length&&g.dropBudgets.length);
+  if(!active.length){
+   list.textContent='No matching drops. Include potential quest rewards or change your gear filters.';return
+  }
+  const ranked=rankInstances({...report,rows:active},Number(limit.value),!!include?.checked);
+  list.innerHTML=`<p>${ranked.length} of ${active.length} instances improve DPS within this limit.</p>`+ranked.map(({area,name,entrances,row,dropDps,gain},i)=>{
+   const drops=row.set.items.filter(x=>x.bag==null&&!x.quest),bags=row.set.items.filter(x=>x.bag!=null);
+   const quests=row.set.items.filter(x=>x.quest);
+   const labels=[drops.length?drops.length+(drops.length===1?' drop':' drops'):'',
+    quests.length?quests.length+(quests.length===1?' quest reward':' quest rewards'):''].filter(Boolean);
    const hunt=drops.map(({id,name})=>({id,name}));
-   return `<details data-instance="${i}" ${i?'':'open'}><summary style="--gain:${100*gain/ranked[0].gain}%">${i+1}. ${esc(name)} · ${difference(gain)} DPS · ${cost} ${cost===1?'drop':'drops'}</summary>
+   return `<details data-instance="${i}" ${i?'':'open'}><summary style="--gain:${100*gain/ranked[0].gain}%">${i+1}. ${esc(name)} · ${difference(gain)} DPS · ${labels.join(' + ')}</summary>
    <p class="mint">${fmt(row.dps)} DPS with these changes</p>
+   ${quests.length&&dropDps!=null?`<p>Without quest rewards · ${fmt(dropDps)} DPS · ${difference(row.dps-dropDps)} DPS from including rewards</p>`:''}
+   ${quests.map(x=>`<div class="pair"><span>${esc(names[x.slot])} · <b>${esc(x.name)}</b><br>
+    <small>Quest · ${esc(book['q'+x.quest].name)}${x.questLevel>0?' · Level '+x.questLevel:''}</small></span>${lookup('i'+x.id,'Inspect')}</div>
+    ${book['q'+x.quest].text&&!book['q'+x.quest].state?`<p>${esc(book['q'+x.quest].text)}</p>`:''}
+    ${questSteps('q'+x.quest,area)}`).join('')}
    ${drops.map(x=>`<div class="pair"><span>${esc(names[x.slot])} · <b>${esc(x.name)}</b><br><small>${esc([...new Set(x.sources.map(s=>s.npc||s.detail.otherName).filter(Boolean).map(n=>n==='Trash'?'Non-boss enemies':n))].join(' / ')||name)}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`).join('')}
    ${bags.map(x=>`<p>From bags · ${esc(names[x.slot])} · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
    ${instanceJournal(area,entrances)}
    ${entrances.map(({key,spot})=>`<p>Entrance · ${esc(spot[0])} ${fmt(spot[2])}, ${fmt(spot[3])}</p>
    ${btn('Copy entrance','vendorGate'+key)}
-   ${routeBook([{name:'Entrance '+name,spot,items:hunt}],'hunt')}`).join('')}</details>`
+   ${hunt.length?routeBook([{name:'Entrance '+name,spot,items:hunt}],'hunt'):routeBook([{name:'Entrance '+name,spot}])}`).join('')}</details>`
   }).join('')
   for(const node of list.querySelectorAll('[data-prep]')){
    const saved=prep.get(node.dataset.prep);
@@ -3643,9 +3666,10 @@ function showInstances(output,report,current){
    node.replaceWith(saved.node)
   }
  }
+ if(include)include.onchange=draw;
  limit.onchange=draw;draw()
 }
-function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
+function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags,previews){
  const skips=panel.querySelector('[data-skipped]');
  const prefs={manual:new Map(),history:new Map(),share:90};
  let budget=Infinity;
@@ -3709,13 +3733,15 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   comparison=null;
   const required=pin?.checked?selected:null;
   prefs.pinned=required?.id;
-  if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
+  if(required&&!dungeons&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
    output.textContent='Selected item unavailable. Check mapped upgrades, skipped items, sources, bag exclusions and shared quest rewards.';return
   }
   const profiles=[];
   const cap=Number(panel.dataset.retestLimit??Infinity);
   delete panel.dataset.retestLimit;
-  const job=active=dungeons?instanceOutfits(priority,f,t,instanceGroups(items,library,L,inventory.character_bank),
+  const groups=dungeons&&withInstanceRewards(instanceGroups(items,library,L,inventory.character_bank),
+    excludedActivities.has('quest')?[]:previews,library,L,armSkipped);
+  const job=active=dungeons?instanceOutfits(priority,f,t,groups,
     items.filter(x=>x.bag!=null),required):armOutfits(priority,f,t,items,required,80000,profiles);
   activityState();
   for(const button of skips.querySelectorAll('button'))button.disabled=true;
@@ -3905,7 +3931,7 @@ function armResults(box,lab,priority,f,t,saved){
  ${invalid.length?'<p>'+invalid.length+' excluded for invalid mana, power or regeneration.</p>':''}
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
- ${targets.length||lab.bags.options.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
+ ${targets.length||lab.bags.options.length||lab.questPreviews?.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
  <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
  <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
  <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
@@ -3913,7 +3939,7 @@ function armResults(box,lab,priority,f,t,saved){
  <div class="tools"><label><input type="checkbox" data-bags-only> Bags only</label><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${selected?'<label><input type="checkbox" data-pin-swap> Include '+esc(selected.name)+'</label>':''}
  <button type="button" class="go">Find best outfit</button>
- <button type="button" data-instances title="Compare drops from one dungeon or raid at a time against your best bag setup">Compare dungeons</button></div>
+ <button type="button" data-instances title="Compare drops and potential quest rewards from one dungeon or raid against your best bag setup">Compare dungeons</button></div>
  <div data-filter-status role="status"></div><div data-skipped></div><div data-outfit-results aria-live="polite"></div></article>`:''}
  ${rows.length>1?`<article id="armPairs"><h3>Two upgrades together</h3>
  <small>Test different slots with the same fight settings. Excludes duplicate items, shared limits and shared quest rewards. Shows up to five pairs.</small>
@@ -3922,7 +3948,7 @@ function armResults(box,lab,priority,f,t,saved){
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
  ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
  ${absencePanel(priority,f,t,leaders)}${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
- if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,selected,lab.bags.options);
+ if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,selected,lab.bags.options,lab.questPreviews);
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
 let lastSpellRun;
@@ -4557,7 +4583,7 @@ function questApproach(key,guide,level){
  }
  return leads
 }
-function questSteps(key){
+function questSteps(key,shownArea=null){
  const {path,warning,group,options}=questPath(key,book);
  const first=path[0],q=book[first];
  if(!q)return '<p>No matching quest in the Guide.</p>';
@@ -4583,6 +4609,8 @@ function questSteps(key){
    const r=book[k],s=r.spot;
    if(r.skipContact)return '<p>Check faction access before you visit '+esc(r.name)+'.</p>';
    const approaches=questApproach(k,library,L);
+   if(approaches.length&&approaches.every(a=>a.gate.area===shownArea&&!a.npc))
+    return `<p>${lookup(k,r.name)} · Inside ${esc(approaches[0].gate.name)}. Use the entrance below.</p>`;
    if(approaches.length)return `<p>${lookup(k,r.name)}</p>`+approaches.map(({gateKey,gate,npc})=>
     `<p>${npc?'Possible drop · '+esc(npc)+' · ':''}${esc(gate.name)} · Outdoor entrance in ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
      ${btn('Copy entrance','vendorGate'+gateKey)}`).join('');
@@ -4599,7 +4627,7 @@ function rewardPaths(record){
  if(!quests?.length)return '';
  return `<details open><summary>Possible reward · ${quests.length} ${quests.length===1?'quest':'quests'}</summary>
  <p>Check reward choices, faction and class in game. Earlier quests outside the saved log may already be complete.</p>
- ${quests.map(questSteps).join('')}</details>`
+ ${quests.map(k=>questSteps(k)).join('')}</details>`
 }
 function rewardChoices(key){
  const items=book[key]?.links?.['Possible rewards'];
@@ -5026,7 +5054,9 @@ function instancePrep(guide,area,chosen){
   const reason=q.state|| (q.completedConflict?'Check completed quest #'+q.completedConflict:q.introduction?'Optional introduction · check first':earlier?'Check earlier quests':q.checkRequirements?'Check requirements':
    contact?.skipContact?'Check faction':!contact?.spot?.[4]?'Check start in Guide':'Possible pickup');
   const pickup=reason==='Possible pickup';
-  rows.push({key,q,reason,pickup,contact});
+  const inside=!q.state&&!earlier&&!q.introduction&&!q.checkRequirements&&!q.completedConflict&&
+   !contact?.skipContact&&contact?.instance===Number(area);
+  rows.push({key,q,reason,pickup,contact,inside});
   if(!pickup||!chosen.has(key))continue;
   const id=contacts[0];
   if(!stops.has(id))stops.set(id,{name:contact.name,spot:contact.spot,quests:[]});
@@ -5035,6 +5065,32 @@ function instancePrep(guide,area,chosen){
  rows.sort((a,b)=>Number(!!b.q.state)-Number(!!a.q.state)||Number(b.pickup)-Number(a.pickup)||
   (a.q.level||0)-(b.q.level||0)||a.q.name.localeCompare(b.q.name));
  return {rows,steps:[...stops.values()]}
+}
+function withInstanceRewards(groups,previews,guide,level,skipped){
+ const byQuest=new Map();
+ for(const {options} of previews||[])for(const item of options){
+  if(skipped.has(item.id)||item.level>level||guide.records['i'+item.id]?.name!==item.name)continue;
+  const key='q'+item.quest;
+  if(!byQuest.has(key))byQuest.set(key,[]);
+  byQuest.get(key).push({...item,questIds:[item.quest]})
+ }
+ if(!byQuest.size)return groups;
+ const byArea=new Map(groups.map(g=>[g.area,g]));
+ for(const id of Object.keys(guide.instanceQuests||{})){
+  const area=Number(id),rewards=[];
+  for(const {key,q,pickup,inside} of instancePrep(guide,area,new Set()).rows){
+   if(!byQuest.has(key)||q.completedConflict||q.level>level||
+      (q.state!=='In log'&&!pickup&&!inside))continue;
+   rewards.push(...byQuest.get(key))
+  }
+  if(!rewards.length)continue;
+  const entrances=Object.entries(guide.entrances||{}).filter(([,g])=>g.area===area&&g.spot?.[4])
+   .map(([key,g])=>({key,...g}));
+  if(!entrances.length)continue;
+  const group=byArea.get(area)||{area,name:entrances[0].name,items:[],entrances};
+  byArea.set(area,{...group,rewards})
+ }
+ return [...byArea.values()]
 }
 function instanceTrip(area,chosen,gate){
  const {steps}=instancePrep(library,area,chosen);

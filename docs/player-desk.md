@@ -281,9 +281,18 @@ In **Sim → Best spell outfit**, select **Compare dungeons**. Leave **Drops**
 enabled and **Bags only** off. The comparison checks one dungeon or raid at
 a time. It uses the same spells, talents and fight as the outfit search.
 The baseline includes the best eligible bag swaps. The ranking shows the
-additional DPS if you obtain all the listed drops. Change **New drops per
+additional DPS if you obtain all the listed items. Change **New items per
 instance** to rerank under a smaller limit. An included item restricts the
 search to compatible sets. Only gains over the unrestricted bag setup appear.
+
+**Include potential quest rewards** compares complete outfits with and
+without the rewards. Each reward takes one item from the limit. A quest can
+supply only one choice. A matching dungeon quest must be in progress or
+have a mapped pickup or a known contact inside the instance. Clear **Quests**
+in activity filters to omit previews. Completion, access, materials and
+costs still need an in-game check. A hand-in may require another trip.
+The hunt code lists drops only. A reward-only result gives a manual entrance
+route. See **Dungeon quests** for separate pickups.
 
 The shortlist needs matching Guide item names, source area IDs and
 instance names with mapped entrances. Personal bank matches stay out of

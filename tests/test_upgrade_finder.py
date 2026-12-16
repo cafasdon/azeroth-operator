@@ -24,7 +24,7 @@ class FinderTests(unittest.TestCase):
                          ['unmatched_items'],{'2933':'unknown_level'})
         self.assertFalse(run(completed={396}))
         self.assertFalse(run(captured={'id':396}))
-        for k,v in [('requiredSkill',{'1':197,'2':230}),('requiredMaxRep',{'1':529}),
+        for k,v in [('requiredSkill',{'1':197,'2':230}),('requiredMaxRep',{'1':529}),('requiredMinRep',{}),
                     ('exclusiveTo',{'1':10}),('requiredClasses',16)]:
             quest[k]=v
             self.assertFalse(run())

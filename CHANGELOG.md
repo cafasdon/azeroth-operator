@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare dungeon drops with potential quest rewards under one item limit. Toggle rewards to see how they change the rankings. Hunt routes still track drops only.
+
 - Preview future quest rewards against the best bag setup in Sim. Follow the quest chain and copy dungeon approaches for quest givers and starting items.
 
 - Forever 0.93.0-dev saves completed quest IDs in the optional Rewards store. Guide and dungeon routes recognise completed steps and conflicts. Desktop gear searches skip spent quest sources.

@@ -95,6 +95,27 @@ class GuideTests(unittest.TestCase):
         self.sections['stats'].update(race='Unknown',faction='Horde')
         self.assertEqual(self.read()['instanceQuests'],{'1581':['q12','q19']})
 
+    def test_dungeon_rewards_require_a_known_start_or_active_quest(self):
+        result=js('instancePrep','instanceTrip',"""(()=>{
+          const records={n1:{instance:719},n2:{spot:['Town',1,10,20,'pin']}};
+          const quests=[{}, {state:'In log'}, {state:'Ready'}, {state:'Failed'}, {completed:true},
+            {incompleteEarlier:true}, {checkRequirements:true}, {completedConflict:8},
+            {links:{'Start at':['n2']}}, {level:23}, {titleMismatch:true}, {}];
+          const options=quests.map((q,i)=>{
+            records['i'+i]={name:'Item'};
+            records['q'+(i+1)]={name:'Quest',links:{'Start at':['n1']},...q};
+            return {id:i,name:'Item',quest:i+1,level:10}
+          });
+          const guide={records,instanceQuests:{719:quests.map((_,i)=>'q'+(i+1))},
+            entrances:{d719_0:{area:719,name:'Cave',spot:['Forest',1,3,4,'pin']}}};
+          const run=()=>withInstanceRewards([], [{options}],guide,22,new Set([11]))[0]
+              .rewards.map(x=>x.questIds[0]).sort((a,b)=>a-b);
+          const first=run();
+          records.n1.skipContact=true;
+          return [first,run()]
+        })()""",{})
+        self.assertEqual(result,[[1,2,9],[2,9]])
+
     def test_instance_trip_skips_uncertain_starts_and_groups_shared_contacts(self):
         records={'n1':dict(name='Wilder',spot=['Town',1,10,20,'pin']),
                  'n2':dict(name='Other',spot=['Camp',2,1,2,'pin'],skipContact=True)}

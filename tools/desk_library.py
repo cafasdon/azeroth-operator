@@ -16,8 +16,11 @@ _CLASSES = {'WARRIOR':1, 'PALADIN':2, 'HUNTER':4, 'ROGUE':8, 'PRIEST':16,
 
 
 def check_requirements(fields):
-    return any(fields.get(k) for k in ('requiredMinRep','requiredMaxRep','requiredSkill',
-        'requiredRanks','exclusiveTo','disabledByQuest','inGroupWith','availableUntilCompleted'))
+    # Empty reputation records can still require Exalted (Forever quest 9240).
+    if 'requiredMinRep' in fields or 'requiredMaxRep' in fields:
+        return True
+    return any(fields.get(k) for k in ('requiredSkill','requiredRanks','exclusiveTo',
+        'disabledByQuest','inGroupWith','availableUntilCompleted'))
 
 
 def _instance_candidate(fields, stats):
