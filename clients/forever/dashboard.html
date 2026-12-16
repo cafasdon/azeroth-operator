@@ -1031,6 +1031,32 @@ function fightScore(priority,f,t){
  });
  return {dps:damage/time,samples}
 }
+function rankAtLevel(s,level){
+ const scale=e=>e?{base:Math.fround(e.base+Math.fround(Math.max(0,Math.min(level,e.cap||level)-e.start)*e.ppl)),coef:e.coef}:null;
+ return {...s,direct:scale(s.direct),dot:scale(s.dot)}
+}
+function rankChoices(reference,priority,level){
+ return priority.map(s=>reference.filter(x=>x.name===s.name&&x.level<=level)
+  .map(x=>rankAtLevel(x,level)).sort((a,b)=>b.rank-a.rank))
+}
+function* rankForecast(reference,priority,level,f,t){
+ const groups=rankChoices(reference,priority,level);
+ const selected=groups.map((g,i)=>g.find(x=>x.id===priority[i].id&&x.learned));
+ if(selected.some(x=>!x))return null;
+ const score=order=>({order,dps:fightScore(order,f,t).dps});
+ const current=score(selected),highest=score(groups.map(g=>g[0]));
+ let best=current,count=0;
+ function* visit(order){
+  if(order.length===groups.length){
+   const row=score(order);
+   if(row.dps>best.dps)best=row;
+   count++;yield;return
+  }
+  for(const x of groups[order.length])yield* visit([...order,x])
+ }
+ yield* visit([]);
+ return {current,highest,best,count}
+}
 // Cast timing is fixed in this model. Compile once and roll only damage outcomes.
 function damageRolls(priority,f,t){
  const rolls=[],plan={...f,rolls};
@@ -2462,6 +2488,68 @@ function armTargets(lab,views,level){
  }
  return targets
 }
+function bindRankForecast(host,priority,f,t,row,label){
+ const reference=data.lab.forecast;
+ if(!reference?.length||L>=60)return;
+ const pending=reference.filter(x=>!x.learned&&priority.some(s=>s.name===x.name));
+ const setup={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
+ const panel=document.createElement('article');
+ panel.dataset.rankForecast='';
+ panel.innerHTML=`<h3>Spell ranks · ${label}</h3>
+ <p>Preview later ranks of the selected spells. Gear, mana, talents, spell order and fight settings stay fixed. Check training requirements in game.</p>
+ <div class="tools"><label>Preview level<select>${opts(Array.from({length:61-L},(_,i)=>[L+i,L+i]),pending[0]?.level??60)}</select></label>
+ <button type="button" class="go">Compare ranks</button></div>
+ <div data-rank-list></div><div aria-live="polite" data-rank-result></div>`;
+ host.append(panel);
+ const select=panel.querySelector('select'),start=panel.querySelector('button'),out=panel.querySelector('[data-rank-result]');
+ function list(){
+  const level=+select.value;
+  out.textContent='';
+  panel.querySelector('[data-rank-list]').innerHTML=rankChoices(reference,priority,level).map((g,i)=>{
+   const x=g[0],old=priority[i],next=pending.find(s=>s.name===x.name&&s.level>level);
+   return `<div class="pair"><span><b class="gold">${esc(x.name)}</b> · R${old.rank} → R${x.rank}<br>
+    <small>${x.learned?'Saved rank':'Projected at level '+x.level}${next?' · next rank at '+next.level:''}</small></span>
+    <span>${fmt(modifiedSpell(old,t).cost)} → ${fmt(modifiedSpell(x,t).cost)} mana</span></div>`
+  }).join('')
+ }
+ list();select.onchange=list;
+ let active=null;
+ function reset(){active=null;select.disabled=false;start.textContent='Compare ranks'}
+ start.onclick=()=>{
+  if(active){reset();out.textContent='Comparison stopped.';return}
+  const job=active=rankForecast(reference,priority,+select.value,setup,t);
+  select.disabled=true;start.textContent='Stop comparison';
+  function advance(){
+   if(!panel.isConnected||active!==job)return;
+   const until=performance.now()+12;
+   do{
+    const step=job.next();
+    if(!step.done)continue;
+    reset();
+    if(!step.value){out.textContent='No matching saved ranks.';return}
+    const {current,highest,best,count}=step.value;
+    const peak=Math.max(1,best.dps,row.dps);
+    out.innerHTML=`<p>${fmt(count)} rank combinations · ${fmt(row.dps)} DPS at saved level ${L}</p>
+    ${[['Selected ranks',current],['Highest ranks',highest],['Best tested ranks',best]].map(([name,r])=>`<div class="pair"><b>${name}</b><b>${fmt(r.dps)} DPS</b></div>
+    ${bar(100*r.dps/peak,r===best?'var(--mint)':'var(--sky)')}
+    <small>${r.order.map(x=>esc(x.name)+' R'+x.rank+(x.learned?'':' (projected)')).join(' → ')}</small>`).join('')}
+    <p>Best vs selected at level ${select.value} · ${difference(best.dps-current.dps)} DPS</p>
+    ${!setup.multi&&highest.order.some((s,i)=>s.id!==current.order[i].id)?`<h3>When do higher ranks help?</h3>
+    <small>Gold · selected ranks. Blue · highest ranks. Same gear and starting mana for each fight.</small>
+    ${[10,30,60,180].map(seconds=>{
+     const plan={...setup,seconds,mix:null};
+     const a=fightScore(current.order,plan,t).dps,b=fightScore(highest.order,plan,t).dps;
+     const top=Math.max(1,a,b);
+     return `<div class="pair"><b>${seconds}s</b><span>${fmt(a)} → ${fmt(b)} DPS <b class="${b>a?'mint':b<a?'neg':''}">(${difference(b-a)})</b></span></div>
+      ${bar(100*a/top,'var(--gold)')}${bar(100*b/top,'var(--sky)')}`
+    }).join('')}`:''}`;
+    return
+   }while(performance.now()<until);
+   setTimeout(advance,0)
+  }
+  advance()
+ }
+}
 function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
  const tree=data.talents,rules=data.lab.modifiers;
  if(!tree.trees||!Object.keys(rules).length)return;
@@ -2498,8 +2586,20 @@ function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
    out.innerHTML=`<p>${fmt(count)} allocations · ${fmt(state.checked)} profile tests · start ${fmt(base)} DPS</p>
     <small>Spell damage only. Review omitted effects, defence and healing before you spend points. Future levels use today’s gear pool and spellbook.</small>`;
    if(!best){out.insertAdjacentHTML('beforeend','<p>No tested addition improves DPS.</p>');return}
+   const projections=best.history.map((step,i)=>{
+    const level=Math.max(L,tree.points_spent+prefix.length+10+i);
+    if(level===L||!step.items||!data.lab.forecast)return '';
+    const ranks=rankChoices(data.lab.forecast,priority,level).map(g=>g[0]);
+    const effects=talentEffects(planRanks(tree,best.steps.slice(0,prefix.length+i+1)),rules);
+    const row=scoreSets(ranks,f,effects,combinations([]),new Map(),step.items).rows[0];
+    if(!row)return '';
+    return `<div class="pair"><span>Level ${level} · ${ranks.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</span>
+     <span>${fmt(row.dps)} DPS (${difference(row.dps-step.dps)})</span></div>`
+   }).join('');
    out.insertAdjacentHTML('beforeend',`<h3>${fmt(best.dps)} DPS · ${difference(best.dps-base)} over start</h3>
     <ol>${best.history.map((s,i)=>`<li>Level ${Math.max(L,tree.points_spent+prefix.length+10+i)} · ${esc(s.name)} ${s.rank} · ${Number.isFinite(s.dps)?fmt(s.dps)+' DPS':'No valid outfit'}${s.supported?'':' · effect omitted'}</li>`).join('')}</ol>
+    ${projections?`<details open><summary>With the highest projected spell ranks</summary>
+     <small>Same path and gear at each step. Changes include level scaling and rank costs. These estimates do not change the recommendation.</small>${projections}</details>`:''}
     <p>Final changes · ${best.history.at(-1).items.map(x=>names[x.slot]+' · '+esc(x.name)).join(' / ')||'Keep equipped gear'}</p>
     <button type="button">Add to Character and compare outfit</button>`);
    out.querySelector('button').onclick=()=>{
@@ -2583,6 +2683,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
    return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
   }).join('')}</div>`;
    trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
+   bindRankForecast(choice,priority,f,t,best,'selected outfit');
    bindOutfitTalents(choice,priority,f,sets,cost,source.checked,!!pin?.checked)
   }
  }
@@ -2828,6 +2929,7 @@ function runSpells(form){
  for(const button of box.querySelectorAll('[data-single-route]'))trackGear(button,report.targets[button.dataset.singleRoute].winner,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
+ bindRankForecast(box,priority,f,t,best,'top set');
  bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,wide?widePool:null);
  if(report.pairLimit)box.querySelector('[data-wide]').onclick=startWide
  }
@@ -4790,7 +4892,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('.auctionList input')){updateAuction(e.target.closest('.auctionList'));return}
- const el=e.target;if(el.closest('#spellForm,#talentAdvice')||el.tagName!=='SELECT'||el.id==='recipe')return;
+ const el=e.target;if(el.closest('#spellForm,#talentAdvice,[data-rank-forecast]')||el.tagName!=='SELECT'||el.id==='recipe')return;
  if(el.hasAttribute('data-effort')){
   const index=Number(el.dataset.effort);
   gearTrail.effort[index]=Number(el.value);

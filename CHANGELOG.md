@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim previews higher spell ranks through level 60 and compares their mana costs and damage across fight lengths and planned talent steps.
+
 - Armoury Sim compares up to five future talent points across outfit profiles within your new-item limit and previews the path in Character.
 
 - Forever 0.80.0-dev checks pending gear swaps and previews the next plan item after confirmation. Each swap still needs a click.

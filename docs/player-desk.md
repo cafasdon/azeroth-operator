@@ -123,6 +123,14 @@ A zero change means the spell model found no difference for this fight. Armour, 
 For jewellery, only supported activations count. For armour, the comparison covers intellect, mana, spell power and mana regeneration.
 The result is an estimate for the selected scenario. Confirm item requirements in game.
 
+### Preview spell ranks through level 60
+
+In Sim, use **Spell ranks** on the top set or on a selected Armoury outfit. Select a level and **Compare ranks**.
+The preview tests every combination of saved ranks and projected higher ranks for the selected spell order.
+It uses the pinned class reference only for spell families already observed. A projected rank never enters the saved spellbook.
+Only damage scaling, spell costs and other rank properties change. Gear, base mana, the selected talents and encounter settings stay fixed.
+For single fights, the bars compare selected and highest ranks across four durations. Each row uses its own scale.
+
 ### Find a complete spell outfit
 
 Choose **Find best outfit** in the Armoury results. The default search requires a listed catalogue source for each new item.
@@ -152,7 +160,7 @@ Use the saved build or the Character plan for this search. A one-point respec tr
 The search checks legal rank allocations against all retained outfit profiles within that limit.
 Equivalent allocations reuse scores when their supported ranks and Ancestral Knowledge match.
 The optimiser can choose a different outfit at each step. It holds the spell priority, base stats, spellbook, fight settings and current gear pool fixed.
-Future levels are point milestones. New spells, level scaling and new drops are outside this projection.
+The optimiser treats future levels as point milestones. The separate highest-rank preview recalculates damage for each step with level scaling and projected ranks. It does not rerank the path or add future gear.
 Only spell damage counts. Check defence, healing and unsupported effects before spending points.
 
 **Add to Character and compare outfit** previews the path, repeats the outfit search and selects the best result within the original limit.

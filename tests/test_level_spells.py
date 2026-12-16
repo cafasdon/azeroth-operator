@@ -36,6 +36,41 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class RankForecastTests(unittest.TestCase):
+    def test_reference_scaling_for_all_supported_ranks(self):
+        spells=[s for table in level_spells.reference().values() for s in table.values()]
+        cases=[(s,level) for s in spells for level in range(s['level'],61)]
+        # Generate cases in JS too so the input stays small on Windows.
+        result=js('rankAtLevel','rankChoices',"""d.flatMap(s=>Array.from({length:61-s.level},(_,i)=>{
+          const r=rankAtLevel(s,s.level+i);
+          return [r.direct,r.dot]
+        }))""",spells)
+        self.assertEqual(result,[[level_spells.at_level(s[k],level) for k in ('direct','dot')]
+                                 for s,level in cases])
+
+    def test_only_observed_families_and_genuinely_future_ranks(self):
+        snapshot=save(915,943)
+        lab=level_spells.profile(snapshot)
+        self.assertEqual([x['id'] for x in lab['spells']],[915])
+        self.assertEqual({x['name'] for x in lab['forecast']},{'Lightning Bolt'})
+        self.assertEqual([x['id'] for x in lab['forecast'] if x['learned']],[915])
+        self.assertEqual(lab['forecast'][1]['id'],943)
+        snapshot['sections']['stats']['level']=60
+        self.assertEqual({x['id'] for x in level_spells.profile(snapshot)['forecast']},{915,943})
+        self.assertEqual(level_spells.profile(save())['forecast'],[])
+
+    def test_rank_cost_can_reverse_winner(self):
+        lab=level_spells.profile(save(915))
+        rows=js('castSequence','spellTalents',"""[25,26,26].map((level,i)=>{
+          const f={seconds:10,mana:i===2?1000:120,distance:0,power:0,buff:0,vulnerability:0,crit:0,miss:0,mp5:0};
+          const job=rankForecast(d.forecast,d.spells,level,f,talentEffects({},{}));
+          let step;do{step=job.next()}while(!step.done);
+          const r=step.value;
+          return [r.count,r.current.order[0].rank,r.highest.order[0].rank,r.best.order[0].rank]
+        })""",lab)
+        self.assertEqual(rows,[[1,4,4,4],[2,4,5,4],[2,4,5,5]])
+
+
 class ArmourySimTests(unittest.TestCase):
     def outfit(self,targets,pin=None,limit=80000,**extra):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)

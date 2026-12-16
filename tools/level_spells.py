@@ -78,5 +78,13 @@ def profile(snapshot, table=None):
     mana = power.get('maximum') if power.get('power_type') == 0 else None
     if type(mana) is not int or not 0 < mana <= 100000:
         mana = None
+    # Keep projections separate. Only observed spell families can gain ranks.
+    highest = {}
+    for spell in spells.values():
+        highest[spell['name']] = max(highest.get(spell['name'], 0), spell['rank'])
+    forecast = [dict(row, id=int(key), learned=key in spells) for key, row in known.items()
+                if key in spells or (row['name'] in highest and level < row['level'] <= 60
+                                     and row['rank'] > highest[row['name']])]
     return dict(spells=sorted(spells.values(), key=lambda x: (x['name'], -x['rank'])),
+                forecast=sorted(forecast, key=lambda x: (x['level'], x['name'], x['rank'])),
                 mana=mana)
