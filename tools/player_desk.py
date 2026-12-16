@@ -158,6 +158,41 @@ def quote_scope(snapshot, account_key):
     return hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
 
 
+def quest_history(snapshot, scope, previous):
+    """Track equal objective counters across distinct saves without keeping quest text."""
+    stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
+    rows={}
+    prior={}
+    last=None
+    if (isinstance(previous,dict) and previous.get('scope')==scope
+            and type(previous.get('stamp')) is int and 0<=previous['stamp']<=stamp
+            and isinstance(previous.get('rows'),dict)):
+        prior=previous['rows']
+        last=previous['stamp']
+    for key,q in snapshot['sections'].get('quests',{}).items():
+        if q.get('ready_for_turn_in') is not False or q.get('failed') is not False:
+            continue
+        counters=q.get('objectives',{})
+        if not any(o.get('finished') is False and o.get('required',0)>0
+                   and o.get('fulfilled',o['required'])<o['required'] for o in counters.values()):
+            continue
+        signature=hashlib.sha256(json.dumps([q.get('title'),counters],sort_keys=True).encode()).hexdigest()
+        old=prior.get(key)
+        since,count=stamp,1
+        if (isinstance(old,list) and len(old)==3 and old[0]==signature
+                and type(old[1]) is int and type(old[2]) is int
+                and 0<=old[1]<=last and 1<=old[2]<=last-old[1]+1):
+            since,count=old[1],old[2]+int(stamp>last)
+        rows[key]=[signature,since,count]
+    return dict(scope=scope,stamp=stamp,rows=rows)
+
+
+def quest_comparisons(history):
+    return {key:dict(since=datetime.fromtimestamp(since,timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),
+                     saves=count)
+            for key,(_,since,count) in history['rows'].items() if count>1}
+
+
 def quote_history(snapshot, scope, previous, now, visits=()):
     """Keep one complete offer group per item. Never mix shops or refresh an old date."""
     stamp = int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
@@ -294,6 +329,17 @@ def publish(source,sync):
             previous=read_json(path,256*1024)
         except (ValueError,RecursionError):
             previous={}
+    quest_path=ordinary(OUTPUT.parent/('quest-progress-'+scope+'.json'))
+    prior_quests={}
+    if quest_path.exists():
+        refresh_owned._private(quest_path)
+        try:
+            prior_quests=read_json(quest_path,128*1024)
+        except (ValueError,RecursionError):
+            prior_quests={}
+    quests=quest_history(snapshot,scope,prior_quests)
+    save_quests=bool(quests['rows'] or prior_quests) and quests!=prior_quests
+    quest_json=json.dumps(quests,sort_keys=True,separators=(',',':'))
     now=int(datetime.now(timezone.utc).timestamp())
     stores_raw=spell_gear.read_rewards(source.export)
     rewards_raw,visits=desk_crafts.split_store(stores_raw,snapshot,now)
@@ -302,6 +348,7 @@ def publish(source,sync):
     encoded=json.dumps(history,sort_keys=True,separators=(',',':'))
     key=hashlib.sha256(selected['snapshot_id'].encode())
     key.update(encoded.encode())
+    key.update(quest_json.encode())
     key.update(source.config['account_key'].encode())
     for name in ('player_desk','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','target_outfit','level_gear','level_talents','owned_build_optimizer'):
@@ -325,7 +372,7 @@ def publish(source,sync):
     references=reference_state(addons)
     key.update(references)
     marker='<!-- saved:'+key.hexdigest()+' -->'
-    if sync and not save_history and ordinary(OUTPUT).exists():
+    if sync and not save_history and not save_quests and ordinary(OUTPUT).exists():
         refresh_owned._private(OUTPUT)
         with OUTPUT.open('rb') as stream:
             start=stream.read(180)
@@ -339,6 +386,7 @@ def publish(source,sync):
     remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
     report['crafts']['shopPins']=shop_pins(report['crafts'],history)
+    report['unchangedQuests']=quest_comparisons(quests)
     page=html(report)
     if spell_gear.read_rewards(source.export)!=stores_raw:
         raise ValueError("Quest choices changed")
@@ -348,6 +396,8 @@ def publish(source,sync):
         raise ValueError('Capture changed')
     if save_history:
         write(encoded,path)
+    if save_quests:
+        write(quest_json,quest_path)
     write(page.replace('<!doctype html>','<!doctype html>'+marker,1))
     print('updated')
 

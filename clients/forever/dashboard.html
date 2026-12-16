@@ -417,6 +417,7 @@ function trailPanel(stops,done,stop,objectives){
  <polyline fill="none" stroke="#95cacf" stroke-dasharray="2 2" points="${pins.map(q=>q.x_percent+','+q.y_percent).join(' ')}"/>
  ${pins.map(q=>`<circle cx="${q.x_percent}" cy="${q.y_percent}" r="5" fill="${q.i===stop?'#f7ce86':'#7ae3bf'}"/><text x="${q.x_percent}" y="${q.y_percent+1.9}" text-anchor="middle" font-size="5.6" fill="#142439">${q.i+1}</text>`).join('')}
 </svg></div>
+ ${objectives&&done.has(stop)&&s.alternatives?.length?`<p class="gold">Stop ${stop+1} is checked off. Select Undo beside it to see other search spots.</p>`:''}
  ${spots.length?`<h3>Nothing here?</h3><p>Try another listed spot for ${esc(s.label)} in ${esc(s.zone)}. Gold marks the main stop. Blue diamonds are optional. North is up. Check your quest counter after each visit.</p>
  ${searchPlot(s,spots)}<div class="tools">${spots.map((p,i)=>btn('Copy '+'ABC'[i]+' · '+fmt(p.x_percent)+', '+fmt(p.y_percent),'spot'+i)).join('')}</div>`:''}
  <p>Zone coordinates, north at the top. Lines show stop order only. Actual terrain and travel time are unknown.</p>${btn('Copy this pin','copy'+stop,'go')}<p>Check marks last until you close or refresh this page.</p></article></div>`;
@@ -2055,6 +2056,23 @@ function questRecovery(q){
  ${alternatives?'<p>Possible alternatives</p>'+refs(alternatives):''}</details>`:''}
  </article>`
 }
+function questSearch(q,trip){
+ if(q.failed||!q.readiness_known)return '';
+ const same=data.unchangedQuests?.[q.id];
+ const stops=trip.flatMap((step,i)=>{
+  const targets=step.quests.filter(x=>x.id===q.id);
+  if(!targets.length)return [];
+  const extra=step.alternatives?.length||0;
+  return [`<div class="pair"><span>${targets.map(t=>esc(t.target)+(t.remaining?' × '+t.remaining:'')).join(' · ')}<br>
+  <small>${esc(step.zone)} · ${esc(step.label)}</small></span>
+  ${btn('View stop '+(i+1)+(extra?' · '+extra+(extra===1?' more spot':' more spots'):''),'questStop'+i,'go')}</div>`]
+ });
+ if(!same&&!stops.length)return '';
+ return `<article><div class="label">${same?'Check progress':'Where to search'}</div>
+ ${same?`<p>Same counters in ${same.saves} saves since ${esc(same.since)}. This includes time away from the quest.</p>
+ <p class="gold">${prof.bag_capacity?.free_slots===0&&q.targets.some(t=>t.kind==='item'&&t.state==='open')?'Free a bag slot before you loot.':stops.length?'Check the target in your log. If the first location is empty, try another marked spot where available.':'Check the objective text and any required quest item before you travel.'}</p>`:''}
+ ${stops.join('')}</article>`
+}
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
  const rows=data.quests;
@@ -2065,12 +2083,15 @@ function journal(){
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
  ${separate?`<article><h3>Saved quest #${capture.id}</h3><p>No matching Guide entry.</p>${capture.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'No supported gear choices.'}</article>`:''}
+ ${rows.some(q=>data.unchangedQuests?.[q.id])?`<details><summary>Unchanged counters · ${rows.filter(q=>data.unchangedQuests?.[q.id]).length}</summary>
+ <div class="tools">${rows.filter(q=>data.unchangedQuests?.[q.id]).map(q=>btn(q.title,'helpQuest'+q.id)).join('')}</div></details>`:''}
  ${trip.length?`<p>${btn('Open objective trail · '+trip.length+' stops','tripOpen','go')}</p>`:''}
  ${(library.readyQuests||[]).map(k=>`<details><summary>Ready · ${esc(book[k].name)}</summary>${questSteps(k)}${rewardChoices(k)}</details>`).join('')}
  ${rows.length?'':'<p>No unfinished quests in this save.</p>'}
  ${rows.map((q,i)=>`<details id="quest${q.id}" ${!i?'open':''}><summary>${esc(q.title)} ${tag(q.failed?'Failed':q.readiness_known?'#'+q.id:'Readiness unknown')}</summary>${q.matched?lookup('q'+q.id,'Quest chain and contacts'):''}
  ${q.progress.map(o=>`<div class="pair"><span>${esc(o.kind)}</span><strong>${o.finished?'Done':fmt(o.fulfilled)+' / '+fmt(o.required)}</strong></div>${o.required&&o.fulfilled!=null?bar(100*o.fulfilled/o.required):''}`).join('')}
  <p class="gold">${q.failed?'Check the quest log for a restart option or return to the quest giver. Check the loss of progress before you abandon it.':esc(q.instructions.join(' ')||'Check the objective text in your quest log.')}</p>
+ ${questSearch(q,trip)}
  ${!q.matched?'<p>No reference match for this quest ID and title. Save a fresh log to check again.</p>':''}
  <div class="grid">${q.targets.map(t=>`<article><h3>${esc(t.name)} ${tag(t.state==='done'?'Done':t.state==='open'?(t.remaining?t.remaining+' left':'Open'):'Check in log')}</h3>
  ${t.ids.map(id=>lookup(({item:'i',npc:'n',object:'o'})[t.kind]+id,'Guide #'+id)).join(' ')}
@@ -2815,6 +2836,11 @@ document.addEventListener('click',e=>{
   if(navigator.clipboard)navigator.clipboard.writeText(pin.command).then(()=>e.target.textContent='Copied · Open TomTom Paste').catch(()=>feedback.select());
   else feedback.select();
   return
+ }
+ if(act.startsWith('questStop')){
+  tripIndex=n;
+  $('objectiveTrail').innerHTML=trailPanel(data.trip.steps,tripDone,n,true);
+  $('objectiveTrail').scrollIntoView();return
  }
  if(act==='tripOpen'){$('objectiveTrail').scrollIntoView();return}
  if(act.startsWith('helpQuest')){

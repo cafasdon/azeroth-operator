@@ -1,5 +1,7 @@
 # Changelog
 
+- Quests highlights unchanged objective counters across distinct saves and opens the matching search stops directly, including alternative TomTom pins.
+
 - Sim compares equipped gear, bag swaps and target sets against the same recorded spell hits. Each spell shows the damage change with the selected talents and gear.
 
 - Forever 0.72.0-dev records player spell successes. Sim can compare the first supported casts against the equipped set and use observed ranks as a priority.

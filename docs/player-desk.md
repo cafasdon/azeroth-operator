@@ -223,6 +223,20 @@ continent. On the saved map it uses the closest listed point in the
 selected group by map coordinates. Elsewhere it uses a listed point
 near the group centre. These estimates ignore terrain and travel time.
 
+Select **View stop** inside a quest to open its location directly. If
+the stop is checked off, select **Undo** to restore alternative spots.
+
+**Unchanged counters** lists quests with matching objectives on two or
+more distinct saves. A save must show an unfinished numeric counter and
+confirm that the quest has not failed and is not ready for turn-in.
+Opening the same save again does not increase the count. Elapsed time
+includes time away from the quest. A changed title or objective, or a
+save without the quest, resets the comparison.
+
+The private desktop folder keeps the latest objective hashes, quest IDs,
+timestamps and counts in a separate file for each account, character,
+faction and client build. It does not store the quest text in that file.
+
 If the target is absent, use **Nothing here?** on the active stop. The
 search chart shows up to three other listed spots in the same area.
 Copy a lettered pin and paste it with **Azeroth → TomTom Paste**.

@@ -133,6 +133,84 @@ class MerchantHistoryTests(unittest.TestCase):
             self.assertIn('"previousOffers":{"10":[',desk.OUTPUT.read_text(encoding='utf8'))
 
 
+class QuestComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.counter=dict(finished=False,kind='item',required=3,fulfilled=1)
+        self.quest=dict(title='Synthetic title',ready_for_turn_in=False,failed=False,
+                        objectives={'1':self.counter})
+        self.snapshot=dict(captured_at='2026-01-01T00:00:00Z',sections=dict(quests={'23':self.quest}))
+
+    def test_distinct_saves_and_resets(self):
+        first=desk.quest_history(self.snapshot,'a',{})
+        self.assertFalse(desk.quest_comparisons(first))
+        self.assertNotIn('Synthetic title',str(first))
+        self.assertEqual(desk.quest_history(self.snapshot,'a',first),first)
+        self.snapshot['captured_at']='2026-01-01T00:03:00Z'
+        second=desk.quest_history(self.snapshot,'a',first)
+        self.assertEqual(desk.quest_comparisons(second),{'23':dict(saves=2,since='2026-01-01 00:00:00 UTC')})
+        self.assertEqual(desk.quest_history(self.snapshot,'a',second),second)
+        self.assertFalse(desk.quest_comparisons(desk.quest_history(self.snapshot,'b',first)))
+        self.counter['fulfilled']=2
+        self.assertFalse(desk.quest_comparisons(desk.quest_history(self.snapshot,'a',first)))
+        self.counter['fulfilled']=1
+        self.snapshot['captured_at']='2025-12-31T23:59:00Z'
+        self.assertFalse(desk.quest_comparisons(desk.quest_history(self.snapshot,'a',first)))
+
+    def test_publish_persists_only_distinct_observations(self):
+        self.snapshot.update(character=dict(name='Pilot',realm='Home'),
+                             client=dict(family='forever',variant='live',build=1))
+        self.snapshot['sections']['stats']={'class':'MAGE','faction':'Alliance'}
+        source=Mock(config={'account_key':'owner'},export=desk.ROOT/'a/b/c/d/e.lua')
+        selected=dict(snapshot_id='a'*64,snapshot=self.snapshot)
+        source.select.return_value=selected
+        with (TemporaryDirectory(dir=desk.ROOT) as temp,
+              patch.object(desk,'OUTPUT',Path(temp)/'test.html'),
+              patch.object(desk.refresh_owned,'_private'),
+              patch.object(desk,'build',return_value=dict(crafts=dict(recipes=[],components=[],offers={}))),
+              patch.object(desk,'reference_state',return_value=b''),
+              patch.object(desk.fight_meter,'read',return_value=b''),
+              patch.object(desk.spell_gear,'read_rewards',return_value=b''),
+              patch('builtins.print')):
+            desk.publish(source,True)
+            path,=Path(temp).glob('quest-progress-*.json')
+            self.assertNotIn('Synthetic title',path.read_text())
+            self.snapshot['captured_at']='2026-01-01T00:02:00Z'
+            selected['snapshot_id']='b'*64
+            desk.publish(source,True)
+            desk.publish(source,False)
+            self.assertIn('"saves":2',desk.OUTPUT.read_text(encoding='utf8'))
+            self.counter['fulfilled']=2
+            self.snapshot['captured_at']='2026-01-01T00:03:00Z'
+            selected['snapshot_id']='c'*64
+            desk.publish(source,True)
+            self.assertIn('"unchangedQuests":{}',desk.OUTPUT.read_text(encoding='utf8'))
+
+    def test_skip_incomplete_and_terminal_states(self):
+        for key in ('ready_for_turn_in','failed'):
+            self.quest[key]=True
+            self.assertFalse(desk.quest_history(self.snapshot,'a',{})['rows'])
+            del self.quest[key]
+            self.assertFalse(desk.quest_history(self.snapshot,'a',{})['rows'])
+            self.quest[key]=False
+        for obj in ({},dict(self.counter,finished=True),dict(self.counter,fulfilled=3),
+                    dict(finished=False,kind='item',required=3)):
+            self.quest['objectives']={'1':obj}
+            self.assertFalse(desk.quest_history(self.snapshot,'a',{})['rows'])
+
+    def test_quest_links_only_matching_stops(self):
+        markup=js('questSearch','journal',"""(()=>{
+            Object.assign(globalThis,{data:{unchangedQuests:{23:{saves:2,since:'then'}}},
+                prof:{bag_capacity:{free_slots:0}},esc:String,btn:(label,key)=>key+' '+label});
+            const step={quests:[{id:23,target:'Tusk',remaining:2}],zone:'West',label:'Boar',alternatives:[{}]};
+            return questSearch({id:23,readiness_known:true,targets:[{kind:'item',state:'open'}]},
+                [{quests:[{id:42}]},step])
+        })()""",{})
+        self.assertIn('Free a bag slot',markup)
+        self.assertIn('questStop1',markup)
+        self.assertIn('Tusk × 2',markup)
+        self.assertNotIn('questStop0',markup)
+
+
 class TrackedItemsTests(unittest.TestCase):
     def test_actor_scope_survives_level_and_build_changes(self):
         snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live',build=1),
