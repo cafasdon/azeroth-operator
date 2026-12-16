@@ -257,6 +257,24 @@ saves this filter and reruns the fight with the same maximum number of new
 items. Compare the DPS difference and the replacements before you travel.
 Clear the filter to include unmapped choices again.
 
+### Preview quest rewards before acceptance
+
+Choose **Quests → Simulate future quest rewards** or **Future quest rewards +
+bags** in Sim. Each trial tests one possible reward with compatible bag
+swaps. Compare the result against the best bag setup for the same fight.
+The panel shows both ring or trinket destinations when eligible. The first
+step follows earlier quests and can point to a dungeon entrance for a
+quest giver or the enemy who drops a starting item.
+
+Previews require matching quest and item names, IDs and reward links in
+the Guide and gear catalogue. Only this preview can use a Guide item
+level requirement when the catalogue omits it. A zero value still needs
+confirmation in game. The normal level band applies. Unresolved reputation,
+profession and exclusivity requirements exclude the quest. Saved reward
+lists take precedence when both lists are present. Captured choices use
+the separate quest comparison. Estimates cover base stats and exclude
+effects and set bonuses. They do not establish access or change gear.
+
 ### Which dungeon next?
 
 In **Sim → Best spell outfit**, select **Compare dungeons**. Leave **Drops**

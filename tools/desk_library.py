@@ -15,6 +15,11 @@ _CLASSES = {'WARRIOR':1, 'PALADIN':2, 'HUNTER':4, 'ROGUE':8, 'PRIEST':16,
             'SHAMAN':64, 'MAGE':128, 'WARLOCK':256, 'DRUID':1024}
 
 
+def check_requirements(fields):
+    return any(fields.get(k) for k in ('requiredMinRep','requiredMaxRep','requiredSkill',
+        'requiredRanks','exclusiveTo','disabledByQuest','inGroupWith','availableUntilCompleted'))
+
+
 def _instance_candidate(fields, stats):
     level = fields.get('requiredLevel')
     races = fields.get('requiredRaces')
@@ -139,16 +144,19 @@ def build(snapshot,world,areas,continents=None):
                 contact=fields.get('friendlyToFaction')
                 if isinstance(contact,dict) or contact in ('A','H') and (not opposite or contact==opposite):
                     entry['skipContact']=True
+            zone=fields.get('zoneID')
+            if type(zone) is int and zone in INSTANCE_AREAS and str(zone) in (fields.get('spawns') or {}):
+                entry['instance']=zone
             if point:
                 entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
-                if kind=='npc':
-                    friendly=fields.get('friendlyToFaction')
-                    if friendly and (not opposite or friendly!=opposite):
-                        entry['skipLoot']=True
-                    if (friendly in ('A','H') and not opposite) or isinstance(friendly,dict):
-                        entry['skipVendor']=True
-                    if fields.get('minLevel',0)>0:
-                        entry['minLevel']=fields['minLevel']
+            if kind=='npc' and (point or entry.get('instance')):
+                friendly=fields.get('friendlyToFaction')
+                if friendly and (not opposite or friendly!=opposite):
+                    entry['skipLoot']=True
+                if (friendly in ('A','H') and not opposite) or isinstance(friendly,dict):
+                    entry['skipVendor']=True
+                if fields.get('minLevel',0)>0:
+                    entry['minLevel']=fields['minLevel']
         if kind in ('item','quest') and fields.get('requiredLevel',0)>0:
             entry['level']=fields['requiredLevel']
         if kind=='item' and stock[identity]:
@@ -182,9 +190,8 @@ def build(snapshot,world,areas,continents=None):
                     report.setdefault('instanceQuests',{}).setdefault(str(area),[]).append(key)
                     if fields.get('breadcrumbForQuestId'):
                         entry['introduction']=True
-                    if any(fields.get(k) for k in ('requiredMinRep','requiredSkill','requiredRanks',
-                                                   'exclusiveTo','disabledByQuest','inGroupWith')):
-                        entry['checkRequirements']=True
+            if check_requirements(fields):
+                entry['checkRequirements']=True
 
     for (kind,identity),(record,_,_) in world.records.items():
         if kind not in ('item','quest'):

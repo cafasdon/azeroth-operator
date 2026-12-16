@@ -144,6 +144,21 @@ class GuideTests(unittest.TestCase):
         path=js('questPath','questSteps',"questPath('q960',d)",guide['records'])
         self.assertIn('#949',path['warning'])
 
+    def test_instance_quest_contact_and_starting_drop_need_matching_entrances(self):
+        self.add('npc',639,'Edwin',zoneID=1581,spawns={'1581':{}},minLevel=21)
+        self.add('npc',4787,'Guard',zoneID=719,spawns={'719':{}},friendlyToFaction='AH')
+        self.add('item',2874,'Letter',npcDrops={'1':639})
+        guide=self.read()
+        guide['entrances']={str(area):dict(area=area,spot=['Map',1,10,20,'pin']) for area in (719,1581)}
+        result=js('questApproach','questSteps',"""(()=>{
+          const run=(key,level=22)=>questApproach(key,d,level).map(x=>[x.gateKey,x.npc]);
+          const rows=[run('n4787'),run('i2874'),run('i2874',20)];
+          d.records.n639.skipLoot=true;
+          d.records.n4787.skipContact=true;
+          return [...rows,run('n4787'),run('i2874')]
+        })()""",guide)
+        self.assertEqual(result,[[['719',None]],[['1581','Edwin']],[],[],[]])
+
     def test_quest_path_preserves_saved_state_and_branches(self):
         def path():
             return js('questPath','questSteps',"questPath('q2',d)",self.read()['records'])

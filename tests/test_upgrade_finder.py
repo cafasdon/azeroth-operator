@@ -8,6 +8,41 @@ SCENARIO=dict(duration_seconds=60,attack_power=0,miss_percent=5,crit_percent=5,m
 
 class FinderTests(unittest.TestCase):
     @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_quest_preview_uses_matching_guide_levels_without_changing_normal_finder(self):
+        from types import SimpleNamespace
+        from tools.spell_gear import quest_previews
+        stats={'class':'MAGE','level':22,'faction':'Alliance','race':'Gnome'}
+        snapshot=dict(sections=dict(stats=stats,equipment={}))
+        item=dict(name='Seal of Wrynn',requiredLevel=0,questRewards={'1':396})
+        quest=dict(name='An Audience with the King',requiredRaces=4294967373,requiredLevel=16,questLevel=31)
+        world=SimpleNamespace(records={('quest',396):({'fields':quest},),
+                                       ('item',2933):({'fields':item},)})
+        def run(**kw):
+            return [x for g in quest_previews(snapshot,world,**kw) for x in g['options']]
+        self.assertEqual([(x['slot'],x['mana']) for x in run()],[(11,60),(12,60)])
+        self.assertEqual(u.find(snapshot,PATH,dict(item_ids=[2933]),u.PRESETS['caster'])
+                         ['unmatched_items'],{'2933':'unknown_level'})
+        self.assertFalse(run(completed={396}))
+        self.assertFalse(run(captured={'id':396}))
+        for k,v in [('requiredSkill',{'1':197,'2':230}),('requiredMaxRep',{'1':529}),
+                    ('exclusiveTo',{'1':10}),('requiredClasses',16)]:
+            quest[k]=v
+            self.assertFalse(run())
+            del quest[k]
+        for k,v in [('name','Other'),('requiredLevel',23),('questRewards',{'1':999})]:
+            orig=item[k]
+            item[k]=v
+            self.assertFalse(run())
+            item[k]=orig
+        saved=dict(title=quest['name'],item_choices={},item_rewards={})
+        snapshot['sections']['quests']={'396':saved}
+        self.assertFalse(run())
+        saved['item_rewards']['1']={'item_id':2933}
+        self.assertEqual(len(run()),2)
+        snapshot['sections']['bags']={'0':{'1':dict(item_id=2933,count=1)}}
+        self.assertFalse(run())
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
     def test_spent_reward_is_not_a_new_upgrade_but_owned_copy_remains(self):
         snapshot=dict(sections=dict(stats={'class':'MAGE','level':60,'faction':'Alliance'},equipment={}))
         def missing(done):

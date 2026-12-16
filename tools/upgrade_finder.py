@@ -68,7 +68,7 @@ def caster_candidates(snapshot,path,ids,*,completed=()):
     return _rank(snapshot,path,dict(item_ids=set(ids)),PRESETS['caster'],alternatives_only=True,full_sources=True,completed=completed)
 
 
-def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False,full_sources=False,completed=()):
+def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=False,full_sources=False,completed=(),quest_levels=None):
     data,rules=load(path)
     sections=snapshot['sections']
     stats=sections['stats']
@@ -149,6 +149,9 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
     counts=Counter()
     for i in data['items']:
         if chosen and i['id'] not in chosen: continue
+        # Only the independent quest preview supplies verified Guide item levels.
+        if quest_levels and i['id'] in quest_levels and 'reqLvl' not in i:
+            i=dict(i,reqLvl=quest_levels[i['id']])
         reason=exclude(i)
         if reason:
             counts[reason]+=1

@@ -235,6 +235,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             modifiers=level_spells.modifiers()
         lab['modifiers']=modifiers.get(snapshot['sections']['stats']['class'].lower(),{})
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
+        lab['questPreviews']=spell_gear.quest_previews(snapshot,world,completed,lab['rewards'])
         lab['armoury']=[]
         held_quests=set()
         lab['gear']=spell_gear.choices(snapshot,views,armoury=lab['armoury'],held_quests=held_quests,completed=completed)

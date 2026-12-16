@@ -2223,7 +2223,7 @@ function gearScope(lab,locked,ignored){
  // choice is a separate item, and the remaining copies still use saved stats.
  const groups=rows=>(rows||[]).filter(active).map(g=>({...g,
   options:g.options.filter(x=>!excludedIds.has(x.id))})).filter(g=>g.options.length);
- return {...lab,gear:groups(lab.gear),armoury:groups(lab.armoury),crafted:groups(lab.crafted),jewellery:groups(lab.jewellery),
+ return {...lab,questPreviews:groups(lab.questPreviews),gear:groups(lab.gear),armoury:groups(lab.armoury),crafted:groups(lab.crafted),jewellery:groups(lab.jewellery),
   rewards:lab.rewards?{...lab.rewards,groups:lab.rewards.groups.filter(active)}:null,
   bags:{...lab.bags,options:options.filter(x=>active(x)&&!ignored.has(x.bag+'/'+x.index))}}
 }
@@ -2703,7 +2703,7 @@ function spellLab(){
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
  ${gearLimits(lab)}
  ${bagPanel(lab.bags)}
- <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="armoury">Armoury · single swaps</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="armoury">Armoury · single swaps</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}${lab.questPreviews?.length?'<option value="questPreview">Future quest rewards + bags</option>':''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
@@ -3842,6 +3842,43 @@ function bindArmPairs(panel,priority,f,t,current,rows,focus){
   for(const button of output.querySelectorAll('[data-route-pair]'))trackGear(button,top[+button.dataset.routePair],priority,f,t)
  }
 }
+function previewQuests(box,lab,priority,f,t){
+ const gear=lab.questPreviews.map(group=>({...group,options:group.options.filter(item=>{
+  const q=book['q'+item.quest];
+  return q&&!q.completed&&!q.completedConflict&&!q.titleMismatch&&!armSkipped.has(item.id)&&
+   !questPath('q'+item.quest,book).path.some(k=>book[k]?.completedConflict)
+ })})).filter(g=>g.options.length);
+ if(!gear.length)return limitMessage(box,'No eligible quest previews. Check slot locks, skipped items and quest history.');
+ runWide(box,wideSearch(priority,f,t,lab.bags.options,gear,'single'),(owned,report)=>{
+  const base=owned.rows[0],byQuest=new Map();
+  for(const trial of report.targets){
+   if(!trial.winner)continue;
+   const id=trial.item.quest;
+   if(!byQuest.has(id))byQuest.set(id,[]);
+   byQuest.get(id).push(trial)
+  }
+  const peak=Math.max(1,base.dps,...report.targets.map(x=>x.winner?.dps||0));
+  if(!report.rows.some(row=>row.dps>0))return limitMessage(box,'No spell damage in this fight. Check spell ranks, duration, range, mana and miss chance.');
+  box.innerHTML=`<article id="questPreviews"><h3>Potential quest rewards</h3>
+  <p>${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · Equipped ${fmt(owned.current.dps)} DPS · Best with bags ${fmt(base.dps)} DPS</p>
+  <p>One potential reward at a time with your best compatible bag swaps. Base stats only. Check the quest, item and difficulty in game before travel.</p>
+  <small>Guide and catalogue matches only. A quest can be above your level even when you meet its minimum. Slot locks and skipped items apply.</small>
+  <div><button type="button" data-scope-gear="open">Adjust gear filters</button></div>
+  ${!byQuest.size?'<p>No valid reward trials with these settings.</p>':''}
+  ${[...byQuest].map(([id,rows],i)=>{
+   const key='q'+id,q=book[key],{item,winner,delta}=rows[0];
+   const changes=winner.set.items.filter(x=>x.bag!=null);
+   return `<details ${i?'':'open'} data-preview-quest="${id}"><summary>${esc(q.name)} · ${difference(delta)} DPS · ${esc(item.name)}</summary>
+   <div class="pair"><b>${esc(names[item.slot])} · ${esc(item.name)}</b><strong class="${delta>0?'mint':'gold'}">${fmt(winner.dps)} DPS</strong></div>
+   ${bar(100*winner.dps/peak,'var(--gold)')}
+   <p>${delta>0?'Gain over best bags':'No gain over best bags'} · ${difference(winner.mana-base.mana)} mana · ${difference(winner.power-base.power)} spell power · ${difference(winner.mp5-base.mp5)} MP5</p>
+   <p>${item.questLevel>0?'Quest level '+item.questLevel+' · ':''}${q.level?'Minimum level '+q.level+' · ':''}${item.level?'Item requires level '+item.level:'Confirm item level requirement'}</p>
+   ${changes.map(x=>`<p>From bags · ${esc(names[x.slot])} · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
+   ${rows.map(x=>`<div class="pair">${lookup('i'+x.item.id,x.item.name)} <span>${esc(names[x.slot])} · ${difference(x.delta)} DPS</span></div>`).join('')}
+   ${questSteps(key)}</details>`
+  }).join('')}</article>`
+ })
+}
 function armResults(box,lab,priority,f,t,saved){
  const targets=armTargets(lab,data.views,L);
  const {current,rows,invalid}=armScores(priority,f,t,targets);
@@ -3959,6 +3996,7 @@ function runSpells(form){
  if(f.rankCrit)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded crit · ${priority.filter(s=>f.rankCrit[s.id]).map(s=>esc(s.name)+' R'+s.rank+' ('+Object.keys(f.rankCrit[s.id]).join(', ')+')').join(' · ')||'No selected ranks qualify'}. Other effects use manual Crit.${f.effects.moonkin?' Moonkin Aura adds to recorded rates. Check for overlap.':''}</p>`);
  if(f.rankMiss)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded miss rates · ${lab.spells.filter(s=>f.rankMiss[s.id]!=null).map(s=>esc(s.name)+' R'+s.rank).join(', ')}. Other ranks use manual Miss.</p>`);
  const pool=values.get('pool');
+ if(pool==='questPreview')return previewQuests(box,lab,priority,f,t);
  if(pool==='armoury')return armResults(box,lab,priority,f,t,saved);
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
  const mapped=pool==='mapped'?selected.map(g=>({...g,options:g.options.filter(item=>mappedLead(item))})):null;
@@ -4504,6 +4542,21 @@ function questPath(key,records){
  }
  return {path}
 }
+function questApproach(key,guide,level){
+ const contact=guide.records[key];
+ if(!contact||contact.skipContact||contact.spot)return [];
+ const item=key.startsWith('i');
+ if(item&&(contact.count||contact.level>level))return [];
+ const leads=[];
+ for(const source of item?contact.links?.['Loot from']||[]:[key]){
+  const npc=guide.records[source];
+  if(!npc?.instance||item&&(npc.skipLoot||npc.minLevel>level))continue;
+  for(const [gateKey,gate] of Object.entries(guide.entrances||{})){
+   if(gate.area===npc.instance&&gate.spot?.[4])leads.push({gateKey,gate,npc:item?npc.name:null})
+  }
+ }
+ return leads
+}
 function questSteps(key){
  const {path,warning,group,options}=questPath(key,book);
  const first=path[0],q=book[first];
@@ -4521,13 +4574,18 @@ function questSteps(key){
   const src=target?.sources.find(s=>data.pins[s.pin]),pin=src&&data.pins[src.pin];
   action='<p>In your log · '+esc(q.text||'Check your objectives.')+'</p>';
   if(pin)action+=`<p>${esc(target.name)} · ${esc(src.label)} · ${esc(pin.zone)} ${fmt(pin.x_percent)}, ${fmt(pin.y_percent)}</p>${btn('Copy objective pin','vendor'+src.pin)}`;
- }else if(!q.state&&q.level>L)action='<p>Check again at level '+q.level+'.</p>';
+ }else if(!q.state&&q.checkRequirements)action='<p>Check profession, reputation and quest restrictions in game before travel.</p>';
+ else if(!q.state&&q.level>L)action='<p>Check again at level '+q.level+'.</p>';
  else{
   const contacts=q.links?.[ready?'Return to':'Start at']||[];
   action='<p class="gold">'+(ready?'Ready · return to':failed?'Failed · check restart options with':'If unfinished, check the start with')+'</p>';
   action+=contacts.map(k=>{
    const r=book[k],s=r.spot;
    if(r.skipContact)return '<p>Check faction access before you visit '+esc(r.name)+'.</p>';
+   const approaches=questApproach(k,library,L);
+   if(approaches.length)return `<p>${lookup(k,r.name)}</p>`+approaches.map(({gateKey,gate,npc})=>
+    `<p>${npc?'Possible drop · '+esc(npc)+' · ':''}${esc(gate.name)} · Outdoor entrance in ${esc(gate.spot[0])} ${fmt(gate.spot[2])}, ${fmt(gate.spot[3])}</p>
+     ${btn('Copy entrance','vendorGate'+gateKey)}`).join('');
    return `<p>${lookup(k,r.name)} ${s?esc(s[0])+' '+fmt(s[2])+', '+fmt(s[3])+' '+btn('Copy pin','vendorRef'+k):k.startsWith('i')?'Check this item in the Guide.':'No mapped contact.'}</p>`
   }).join('')||'<p>No contact listed. Check the quest log.</p>'
  }
@@ -5014,8 +5072,11 @@ function instanceDirectory(){
  return `<details id="instanceDirectory"><summary>Dungeon and raid quests · ${groups.size} locations</summary>
  ${sorted.map(gates=>`<article><h3>${esc(gates[0].name)}</h3>${instanceJournal(gates[0].area,gates)}</article>`).join('')}</details>`
 }
+function questPreviewButton(){
+ return data.lab?.questPreviews?.length?btn('Simulate future quest rewards','questPreviewSim','go'):''
+}
 function journal(){
- if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p>'+instanceDirectory()+'</section>';
+ if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p>'+questPreviewButton()+instanceDirectory()+'</section>';
  const rows=data.quests;
  const focused=new Map(rows.map(q=>[q,stalledTargets(q,data.unchangedObjectives)]));
  const unchanged=rows.filter(q=>data.unchangedQuests?.[q.id]||focused.get(q).length);
@@ -5026,6 +5087,7 @@ function journal(){
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
  <p class="gold">${library.completedCount==null?'No saved completion flags. Check earlier quests in game.':fmt(library.completedCount)+' completed quests matched in the Guide. Unmarked quests may also be complete.'}</p>
+ ${questPreviewButton()}
  ${instanceDirectory()}
  ${questSatchel()}
  ${questList()}
@@ -6589,9 +6651,9 @@ document.addEventListener('click',e=>{
   if(act.startsWith('huntAvoid'))skippedTargets.add(act.slice('huntAvoid'.length));
   render();$('targetRoute')?.scrollIntoView();return
  }
- if(act==='watchSim'||act==='rewardSim'||act==='watchJewels'){
+ if(act==='watchSim'||act==='rewardSim'||act==='watchJewels'||act==='questPreviewSim'){
   tab=3;render();const form=$('spellForm');
-  form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
+  form.elements.namedItem('pool').value=act==='questPreviewSim'?'questPreview':act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
  if(act==='outfitReload'||act==='outfitReplace'){

@@ -144,6 +144,92 @@ def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
     return rows
 
 
+def quest_previews(snapshot, world, completed=(), captured=None):
+    """Static, cross-referenced quest targets. Never add these to an equip plan."""
+    if not world:
+        return []
+    from tools.desk_library import _instance_candidate, check_requirements
+    sections=snapshot['sections']
+    stats=sections['stats']
+    equipment=sections.get('equipment',{})
+    held=locations(snapshot)[0]
+    copies=Counter(i['guid'] for i,_ in held.values() if i.get('guid'))
+    owned={i['item_id'] for i,_ in held.values()}
+    catalogue,_=upgrade_finder.load(CATALOGUE)
+    items={i['id']:i for i in catalogue['items']}
+    spent=set(completed)
+    for key in owned:
+        spent.update(_quest_ids(items.get(key,{})))
+    if captured:
+        spent.add(captured['id'])
+
+    def fields(kind,key):
+        row=world.records.get((kind,key))
+        return row[0]['fields'] if row else {}
+
+    levels={}
+    matches={}
+    for key,item in items.items():
+        if (key in owned or item.get('itemEffects') or item.get('setId') or
+                set(item.get('scalingOptions',{}))!={'0'} or not _quest_ids(item)):
+            continue
+        base=item['scalingOptions']['0'].get('stats',{})
+        if not any(base.get(k) for k in ('3','5','30','31')):
+            continue
+        record=fields('item',key)
+        minimum=record.get('requiredLevel')
+        if record.get('name')!=item['name'] or type(minimum) is not int or not 0<=minimum<=stats['level']:
+            continue
+        for qid in _quest_ids(item):
+            if not qid or qid in spent or qid not in (record.get('questRewards') or {}).values():
+                continue
+            q=fields('quest',qid)
+            if not _instance_candidate(q,stats) or check_requirements(q):
+                continue
+            saved=sections.get('quests',{}).get(str(qid))
+            if saved and (saved.get('failed') or saved.get('title')!=q['name']):
+                continue
+            if saved and isinstance(saved.get('item_rewards'),dict) and isinstance(saved.get('item_choices'),dict):
+                offered={r['item_id'] for field in ('item_rewards','item_choices') for r in saved[field].values()}
+                if key not in offered:
+                    continue
+            matches[key,qid]=q
+            levels[key]=minimum
+    if not levels:
+        return []
+    view=upgrade_finder._rank(snapshot,CATALOGUE,dict(item_ids=set(levels),source='quest'),
+        upgrade_finder.PRESETS['caster'],alternatives_only=True,full_sources=True,quest_levels=levels)
+    result=[]
+    for group in view.get('slots',[]):
+        slot=group['slot']
+        if slot not in SLOTS+(11,12,13,14):
+            continue
+        old=equipment.get(str(slot))
+        if old and ('native_stats' not in old or not _valid_baseline(slot,old,copies)):
+            continue
+        worn=old['native_stats'] if old else {}
+        mana,power,mp5=_observed(worn)
+        options=[]
+        for choice in group['choices']:
+            key=choice['item_id']
+            base=items[key]['scalingOptions']['0']['stats']
+            for source in choice['sources']:
+                info=source['detail']
+                qid=info.get('id')
+                q=matches.get((key,qid))
+                if not q or info.get('name')!=q['name']:
+                    continue
+                options.append(dict(id=key,name=choice['name'],slot=slot,quest=qid,
+                    questLevel=q.get('questLevel'),level=max(levels[key],choice['level']),
+                    category=choice['limit_category'],replaces=old['item_id'] if old else None,
+                    intellect=base.get('3',0)-worn.get('ITEM_MOD_INTELLECT_SHORT',0),
+                    mana=base.get('30',0)+15*base.get('3',0)-mana,
+                    power=base.get('5',0)-power,mp5=base.get('31',0)-mp5))
+        if options:
+            result.append(dict(slot=slot,options=options))
+    return result
+
+
 def read_rewards(export):
     try:
         path=ordinary(export.with_name('AzerothOperatorRewards.lua'))
