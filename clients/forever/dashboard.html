@@ -24,6 +24,10 @@ hr{height:1px;border:0;background:var(--line);margin:13px 0}.bar{border-radius:1
 summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:34px;display:inline-grid;place-items:center;background:#1e4b50;color:var(--mint);border-radius:50%;flex-shrink:0}
 .point{display:grid;grid-template-columns:36px 1fr auto;align-items:start;gap:10px}.tools{margin:0 0 12px}.tools label{font-size:12px;display:grid;color:var(--dim);gap:4px}
 [data-encounters] label[hidden]{display:none}
+.tierGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
+.tierGrid [data-tier]{width:100%;padding:5px 9px;font-size:13px;white-space:normal}
+.tierGrid .bar{display:block;margin:4px 0 0}
+.tierGrid [data-tier-details]{margin:0;position:sticky;top:6px}
 .tools input,.tools select{font-size:13px;padding:7px}
 .chart svg{width:100%;max-height:230px;display:block}.side{min-width:90px;text-align:right}.route{grid-template-columns:1.2fr 1fr}
 details p{margin:6px 0}.strip{display:flex;gap:4px;margin-top:9px}.strip i{height:6px;border-radius:8px;flex:1;background:#3c5368}.strip i.ok{background:var(--mint)}
@@ -1454,6 +1458,10 @@ function encounterSamples(f,fights,spells,durations){
 function* manaOutfits(priority,f,t,sets,cap,values){
  return yield* scenarioOutfits(priority,t,sets,cap,values.map(mana=>({setup:{...f,mana},label:mana+' mana'})),false)
 }
+function routineTier(rows,percent){
+ // Subtracting similar DPS values can put an exact threshold just below its target.
+ return percent===100?rows.length-1:rows.findIndex(row=>row.share+1e-9>=percent)
+}
 function routineWinner(pool,scores,scenarios,samples,repeats){
  if(repeats.length!==scenarios.length||!repeats.every(n=>Number.isInteger(n)&&n>=0&&n<=100))return null;
  const routine=[];
@@ -1469,7 +1477,8 @@ function routineWinner(pool,scores,scenarios,samples,repeats){
   routine.push({index,setup,label,count,time})
  }
  if(!seconds)return null;
- let best=null,owned=null;
+ let best=null;
+ const byCost=[];
  const beats=(row,damage,set)=>!row||damage>row.damage||
   damage===row.damage&&swapOrder(set.items,row.set.items)<0;
  for(const [i,set] of pool.entries()){
@@ -1478,11 +1487,23 @@ function routineWinner(pool,scores,scenarios,samples,repeats){
   if(!Number.isFinite(damage))continue;
   if(beats(best,damage,set))
    best={set,damage,dps:damage/seconds,baseline:baseline/seconds,seconds,routine,index:i};
-  if(set.items.every(x=>x.bag!=null)&&beats(owned,damage,set))
-   owned={set,damage,dps:damage/seconds,index:i}
+  const cost=set.items.reduce((n,x)=>n+Number(x.bag==null),0);
+  if(beats(byCost[cost],damage,set))
+   byCost[cost]={set,damage,dps:damage/seconds,index:i,cost}
  }
  if(best){
-  best.owned=owned;
+  best.owned=byCost[0]??null;
+  // Keep only improvements over every cheaper option. A higher budget can
+  // change the entire set, so these are alternatives, not sequential swaps.
+  const base=best.owned?.damage??baseline;
+  let previous=base;
+  best.upgrades=[];
+  for(const row of byCost){
+   if(!row?.cost||row.damage<=previous)continue;
+   previous=row.damage;
+   best.upgrades.push({...row,gain:(row.damage-base)/seconds,
+    share:100*((row.damage-base)/(best.damage-base))})
+  }
   best.fights=routine.map(r=>scores[r.index][best.index])
  }
  return best
@@ -3121,7 +3142,49 @@ function bindRoutineReview(output,best,priority,f,t){
    bagHandoff(ordered,data.lab.review,'Best owned · swap order for this routine',true,true)
  }
 }
-function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts){
+function bindRoutineUpgrades(box,best,priority,f,t,preference){
+ const rows=best.upgrades;
+ if(!rows.length)return;
+ const reference=best.owned&&data.lab.bags.observed?'best owned gear':'equipped gear';
+ box.innerHTML=`<h3>How many upgrades are worth it?</h3>
+ <p>Share of the extra DPS above ${reference}, within your item limit. Each row is a separate outfit. Bag swaps cost no new items.</p>
+ <div class="tools"><label>Target gain<select data-share>${opts([50,75,90,100].map(n=>[n,n+'%']),preference.share)}</select></label>
+ <strong class="gold" data-recommend></strong></div>
+ <div class="tierGrid"><div>${rows.map((row,i)=>`<div>
+ <button type="button" data-tier="${i}"><span class="pair"><b>${row.cost} new · ${fmt(row.dps)} DPS</b>
+ <span>+${fmt(row.gain)} DPS · ${fmt(row.share)}%</span></span>
+ <span class="bar"><i style="width:${row.share}%;background:var(--gold)"></i></span></button></div>`).join('')}</div>
+ <article data-tier-details></article></div>`;
+ const select=box.querySelector('[data-share]'),buttons=box.querySelectorAll('[data-tier]'),out=box.querySelector('[data-tier-details]');
+ function show(i){
+  const row=rows[i];
+  buttons.forEach((button,j)=>{
+   button.classList.toggle('on',i===j);
+   button.setAttribute('aria-pressed',String(i===j))
+  });
+  out.innerHTML=`<h3>${row.cost} new · ${fmt(row.dps)} DPS</h3>
+  <small>${difference(row.dps-best.baseline)} DPS vs equipped · ${fmt(best.dps-row.dps)} DPS below the best within your limit</small>
+  ${row.set.items.map(x=>{
+   const slot=names[x.slot]+' · '+esc(x.name);
+   if(x.bag!=null)return `<p>${slot} · bag ${x.bag}, slot ${x.index}</p>`;
+   const source=x.sources.find(s=>s.kind!=='unknown');
+   return `<div class="pair"><span><b class="gold">${slot}</b><br><small>${source?esc(src(source)):'Catalogue source unknown'}</small></span>
+    ${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
+  }).join('')}
+  <button type="button" class="go" data-tier-route>Plan this outfit in Routes</button>`;
+  trackGear(out.querySelector('[data-tier-route]'),row,priority,f,t)
+ }
+ function recommend(){
+  const index=routineTier(rows,Number(select.value));
+  const n=rows[index].cost;
+  box.querySelector('[data-recommend]').textContent='At least '+select.value+'% · '+n+' new item'+(n===1?'':'s');
+  show(index)
+ }
+ buttons.forEach((button,i)=>button.onclick=()=>show(i));
+ select.oninput=e=>{e.stopPropagation();preference.share=Number(select.value);recommend()};
+ recommend()
+}
+function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts,preference){
  box.innerHTML=`<h3>Best for my routine</h3>
  <p>How often do you play each fight? Zero skips it. Each repeat starts fresh. One repeat of your Sim setup includes the entire fight plan.</p>
  <div class="tools">${samples.map((s,i)=>`<label>${esc(s.label)}${s.best?'':' · Invalid stats, set to 0'}<input type="number" min="0" max="100" required value="${counts.get(s.label)??(!i&&recorded?0:1)}"></label>`).join('')}</div>
@@ -3143,11 +3206,13 @@ function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts){
   ${best.owned&&best.owned.index===best.index&&data.lab.bags.observed?'':'<p>'+label(best.set)+'</p>'}
   ${best.set.items.length?'<button type="button" data-routine-route>Plan the best outfit within my limit in Routes</button>':''}
   <article>${routineBagPanel(best,label)}</article>
+  <div data-routine-upgrades></div>
   <p>Total damage divided by combat time. Rest time affects recovery within a chain but adds no combat seconds.</p>
   ${best.routine.map(({label,index,time},i)=>`<div class="pair"><span>${esc(label)} · ${fmt(100*time/best.seconds)}% of combat</span>
   <b>${fmt(best.fights[i])} DPS (${difference(best.fights[i]-samples[index].equipped.dps)})</b></div>`).join('')}`;
   const setup={...f,routine:best.routine};
   bindRoutineReview(output,best,priority,setup,t);
+  bindRoutineUpgrades(output.querySelector('[data-routine-upgrades]'),best,priority,setup,t,preference);
   trackGear(output.querySelector('[data-routine-route]'),best,priority,setup,t)
  }
  box.oninput=e=>{e.stopPropagation();update()};
@@ -3176,7 +3241,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
  choice.append(panel);
  const inputs=[...panel.querySelectorAll('input')],start=panel.querySelector('button'),out=panel.lastElementChild;
  const limit=panel.querySelector('select'),mode=panel.querySelector('[data-mode]');
- const repeatCounts={manual:new Map(),history:new Map()};
+ const repeatCounts={manual:new Map(),history:new Map()},preference={share:90};
  let active=null;
  function controls(){
   limit.disabled=!!active;
@@ -3228,7 +3293,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters){
    const box=document.createElement('section');
    box.dataset.routine='';
    out.prepend(box);
-   bindRoutine(box,rank,samples,priority,f,t,label,mode.value==='history',repeatCounts[mode.value])
+   bindRoutine(box,rank,samples,priority,f,t,label,mode.value==='history',repeatCounts[mode.value],preference)
   }
   if(!stable){result.textContent='No single outfit has valid stats at every sample.';return}
   if(encounters&&!stable.dps.some(dps=>dps>0)){result.textContent='No damage from the compromise outfit. Check spell priority and fight length.';return}

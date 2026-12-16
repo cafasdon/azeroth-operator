@@ -90,6 +90,32 @@ class RankForecastTests(unittest.TestCase):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_routine_tier_threshold_roundoff(self):
+        self.assertEqual(js('castSequence','spellTalents',"""(()=>{
+          const rows=[{share:(20.9-20)*100},{share:99.9999999999},{share:100}];
+          return [routineTier(rows,90),routineTier(rows,100)]
+        })()""",{}),[0,2])
+
+    def test_routine_upgrade_limits_skip_plateaus_and_compare_with_best_owned(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const item=slot=>({slot,id:slot});
+          const bag={...item(8),bag:0,index:1};
+          const pool=[[],[bag],[item(1)],[item(1),item(2)],[item(3),bag],
+                      [item(1),item(2),item(3)]].map(items=>({items}));
+          const cases=[{setup:{seconds:5}},{setup:{seconds:10}}];
+          const samples=[{equipped:{dps:10}},{equipped:{dps:10}}];
+          const scores=[[10,20,25,25,30,40],[10,20,22,30,21,30]];
+          function compare(repeats,first=0){
+            const result=routineWinner(pool.slice(first),scores.map(s=>s.slice(first)),cases,samples,repeats);
+            return result.upgrades.map(x=>[x.cost,x.index+first,x.gain,x.share])
+          }
+          return [compare([1,0]),compare([0,1]),compare([1,0],2)]
+        })()""",{})
+        self.assertEqual(result[0],[[1,4,10,50],[3,5,20,100]])
+        self.assertEqual(result[1],[[1,2,2,20],[2,3,10,100]])
+        self.assertEqual(result[2][0][:3],[1,4,20])
+        self.assertAlmostEqual(result[2][0][3],100*20/30)
+
     def test_routine_owned_swaps_exclude_catalogue_and_follow_route_order(self):
         result=js('castSequence','spellTalents',"""(()=>{
           const a={slot:8,id:1,bag:0,index:1,power:3,mana:0,intellect:0,mp5:0};

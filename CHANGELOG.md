@@ -1,5 +1,7 @@
 # Changelog
 
+- Routine comparisons show how many new pieces deliver a chosen share of the DPS gain. Inspect each alternative and plan it in Routes.
+
 - Sim compares the best owned outfit with potential upgrades for a routine. Review the ordered bag swaps and copy eligible plans to the add-on.
 
 - Sim finds the best outfit for a routine of custom or recorded fights. Repeat counts update the recommendation and Routes uses the same mix for each gear swap.

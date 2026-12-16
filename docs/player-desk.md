@@ -217,6 +217,15 @@ each item in game. Unidentified or duplicate copies need manual review.
 The two outfits are alternatives from the saved equipment. After swaps, refresh
 the character save before you plan further upgrades.
 
+**How many upgrades are worth it?** shows the smallest number of new
+items that reaches 50%, 75%, 90% or 100% of the available routine DPS
+gain within your limit. The default is 90%. The comparison starts from
+the best eligible owned outfit, or equipped gear if the pin excludes
+all owned outfits. Each bar represents a complete alternative. A higher
+limit can change the other slots. Select a bar to see the item sources,
+inspect the pieces or send that outfit to Routes. The comparison omits
+limits that do not improve DPS.
+
 ### Check the mana estimate
 
 Select an item limit under **Find best outfit**. Open **Does the best outfit change with mana?**
