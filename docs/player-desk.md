@@ -237,6 +237,22 @@ skill opportunities, material uses and source leads. Known opposing vendors
 are omitted. The game decides if tools, stations and other conditions permit
 a craft.
 
+### Next skill-up
+
+Craft compares one extra craft after the current list. It uses the saved
+profession rank, learned flag, skill chance and difficulty. Trivial recipes,
+zero reported gains and unknown difficulty stay out of the ranking.
+At the saved skill cap the desk suggests a trainer check.
+
+The first choices need no extra supplies. Next come preparation steps,
+game count checks, gathering and cooldowns. Within each group the desk
+prefers optimal, then medium, then easy difficulty and fewer missing units.
+These are material counts, not prices or skill probabilities. With an empty
+list the desk compares direct supplies and learned parts. **Plan +1 with
+parts** selects the component plan. Further additions keep the chosen
+mode and reserve stock for the whole list. Check the game after each
+craft because difficulty and availability can change.
+
 ### Plan bank withdrawals
 
 With **Start inventory refresh** active, open the bank. Keep it open

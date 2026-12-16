@@ -73,6 +73,49 @@ class SupplyRouteTests(unittest.TestCase):
 
 
 class MaterialPlanTests(unittest.TestCase):
+    def skills(self, recipes, orders=(), expand=False, banks=(), components=(), source=(), rank=None):
+        return js('materialPlan','workshop',
+                  'skillOptions(d.c,new Map(d.orders),d.expand,new Map(d.banks),new Set(d.source))',
+                  dict(c=dict(recipes=recipes,components=components,rank=rank),
+                       orders=orders,expand=expand,banks=banks,source=source))
+
+    def test_skill_ranking_changes_when_stock_is_reserved(self):
+        easy=dict(self.recipe(1,101,[(10,1,1)]),can_skill_up=True,relative_difficulty='easy')
+        optimal=dict(self.recipe(2,102,[(11,1,0)]),can_skill_up=True,relative_difficulty='optimal')
+        recipes=[optimal,easy]
+        self.assertEqual(self.skills(recipes)[0]['recipe']['id'],1)
+        self.assertEqual(self.skills(recipes,orders=[[1,1]])[0]['recipe']['id'],2)
+        result=self.skills(recipes,orders=[[1,1]],banks=[[11,[dict(count=2,slot=3)]]])
+        self.assertEqual(result[0]['withdraw'][0]['count'],1)
+        self.assertEqual(result[0]['tier'],1)
+        self.assertEqual(self.skills(recipes,rank=dict(rank=75,max_rank=75)),[])
+
+    def test_skill_plan_considers_hidden_parts_and_cooldown(self):
+        coat=dict(self.recipe(1,101,[(10,3,0)]),can_skill_up=True,relative_difficulty='medium')
+        part=dict(self.recipe(2,10,[(12,1,6)],2),name='Thread')
+        result,=self.skills([coat],components=[part])
+        self.assertEqual(result['make'],[dict(name='Thread',count=2)])
+        self.assertTrue(result['parts'])
+        self.assertEqual(result['tier'],1)
+        part['reported_craftable_count']=0
+        conflict,=self.skills([dict(coat,reported_craftable_count=0)],components=[part])
+        self.assertEqual(conflict['limits'],['Thread'])
+        self.assertEqual(conflict['tier'],2)
+        part['cooldown']=dict(charges=1)
+        direct,=self.skills([coat],components=[part])
+        self.assertFalse(direct['parts'])
+        expanded,=self.skills([coat],expand=True,components=[part])
+        self.assertEqual(expanded['blocked'],['Thread'])
+        manual,=self.skills([coat],expand=True,components=[part],source=[10])
+        self.assertEqual(manual['units'],3)
+
+    def test_skill_options_exclude_conflicting_or_unknown_records(self):
+        r=dict(self.recipe(1,101,[(10,1,1)]),can_skill_up=True,relative_difficulty='optimal')
+        for change in (dict(learned=False),dict(can_skill_up=False),dict(relative_difficulty='trivial'),
+                       dict(relative_difficulty=None),dict(skill_ups_reported=0),
+                       dict(materials=[dict(id=10,need=1,have=None)])):
+            self.assertEqual(self.skills([dict(r,**change)]),[])
+
     def plan(self, recipes, orders, expand=True, banks=(), source=()):
         return js('materialPlan','workshop','''(()=>{
             const p=materialPlan(d.recipes,new Map(d.orders),d.expand,new Map(d.banks),new Set(d.source));
