@@ -1225,7 +1225,7 @@ other durations to match your play. A zero count skips that duration.
 The simulator adds up expected damage for one fixed set and divides by
 total combat time. The same calculation applies to gear, priorities,
 one-point talent changes and named effects. Each independent fight
-starts at full mana with fresh cooldowns. The timed buff starts at the
+starts at the selected mana percentage with fresh cooldowns. The timed buff starts at the
 same offset in each fight. This mode excludes downtime, resource carryover
 and shared cooldowns between pulls. Importing a recorded fight switches
 back to one fight. The detailed cast list always covers the main fight.
@@ -1237,6 +1237,22 @@ reflect an extra cast, more time for periodic damage or a different
 balance of mana and spell power. The counts are assumptions, not
 frequencies measured from the character.
 
+### Starting mana
+
+In **Sim → Spell comparison**, set **Starting mana (%)** from 0 to 100.
+The bar shows equipped mana. Each outfit starts with the same percentage
+of its own maximum. Regeneration can still fill the entire pool.
+Select **Start full** and compare again to test the difference.
+
+**Find my outfit** uses the first pull’s recorded percentage and maximum
+when available. Otherwise it starts full with the previous Sim maximum
+or the default. A direct import from Recorded fights or a recorded
+sequence replaces both values. Without a reading, a direct import uses
+100% of the saved maximum or 1,000 mana if missing. For an outfit comparison
+across recent fights, each recorded pair overrides the submitted values for
+that fight only. Missing pairs in this comparison use the submitted values.
+The opening spell may already have spent mana before combat entry.
+
 ### Consecutive pulls
 
 Select **Consecutive pulls** to use one clock for all short pulls, then
@@ -1246,7 +1262,7 @@ the target. Spell cooldowns, shared cooldowns and the global cooldown
 continue. Power Infusion runs once at the selected time from the start
 of the first pull. Other selected effects apply throughout.
 
-Mana starts full once. MP5 and named mana effects continue on the same
+The starting percentage applies only to the first pull. MP5 and named mana effects continue on the same
 clock during combat and rests. **Extra mana per rest second** adds a
 constant rate only between pulls, up to the current set's maximum mana.
 The default is zero. The simulator does not infer spirit regeneration,
@@ -1292,8 +1308,8 @@ duration from the interval between finishes. It carries subsecond
 rounding errors forward to avoid repeated extra recovery. Select
 **Use a fixed rest** to test another pace.
 
-By default, the recorder supplies timing only. Select **Use recorded ranks
-and power** to compare immediately with the saved talent setup. Each pull
+By default, the recorder supplies timing only. Select **Use recorded ranks,
+power and available mana** to compare immediately with the saved talent setup. Each pull
 must have hit records and starting power for every supported spell school.
 The simulator needs some supported spell damage across the sequence.
 It ranks spell families by total recorded damage and suggests up to three.

@@ -36,6 +36,38 @@ def chain(ids=(915,), **options):
     })()''',dict(f=f,s=[spells[i] for i in ids],rules=level_spells.modifiers()['shaman']))
 
 
+class StartingManaTests(unittest.TestCase):
+    def test_partial_pool_changes_the_best_gear(self):
+        gear=[[dict(id=1,slot=1,mana=120,power=0,mp5=0,intellect=0),
+               dict(id=2,slot=1,mana=0,power=20,mp5=0,intellect=0)]]
+        def winner(percent):
+            result=simulate([915],mana=120,seconds=5,startPercent=percent,groups=gear)
+            return result['rows'][0]['set']['items']
+        self.assertEqual(winner(100),[gear[0][1]])
+        self.assertEqual(winner(50),[gear[0][0]])
+        self.assertEqual(winner(0),[])
+
+    def test_first_pull_only_and_regeneration_uses_capacity(self):
+        pulls=chain(mana=120,startPercent=50)['pulls']
+        self.assertEqual([x['initial'] for x in pulls],[60,0])
+        self.assertEqual([len(x['events']) for x in pulls],[1,0])
+        rested=chain(mana=120,startPercent=50,gap=10,restMana=20)['pulls']
+        self.assertEqual(rested[1]['initial'],120)
+        self.assertGreater(simulate([915],mana=120,startPercent=0,mp5=60)['dps'],0)
+
+    def test_history_keeps_each_reading_and_import_resets_missing_values(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const f={mana:600,startPercent:50,seconds:10};
+          const row={targets:1,duration_ms:10000,ranks_match:true,start:{power:{8:0}}};
+          const hit={...row,start:{...row.start,mana:{current:0,maximum:740}}};
+          const samples=encounterSamples(f,[hit,row],[{school:8}],null);
+          return [samples.map(x=>[x.setup.mana,x.setup.startPercent]),entrySettings(row,1000),
+                  entrySettings(hit,1000)]
+        })()""",{})
+        self.assertEqual(result,[[[600,50],[740,0],[600,50]],dict(mana=1000,startPercent=100),
+                                 dict(mana=740,startPercent=0)])
+
+
 class RankForecastTests(unittest.TestCase):
     def test_reference_scaling_for_all_supported_ranks(self):
         spells=[s for table in level_spells.reference().values() for s in table.values()]

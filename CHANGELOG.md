@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim now uses the recorded mana percentage and maximum for imported fights and quick outfit searches. Test partial mana manually or carry resources through consecutive pulls.
+
 - Forever 0.94.0-dev records available mana at combat entry where the game permits it. Sim compares spell DPS estimates with recorded and full mana on the same fights.
 
 - Test spell DPS against later recorded fights using earlier spell priorities, pace and rates. Compare prediction errors with the earlier average and inspect individual fights.

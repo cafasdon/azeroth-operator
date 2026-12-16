@@ -472,17 +472,18 @@ function quickMana(){
 function quickOutfitCard(){
  if(!data.lab?.spells?.length)return '';
  const {selected,pace,misses,criticals}=quickScenario(data.meter?.fights||[],data.lab.spells,data.talents.trees?spellTalents():null);
+ const entry=selected?.sample[0].start.mana;
  const label=selected?selected.sample.length>1?selected.sample.length+' recorded pulls':'One recorded fight':'Default fight · 60 seconds';
  return `<section id="quickOutfit"><div class="pair"><h3>Best spell outfit · Level ${L}</h3>${tag(label)}</div>
  ${selected?`<p>${esc(selected.sample.at(-1).utc)} · ${selected.source.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
  <small>Recorded power and timing · ${pace.ms==null?'No cast gap estimate':pace.ms+' ms cast gap'} · Ranks with miss data · ${misses.length} · Ranks with crit data · ${criticals.length}</small>`:
  '<p>No compatible fight with confirmed talents and spell power. Record fights in Azeroth and save to personalise this search.</p>'}
- <p>${quickMana()===data.lab.mana?fmt(data.lab.mana)+' saved mana':quickMana()===1000&&!data.lab.mana?'1,000 mana assumed':fmt(quickMana())+' mana from Sim'} · ${data.talents.trees?'Saved talents':'Talent data unavailable'} · Existing slot locks and bag exclusions apply.</p>
+ <p>${entry?entry.current+' / '+entry.maximum+' mana at first pull':quickMana()===data.lab.mana?fmt(data.lab.mana)+' saved mana':quickMana()===1000&&!data.lab.mana?'1,000 mana assumed':fmt(quickMana())+' mana from Sim'} · ${data.talents.trees?'Saved talents':'Talent data unavailable'} · Existing slot locks and bag exclusions apply.</p>
  <div id="quickFilters">
  <div data-filter-status role="status">${outfitFilterStatus()}</div>
  ${outfitActivities(armTargets(data.lab,data.views,L),true)}</div>
  <div class="tools">${btn('Find my outfit','quickGear','go')}${data.lab.bags.observed&&data.lab.bags.options.length?btn('Use bags only','quickBags'):''}${btn('Customise in Sim','tab3')}</div>
- <small>Keeps the last Sim mana value and resets other fight settings. Review bag swaps or plan upgrades in Routes. No gear changes in game.</small></section>`
+ <small>Uses the first pull’s mana if recorded. Otherwise starts full with the last Sim maximum or its default. Review bag swaps or plan upgrades in Routes. No gear changes in game.</small></section>`
 }
 function quickOutfit(bagsOnly){
  const lab=data.lab,fights=data.meter?.fights||[];
@@ -494,6 +495,7 @@ function quickOutfit(bagsOnly){
  if(selected){
   const {source,pull,sample,index}=selected;
   set('pull',pull);set('power',source.base);set('useSource',0);
+  for(const [key,value] of Object.entries(entrySettings(sample[0])))set(key,value);
   if(pull===-2){set('multi',3);set('recordedPlan',index)}
   else set('seconds',sample[0].duration_ms/1000);
   for(let i=0;i<3;i++)set('pick'+i,source.priority[i]?.id||'');
@@ -681,7 +683,8 @@ function castSequence(priority,f,t,state=null){
  const clock=ms=>Math.round(ms*1e6)/1e6;
  const begin=state?.nextPull??0,end=clock(begin+f.seconds*1000);
  const locks=state?.locks??{},cooldowns=state?.cooldowns??{},ready={...cooldowns},parts={},events=[];
- let time=begin,mana=state?.mana??f.mana,total=0;
+ // Keep capacity separate from available mana. Shared pull state wins even at zero.
+ let time=begin,mana=state?.mana??(f.mana*((f.startPercent??100)/100)),total=0;
  const burns=[],effects=f.effects||{},regen=[effects.wisdom,effects.spring].filter(Boolean);
  const movement=movementPlan(f),away=absencePlan(f);
  const absent=at=>away&&at>=begin+away.first&&(at-begin-away.first)%away.every<away.length;
@@ -1181,6 +1184,10 @@ function recordedPlans(fights=[]){
  }
  return plans.filter(p=>p.length>=2).reverse()
 }
+function entrySettings(fight,fallback=null){
+ const m=fight?.start?.mana;
+ return m?{mana:m.maximum,startPercent:100*m.current/m.maximum}:fallback==null?{}:{mana:fallback,startPercent:100}
+}
 function quickScenario(fights,spells,saved){
  // Reuse the form's sequence indices. Never splice out mismatched fights.
  const plans=recordedPlans(fights);
@@ -1530,8 +1537,10 @@ function encounterSamples(f,fights,spells,durations){
    const source=fromEncounter(row,spells);
    if(!source||!Number.isFinite(source.base)||source.base<0||!Object.values(source.offset).every(Number.isFinite))continue;
    const seconds=row.duration_ms/1000;
-   scenarios.push({label:'Fight #'+(fights.length-i)+' · '+seconds+' s · '+source.base+' base power',
-    setup:{...f,seconds,multi:0,mix:[],power:source.base,schoolOffset:source.offset}});
+   const m=row.start.mana;
+   scenarios.push({label:'Fight #'+(fights.length-i)+' · '+seconds+' s · '+source.base+' base power · '+
+    (m?m.current+'/'+m.maximum+' mana':'Sim mana'),
+    setup:{...f,...entrySettings(row),seconds,multi:0,mix:[],power:source.base,schoolOffset:source.offset}});
    if(scenarios.length===6)break
   }
  }
@@ -2653,14 +2662,14 @@ function mixControls(){
  <div class="tools"><label>Sequence<select name="recordedPlan">${opts(choices,0)}</select></label>
  <label>Rest timing<select name="fixedRest"><option value="0">Estimate from finish times</option><option value="1">Use a fixed rest</option></select></label></div>
  <p>Uses saved durations in order. Finish times have one-second precision. Check rests below. Only consecutive single-target fights of 1–300 seconds with gaps up to five minutes qualify.</p>
- <button type="button" class="go" data-useplan>Use recorded ranks and power</button>
+ <button type="button" class="go" data-useplan>Use recorded ranks, power and available mana</button>
  <p id="planStatus" role="status"></p>
  <small>Timing only by default. Import suggests up to three spells from damage totals, uses each pull’s starting power and clears extra effects and talent trials. Check mana, range, movement and crit. The last pull sets the main timeline.</small></fieldset>
- <p id="independentNote">Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</p>
+ <p id="independentNote">Each fight starts at the selected mana percentage with fresh cooldowns. The same effects apply every time.</p>
  <fieldset id="pullFields" hidden disabled><legend>Resources between pulls</legend>
  <div class="tools"><label>Rest between pulls (s)<br><input type="number" name="gap" min="0" max="300" value="5" step="any" required></label>
  <label>Extra mana per rest second<br><input type="number" name="restMana" min="0" max="5000" value="0" step="any" required></label></div>
- <p>Start full once. Mana, cooldowns and periodic mana gains continue through rests. Each pull has a new target. Power Infusion runs once from the first pull's clock.</p>
+ <p>Apply the starting mana percentage once. Mana, cooldowns and periodic mana gains continue through rests. Each pull has a new target. Power Infusion runs once from the first pull's clock.</p>
  <small>Enter extra recovery only if you expect it during every rest. No automatic drinking or spirit recovery.</small></fieldset></fieldset>`
 }
 function toggleMovement(form){
@@ -2730,7 +2739,10 @@ function spellLab(){
  return `<section id="rotation"><div class="pair"><h2>Spell comparison</h2>${tag('Level '+L+' · single target')}</div>
  <p>Compare your saved gear with possible upgrades. Each set uses the same spell priorities and fight. This estimates spell damage only.</p>
  <form id="spellForm"><input type="hidden" name="pull" value="-1"><div id="pullInfo"></div><div class="tools">${defaults.map(select).join('')}</div>
- <p>${lab.mana?(lab.manaSource==='display'?'Maximum mana from character display · ':'Full mana from save · ')+lab.mana:'Mana missing from save · 1,000 assumed'}. Check your character sheet and adjust all other assumptions below.</p>
+ <p>${lab.mana?'Saved maximum · '+lab.mana:'Default maximum · 1,000 assumed'}. Importing a fight replaces the maximum and starting percentage. Missing readings use the full default pool.</p>
+ <div class="tools"><label>Starting mana (%) <input name="startPercent" type="number" min="0" max="100" step="any" required value="100" style="width:8em"></label>
+ <button type="button" data-full-start>Start full</button><span id="entryPool"></span></div>
+ <small>Each outfit starts at this percentage of its maximum. For consecutive pulls this applies only to the first fight. The opening spell may already have spent mana when combat began.</small>
  <details><summary>Fight and manual adjustments</summary><div class="tools">${fields.map(([key,label,val,min,max])=>`<label class="grow">${label}<input type="number" name="${key}" value="${val}" min="${min}" max="${max}" step="any" required></label>`).join('')}</div>
  <label>Extra cast gap (ms)<input name="castGap" type="number" min="0" max="1500" step="1" value="0" required></label>
  <small>Extra time after each cast or global cooldown, whichever ends last. The first cast starts without a delay. Cooldowns, movement and rest can overlap the gap.</small>
@@ -3487,7 +3499,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters,prefs){
  `<label>Low mana<input type="number" min="1" max="${f.mana}" required step="any" value="${Math.max(1,Math.floor(f.mana*.8))}"></label>
  <label>High mana<input type="number" min="${f.mana}" max="100000" required step="any" value="${Math.min(100000,Math.ceil(f.mana*1.2))}"></label>`;
  panel.innerHTML=`<summary>${title}</summary>
- ${encounters?`<p>Compare the submitted setup with fresh single-target pulls. Each starts at full mana with cooldowns ready. Keep your spell priority, talents and effects.</p>
+ ${encounters?`<p>Compare the submitted setup with fresh single-target pulls. Each starts with cooldowns ready. Recorded fights use their own mana readings when available. Others use the Sim starting percentage and maximum. Keep your spell priority, talents and effects.</p>
  <small>Custom fights use the final pull’s power. Recent fights use duration and starting power from up to five matching talent records. Added bonuses may overlap recorded power.</small>`:
  `<p>Test up to five equipped mana values around ${fmt(f.mana)} before gear changes. Fight and talents stay fixed.</p>
  <small>Include limits that only help at other mana values.</small>`}
@@ -3576,7 +3588,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters,prefs){
    <p>${label(stable.set)}</p>
    ${stable.set.items.length?'<button type="button" data-stable>Plan this outfit in Routes</button>':''}
    <p>${fmt(checked)} profile tests · Gold minimises the largest DPS gap across these samples. Blue shows each winner. Other fights can give different results.</p>
-   <small>Routes uses the submitted Sim setup with ${fmt(f.mana)} mana. Check your character sheet before you equip items.</small>
+   <small>Routes uses the submitted Sim setup with ${fmt(f.mana)} maximum mana and a ${fmt(f.startPercent)}% start. Check your character sheet before you equip items.</small>
    ${samples.map(({mana,label:sampleName,best,equipped},i)=>`<article>
     <div class="pair"><b>${encounters?esc(sampleName):fmt(mana)+' mana'+(mana===f.mana?' · current':'')}</b><span>Equipped · ${fmt(equipped.dps)} DPS</span></div>
     <div class="pair"><span>One outfit · ${fmt(stable.dps[i])}</span><span>Best · ${fmt(best.dps)} DPS · Gap ${fmt(best.dps-stable.dps[i])}</span></div>
@@ -4116,7 +4128,13 @@ let lastSpellRun;
 function clearRateNotes(){
  $('pullInfo').querySelectorAll('[data-rate-note]').forEach(note=>note.remove())
 }
+function showEntryMana(form){
+ const percent=form.elements.namedItem('startPercent'),mana=form.elements.namedItem('mana');
+ const valid=percent.validity.valid&&mana.validity.valid;
+ $('entryPool').innerHTML=valid?`Equipped · ${fmt(mana.valueAsNumber*percent.valueAsNumber/100)} / ${fmt(mana.valueAsNumber)} mana${bar(percent.valueAsNumber,'var(--sky)')}`:'Check mana settings.'
+}
 function runSpells(form){
+ showEntryMana(form);
  clearRateNotes();
  toggleTrinket(form);
  toggleMovement(form);
@@ -4175,6 +4193,11 @@ function runSpells(form){
   <p>${Object.entries(source.offset).map(([k,v])=>schools[k]+' '+fmt(f.power+v)).join(' · ')}</p>
   <small>Uses the lowest recorded school as the base plus per-school differences. Edits change the base for all schools. Extra power stacks with recorded values. Other fight settings remain assumptions.</small>
   <button type="button" data-forgetfight>Drop school differences</button></article>`
+ }
+ if(source||f.pull===-2&&f.mix[0]?.number){
+  const first=source?fight:data.meter.fights[data.meter.fights.length-f.mix[0].number];
+  const m=first.start.mana;
+  $('pullInfo').insertAdjacentHTML('beforeend',`<p>${m?'First reading · '+m.current+' / '+m.maximum+' mana':'No mana reading at entry. Check the maximum and percentage below.'}</p>`)
  }
  const changes=talentChanges(),trial=changes[f.trial];
  const planned=f.trial===-2&&talentSteps.length;
@@ -4235,6 +4258,7 @@ function runSpells(form){
  <p>${count.toLocaleString()} sets · ${report.pairCount?'single items and distinct pairs':report.targets?'one new item at most':wide?'all allowed combinations':rows.length+' distinct stat totals'} · ${skipped.toLocaleString()} excluded for invalid mana, power or regeneration</p>
  ${report.pairLimit?'<p class="gold">Quick search limit reached. Only single upgrades are shown.</p><button type="button" class="go" data-wide>Run full gear search including pairs</button>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
+ <p>Top set · ${fmt(best.mana*f.startPercent/100)} / ${fmt(best.mana)} mana at the start</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
  ${pathComparison(priority,f,best)}
  <article id="damageSpread"><h3>How consistent is this gear?</h3>
@@ -4469,6 +4493,11 @@ document.addEventListener('click',e=>{
  $('spellResult').scrollIntoView({block:'start'});
 });
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-full-start]')){
+  const input=$('spellForm').elements.namedItem('startPercent');
+  input.value=100;
+  input.dispatchEvent(new Event('input',{bubbles:true}));return
+ }
  const seconds=e.target.closest('button[data-duration]')?.dataset.duration;
  if(!seconds)return;
  const form=$('spellForm');
@@ -4492,6 +4521,7 @@ document.addEventListener('input',e=>{
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
  if(e.target.closest('#spellForm')){
+  if(['startPercent','mana'].includes(e.target.name))showEntryMana($('spellForm'));
   clearRateNotes();
   $('spellResult').textContent='Compare again to update the results.'
  }
@@ -4611,7 +4641,7 @@ function measuredPanel(f){
  <small>${r.count} ${r.type==='direct'?'hits':'ticks'} · ${r.critical} critical · ${r.power} power · ${fmt(r.actual)} observed / ${fmt(r.expected)} model</small></div>`).join('')}</div>
  <p>Overkill, resistance, buffs, different talents and changes after pull can affect the gap. Hit counts are observed. This checks damage per landed event, not rotation accuracy.</p>`:'<p>No comparable spell hits in this encounter.</p>'}
  ${Object.entries(ignored).map(([label,n])=>tag(label+' · '+fmt(n)+' damage')).join('')}
- ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals.</p><button type="button" data-usefight>Use fight length, spell ranks and power</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
+ ${source?`<p>Try the three highest-damage supported spell families, or fewer if available. The suggested order uses damage totals.</p><button type="button" data-usefight>Use fight length, ranks, power and available mana</button>`:rows.length?'<p>To use a fight in Sim, record one target for 1–300 seconds with complete power for the supported schools.</p>':''}`
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-history-open]')){$('spellHistory').scrollIntoView();return}
@@ -4627,15 +4657,17 @@ document.addEventListener('click',e=>{
  if(!sequence&&!opener&&!e.target.closest('[data-usefight]'))return;
  const form=$('spellForm'),fights=data.meter.fights,spells=data.lab.spells;
  const set=(key,value)=>{const el=form.elements.namedItem(key);if(el)el.value=value};
- let priority,source;
+ let priority,source,first;
  if(sequence){
-  source=recordedSetup(recordedPlans(fights)[form.elements.namedItem('recordedPlan').value],fights,spells);
+  const plan=recordedPlans(fights)[form.elements.namedItem('recordedPlan').value];
+  source=recordedSetup(plan,fights,spells);
   if(!source){
    $('planStatus').textContent='Needs hit records and power for all supported schools on every pull, plus some supported spell damage. You can still compare timing alone.';
    return
   }
   $('planStatus').textContent='';
   priority=source.priority;
+  first=fights[fights.length-plan[0].number];
   set('pull',-2)
  }else{
   const fight=fights[encounter];
@@ -4645,10 +4677,15 @@ document.addEventListener('click',e=>{
   set('multi',0);set('planSeconds','');toggleMix(form);
   set('pull',encounter);set('seconds',fight.duration_ms/1000)
  }
+ if(!sequence)first=fights[encounter];
+ for(const [key,value] of Object.entries(entrySettings(first,data.lab.mana??1000)))set(key,value);
  set('power',source.base);set('trial',-1);
  for(let i=0;i<3;i++)set('pick'+i,priority[i]?.id||'');
  for(const key of ['buff','vulnerability','phaseFor','awayFor','infusionStart','useSource',...Object.keys(auraNames).map(x=>'aura_'+x)])set(key,0);
  toggleTrinket(form);
+ showEntryMana(form);
+ $('spellResult').textContent='Compare again to update the results.';
+ if(!form.reportValidity())return;
  form.requestSubmit();
  $('rotation').scrollIntoView()
 });
@@ -6912,8 +6949,10 @@ function render(){
  if($('quickFilters'))bindQuickFilters($('quickFilters'));
  if($('stockRecipe'))previewStock(true);
  if($('training'))bindTraining($('training'));
+ if($('spellForm')&&!lastSpellRun)showEntryMana($('spellForm'));
  if($('spellForm')&&lastSpellRun){
   for(const [name,value] of lastSpellRun)$('spellForm').elements.namedItem(name).value=value;
+  showEntryMana($('spellForm'));
   runSpells($('spellForm'));
  }
  $('foot').textContent='Offline snapshot · '+data.captured_at+' · Reload this page after a new save. No live actions.';

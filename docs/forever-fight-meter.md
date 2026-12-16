@@ -115,7 +115,7 @@ unsupported event types. The comparison does not estimate misses, cast
 order, mitigation or buff uptime. It keeps simulated trial gear and manual
 buffs out of the recorded damage check.
 
-**Use fight length, spell ranks and power** starts a scenario with the
+**Use fight length, ranks, power and available mana** starts a scenario with the
 recorded duration and up to three different spells in descending order of
 observed damage across ranks. Each spell uses its highest-damage rank.
 It needs one target, a duration of 1 to 300 seconds
@@ -123,7 +123,7 @@ and power for every supported school in the saved spellbook. The baseline is
 the lowest of these power values. Gear changes apply to all schools on top of
 their recorded differences. **Drop school differences** keeps that baseline
 and returns to one power value. The import selects saved talents and clears
-additional buffs and vulnerability. Mana, distance, hit, crit, MP5 and gear
+additional buffs and vulnerability. The import sets maximum and initial mana from the reading or starts full with the saved maximum or 1,000 if unknown. Distance, hit, crit, MP5 and gear
 filters remain scenario inputs. Power at pull can already include buffs.
 
 ## Test spell DPS on later fights
