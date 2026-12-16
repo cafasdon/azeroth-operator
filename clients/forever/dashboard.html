@@ -5070,16 +5070,49 @@ const types={i:'Item',q:'Quest',n:'NPC',o:'Object'};
 const lookup=(id,label)=>book[id]?btn(label||'Find sources','openRef'+id):'';
 let searchText='',scope='',offset=0,reading='',trail=[],entries=null;
 const pageSize=12;
+function achievementLead(c,guide,level){
+ const r=guide.records[c.key];
+ if(!r)return;
+ if(c.kind===0){
+  if(r.spot?.[4]&&!r.skipLoot&&!(r.minLevel>level))return {key:c.key,name:r.name,spot:r.spot,action:'Defeat'};
+  return
+ }
+ if(c.kind!==36&&c.kind!==42)return;
+ if(c.kind===42){
+  // A purchase does not count as loot. Keep the shared Guide unchanged.
+  const records=Object.create(guide.records);
+  records[c.key]={...r,links:{'Loot from':r.links?.['Loot from']}};
+  guide={...guide,records}
+ }
+ const step=itemRoute([{id:Number(c.key.slice(1))}],guide,level).steps[0];
+ if(step)return {...step,action:step.items[0].method}
+}
+function achievementTasks(r){
+ const stops=new Map();
+ const rows=r.todo.map(c=>{
+  const lead=!r.complete&&achievementLead(c,library,L);
+  if(lead){
+   const key=lead.action+':'+lead.key,stop=stops.get(key);
+   if(!stop&&stops.size<64)stops.set(key,lead);
+   else if(stop&&lead.items)stop.items.push(...lead.items)
+  }
+  const count=c.need>0&&c.have!=null&&c.have<c.need;
+  return `<article><div class="pair"><b>${esc(c.name||'Criterion '+c.index)}</b><span>${count?fmt(c.have)+' / '+fmt(c.need):'Unfinished'}</span></div>
+  ${count?bar(c.have*100/c.need,'var(--gold)'):''}
+  ${!r.complete&&c.kind===27&&book[c.key]?questSteps(c.key):lookup(c.key,'Open Guide')}
+  ${lead?`<p>${esc(lead.action)} ${esc(lead.name)} · ${esc(lead.spot[0])} ${fmt(lead.spot[2])}, ${fmt(lead.spot[3])}</p>${btn('Copy TomTom pin','vendorRef'+lead.key)}`:''}</article>`
+ }).join('');
+ return rows+(stops.size?`<p>Mapped leads · Check the achievement rules in game before you travel.</p>${routeBook([...stops.values()])}`:'')
+}
 function milestones(){
  const a=library.achievements;
  return `<section><div class="pair"><h2>Achievements</h2>${tag(fmt(a.points)+' points')}</div>
  <p>${!a.available?'The saved tracker is unavailable.':!a.entries.length?'No player achievements tracked in this save.':'Tracked player achievements · '+a.entries.length}</p>
- <small>Track a goal in the game. Open Azeroth → Achievement guide for named criteria. Capture and save to refresh these counts.</small>
+ <small>Track a goal in game, then capture and save. For missing names, open Azeroth → Achievement guide.</small>
  ${a.entries.map(r=>`<details><summary>${esc(r.name)} ${tag(r.complete?'Complete':r.todo.length?r.todo.length+' objectives open':'Check in game')}</summary>
  <p>#${r.id} · ${r.points} pts · ${r.account?'Account-wide':'Character'} · ${r.earned?'Earned by this character':'No personal credit recorded'}</p>
  ${r.total?bar(100*(r.total-r.todo.length)/r.total):''}
- ${r.todo.map(c=>`<div class="pair"><b>Criterion ${c.index}</b><span>${c.need>0&&c.have!=null&&c.have<c.need?fmt(c.have)+' / '+fmt(c.need):'Unfinished'}</span></div>
- ${c.need>0&&c.have!=null&&c.have<c.need?bar(c.have*100/c.need,'var(--gold)'):''}`).join('')}</details>`).join('')}</section>`;
+ ${achievementTasks(r)}</details>`).join('')}</section>`;
 }
 function recordButton(key){
  const r=book[key];

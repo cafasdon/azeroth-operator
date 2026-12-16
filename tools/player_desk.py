@@ -481,6 +481,9 @@ def publish(source,sync):
                 print('unchanged')
                 return
     report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas,resources.get('mana')))
+    if 'labels' in resources:
+        from tools import desk_library
+        desk_library.attach_criteria(report['library'],resources['labels'])
     stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
     remove_superseded(report['crafts']['offers'],stamp,visits)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)

@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.90.0-dev adds named achievement objectives to the desktop with Rewards. Matched targets link to quest help, Guide records and manual TomTom routes.
+
 - Craft compares training batches of up to 20 crafts. Plan one recipe or a mix of two by missing supplies, extra cost and difficulty.
 
 - Forever 0.89.0-dev adds Try next spot. Quests now builds a separate search route per quest. Follow pauses before a new objective pin if the quest is inactive, failed or unavailable.

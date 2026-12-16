@@ -269,6 +269,23 @@ do
     local file=assert(io.open("mana.lua","wb"))
     file:write('AzerothOperatorRewardsData = "'..mana..'"')
     file:close()
+    do
+        local original,api=AO.collectors.tracked_achievements,GetAchievementCriteriaInfo
+        AO.collectors.tracked_achievements=function()
+            return {entries={["101"]={criteria={
+                ["1"]={completed=false,criterion_id=77},["2"]={completed=false,criterion_id=78},
+                ["3"]={completed=true,criterion_id=77},["4"]={completed=false,criterion_id=77}}}}}
+        end
+        GetAchievementCriteriaInfo=function(id,index)
+            assert(id==101)
+            return index==4 and "|unsafe" or "Wolf",0,false,0,1,"Private contributor",0,99,nil,77
+        end
+        AO.Capture(false)
+        local out=assert(io.open("achievement.lua","wb"))
+        out:write('AzerothOperatorRewardsData = "'..AzerothOperatorRewardsData..'"')
+        out:close()
+        AO.collectors.tracked_achievements,GetAchievementCriteriaInfo=original,api
+    end
     local function rejected()
         AO.Capture(false)
         assert(not AzerothOperatorRewardsData)

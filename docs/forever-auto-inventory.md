@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.89.0-dev · interface 16001
+16 December 2026 · 0.90.0-dev · interface 16001
 
 **Try next spot** appears in **Route book** while Follow has another
 location for the same identifiable quest objective. Click it outside combat
@@ -183,6 +183,9 @@ criteria. Click again to move to the next page or the next tracked goal.
 Hover to refresh the current view. Missing counts stay unknown. This
 feature only reads the tracker outside combat. It never tracks, removes
 or completes goals. The saved player tracker excludes guild achievements.
+With Rewards enabled, a capture outside combat can also save up to 128
+unfinished criterion names, IDs and target references for the desktop Guide.
+The add-on omits contributor names and drops the labels if the store exceeds its limit.
 
 ## Gear review
 

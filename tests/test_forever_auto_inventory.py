@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.89.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.90.0-dev').items():
                 (stage/name).write_bytes(data)
             toc=(stage/'AzerothOperator.toc').read_text()
             self.assertIn('## SavedVariablesPerCharacter: AzerothOperatorAutoStart\n',toc)
@@ -113,6 +113,10 @@ class InventoryRefresh(unittest.TestCase):
                 self.assertEqual(split_store(raw,owner,1735689600,resources=values),(b'',[]))
                 return values
             self.assertEqual(resource(mana),{'mana':1472})
+            tracked=(stage/'achievement.lua').read_bytes()
+            self.assertEqual(resource(tracked),{'mana':1472,'labels':{
+                '101:1':dict(name='Wolf',id=77,kind=0,asset=99)}})
+            self.assertFalse(resource(tracked,dict(snapshot,captured_at='stale')))
             self.assertFalse(resource(mana,dict(snapshot,captured_at='stale')))
             self.assertFalse(resource(mana,dict(snapshot,character={})))
             for kind in (0,1):

@@ -5,6 +5,38 @@ from tests.test_desk_models import js
 
 
 class GuideTests(unittest.TestCase):
+    def test_criterion_identity_and_sources(self):
+        from tools.desk_library import attach_criteria
+        todo=[dict(id=8,index=i) for i in range(1,6)]
+        guide=dict(achievements=dict(entries=[dict(id=5,todo=todo)]),
+                   records={'i1':dict(name='Thread',links={'Buy from':['n2'],'Loot from':['n3']}),
+                            'n2':dict(name='Shop',spot=['A',1,30,40,'pin']),
+                            'n3':dict(name='Wolf',spot=['B',2,30,40,'pin'],minLevel=10)})
+        row=dict(id=8,name='Thread',kind=42,asset=1)
+        attach_criteria(guide,{'5:1':row,'5:2':dict(row,id=7),'5:3':dict(row,name='Other'),
+                               '5:4':dict(row,kind=36),'5:5':dict(row,kind=0,name='Wolf',asset=3)})
+        self.assertEqual([c.get('key') for c in todo],['i1',None,None,'i1','n3'])
+        self.assertNotIn('name',todo[1])
+        self.assertEqual(todo[2]['name'],'Other')
+        self.assertEqual(js('achievementLead','achievementTasks',
+            '[9,10].map(l=>d.achievements.entries[0].todo.map(c=>achievementLead(c,d,l)?.key))',
+            guide,extra=[('supplyRoute','resetSupplies')]),
+            [[None,None,None,'n2',None],['n3',None,None,'n2','n3']])
+
+    def test_shared_achievement_merchant(self):
+        script="""(()=>{
+            Object.assign(globalThis,{library:d,book:d.records,L:10,esc:String,fmt:String,btn:()=>'',lookup:()=>''});
+            globalThis.routeBook=steps=>routeBookCode(steps);
+            return achievementTasks({todo:[{key:'i1',kind:36},{key:'i2',kind:36}]})
+        })()"""
+        guide=dict(records={'i1':dict(name='One',links={'Buy from':['n3']}),
+                            'i2':dict(name='Two',links={'Buy from':['n3']}),
+                            'n3':dict(name='Shop',spot=['A',1,30,40,'pin'])})
+        # The extracted functions need the same lexical scope as the dashboard.
+        result=js('achievementLead','milestones',script,guide,
+                  extra=[('supplyRoute','resetSupplies'),('routeBookCode','routeBook(')])
+        self.assertIn('AR1;1;1,3000,4000,Buy - Shop / One +1;END',result)
+
     def setUp(self):
         self.sections=dict(stats=dict(faction='Alliance'),bags={'0':{
             '1':dict(item_id=1,count=2,sell_price_copper=5,link='private'),

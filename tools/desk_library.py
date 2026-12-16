@@ -26,6 +26,32 @@ def achievements(sections):
                 points=sections.get('achievements',{}).get('total_points'))
 
 
+def attach_criteria(library, labels):
+    """Require the same achievement, criterion index and ID as the decoded save."""
+    if type(labels) is not dict or len(labels)>128:
+        return
+    for entry in library['achievements']['entries']:
+        for criterion in entry['todo']:
+            row=labels.get(f"{entry['id']}:{criterion['index']}")
+            if (type(row) is not dict or type(row.get('id')) is not int
+                    or row['id']!=criterion.get('id')):
+                continue
+            name=row.get('name')
+            if not isinstance(name,str) or not name.strip() or not name.isprintable() or '|' in name or len(name)>256:
+                continue
+            criterion['name']=name
+            kind,asset=row.get('kind'),row.get('asset')
+            if type(kind) is not int or type(asset) is not int or not 0<asset<2**32:
+                continue
+            prefix={0:'n',27:'q',36:'i',42:'i'}.get(kind)
+            if not prefix:
+                continue
+            key=prefix+str(asset)
+            record=library['records'].get(key)
+            if record and not record.get('titleMismatch') and record['name'].strip().casefold()==name.strip().casefold():
+                criterion.update(key=key,kind=kind)
+
+
 def build(snapshot,world,areas,continents=None):
     sections=snapshot['sections']
     results={}

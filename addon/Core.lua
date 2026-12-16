@@ -58,11 +58,16 @@ end
 
 local function publishStores()
     local value = rewardHex
-    if shopVisits and (#shopVisits > 0 or shopOwner.mana) then
+    if shopVisits and (#shopVisits > 0 or shopOwner.mana or shopOwner.labels) then
         local visits = {}
         for i,visit in ipairs(shopVisits) do visits[tostring(i)] = visit end
-        local payload = json({character=shopOwner.character,client=shopOwner.client,
-            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana})
+        local store = {character=shopOwner.character,client=shopOwner.client,
+            captured=shopOwner.captured,visits=visits,mana=shopOwner.mana,labels=shopOwner.labels}
+        local payload = json(store)
+        if #payload>160000 and store.labels then
+            store.labels=nil
+            payload=json(store)
+        end
         assert(#payload <= 160000)
         value = (value or "") .. ":" .. payload:gsub(".",hexByte)
     end
@@ -194,6 +199,8 @@ local function capture(includeWallet, beforePublish)
             local readable,maximum=pcall(manaLimit)
             if readable then shopOwner.mana=maximum end
         end
+        local readable,labels=pcall(AO.AchievementLabels,sections.tracked_achievements)
+        if readable then shopOwner.labels=labels end
         shopCapture=AzerothOperatorExport
         if sections.merchant_stock then pcall(rememberShop,sections.merchant_stock,capturedAt) end
         if not pcall(publishStores) then AzerothOperatorRewardsData=rewardHex end

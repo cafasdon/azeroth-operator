@@ -11,6 +11,38 @@ local function plain(text,fallback)
     return (text:gsub("[|%c]"," "))
 end
 
+-- Supplement the strict count-only export without saving contributor names.
+function AO.AchievementLabels(tracker)
+    if not tracker or InCombatLockdown() then return end
+    local labels,n={},0
+    local function read(id,index,c)
+        local name,kind,done,_,_,_,_,asset,_,key=GetAchievementCriteriaInfo(id,index)
+        if issecretvalue then
+            for _,v in pairs({name,kind,done,asset,key}) do assert(not issecretvalue(v)) end
+        end
+        if done~=false or key~=c.criterion_id or type(name)~="string" or #name>256
+            or not name:find("%S") or name:find("[|%c]") then return end
+        local row={id=key,name=name}
+        if uint(kind,65535) and uint(asset,4294967295) and asset>0 then
+            row.kind,row.asset=kind,asset
+        end
+        return row
+    end
+    for id,a in pairs(tracker.entries) do
+        for index,c in pairs(a.criteria) do
+            if not c.completed and c.criterion_id then
+                local ok,row=pcall(read,tonumber(id),tonumber(index),c)
+                if ok and row then
+                    labels[id..":"..index]=row
+                    n=n+1
+                    if n==128 then return labels end
+                end
+            end
+        end
+    end
+    if n>0 then return labels end
+end
+
 local function tracked()
     local kind=Enum.ContentTrackingType.Achievement
     assert(kind~=nil)

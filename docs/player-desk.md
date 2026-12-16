@@ -306,10 +306,21 @@ record appear by ID.
 **Find sources** also opens the guide from gear and material comparisons.
 
 **Achievements** shows the saved player tracker and unfinished counters.
-Account completion and personal credit are separate. The live addon shows
-names and descriptions directly from the current tracker. The export does
-not contain criterion names, and a zero count of tracked entries says
+Account completion and personal credit are separate. An empty tracker says
 nothing about other available achievements.
+
+With Forever 0.90 and the Rewards add-on, capture outside combat and save.
+Up to 128 unfinished criteria can show names. The desk checks the save,
+achievement, index and criterion ID. A Guide link also needs a supported
+type, target ID and matching name. Check quest steps or copy individual
+TomTom pins. Copy the ordered route to the Route book for manual stops.
+Loot objectives exclude purchases. Check special conditions in game.
+Older saves still show counters. The in-game Achievement guide reads the
+current tracker directly.
+
+Field references: [criteria API](https://warcraft.wiki.gg/wiki/GetAchievementCriteriaInfo)
+and [criteria types](https://github.com/TrinityCore/TrinityCore/blob/master/src/server/game/DataStores/DBCEnums.h).
+These references do not establish Forever-specific completion rules.
 
 ## Plan a session
 
