@@ -182,7 +182,7 @@ def reward_choices(snapshot,raw):
                     continue
                 stats=old['native_stats'] if old else {}
                 mana,power,mp5=_observed(stats)
-                option=dict(id=item,name=row['name'],slot=slot,choice=int(k),replaces=old['item_id'] if old else None,
+                option=dict(id=item,name=row['name'],slot=slot,choice=int(k),category=category,replaces=old['item_id'] if old else None,
                             mana=row['mana']+15*row['intellect']-mana,power=row['power']+row['damage']-power,
                             intellect=row['intellect']-stats.get('ITEM_MOD_INTELLECT_SHORT',0),mp5=row['mp5']-mp5)
                 groups.append(dict(slot=slot,options=[option]))
@@ -297,12 +297,14 @@ def crafted_choices(snapshot, recipes):
     return choices(snapshot, {'caster': {'levels': {level: view}}})
 
 
-def bag_choices(snapshot, raw):
+def bag_choices(snapshot, raw, uses=None):
     """Check each saved physical copy against the same rules as potential gear."""
     sections = snapshot['sections']
     report = dict(observed='bags' in sections, options=[], excluded=[])
     copies = Counter(i['guid'] for i, _ in raw.values() if i.get('guid'))
     pending = []
+    effects = (uses or {}).get('effects', {})
+    equipped_ids = {row['item_id'] for row in sections.get('equipment', {}).values()}
     for (storage, bag, index), (item, count) in sorted(raw.items()):
         if storage != 'bags':
             continue
@@ -311,7 +313,7 @@ def bag_choices(snapshot, raw):
             continue
         slots = targets.get((location or '').removeprefix('INVTYPE_'), ())
         entry = dict(id=item['item_id'], bag=int(bag), index=int(index))
-        if len(slots) != 1 or slots[0] not in SLOTS or not (location or '').startswith('INVTYPE_'):
+        if not slots or slots[0] not in SLOTS+(11,12,13,14) or not (location or '').startswith('INVTYPE_'):
             reason = 'unsupported or unknown slot'
         elif type(entry['id']) is not int or not 1 <= entry['id'] <= 2147483647:
             reason = 'outside catalogue ID range'
@@ -322,7 +324,7 @@ def bag_choices(snapshot, raw):
         elif 'native_stats' not in item or 'equipment' not in sections:
             reason = 'missing item or equipment data'
         else:
-            pending.append((entry, slots[0], item['native_stats']))
+            pending.extend((entry, slot, item['native_stats']) for slot in slots)
             continue
         report['excluded'].append(dict(entry, reason=reason))
 
@@ -338,9 +340,13 @@ def bag_choices(snapshot, raw):
     for entry, slot, stats in pending:
         pair = checked.get((slot, entry['id']))
         worn = sections['equipment'].get(str(slot))
-        if not pair:
+        paired = slot in (11,12,13,14)
+        if paired and entry['id'] in equipped_ids:
+            reason = 'same jewellery ID already equipped'
+        elif not pair:
             reason = missing.get(str(entry['id']), 'unconfirmed eligibility or slot').replace('_', ' ')
-        elif any(x.get('unique') or x.get('limit_category') for x in pair) or pair[1]['effects_unscored']:
+        elif (not paired and any(x.get('unique') or x.get('limit_category') for x in pair)
+              or pair[1]['effects_unscored'] and str(entry['id']) not in effects):
             reason = 'unique, limited or special effect'
         elif worn is not None and 'native_stats' not in worn:
             reason = 'missing equipped stats'
@@ -353,9 +359,11 @@ def bag_choices(snapshot, raw):
             intellect = 'ITEM_MOD_INTELLECT_SHORT'
             delta = dict(mana=mana-old_mana, power=power-old_power, mp5=regen-old_regen,
                          intellect=stats.get(intellect, 0)-before.get(intellect, 0))
-            if any(delta.values()):
+            if paired or any(delta.values()):
+                if paired:
+                    delta.update(category=pair[1]['limit_category'],replaces=worn['item_id'] if worn else None)
                 report['options'].append(dict(entry, slot=slot, name=pair[1]['name'], **delta))
                 continue
             reason = 'no change to modelled stats'
-        report['excluded'].append(dict(entry, reason=reason))
+        report['excluded'].append(dict(entry, slot=slot, reason=reason))
     return report

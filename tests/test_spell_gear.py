@@ -82,7 +82,7 @@ class SpellGear(unittest.TestCase):
         self.assertEqual((first['mp5'],second['mp5'],second['replaces']),(-1,2,None))
         self.item['limitCategory']=17
         self.loader.return_value[0]['items'].append(dict(id=10,limitCategory=17))
-        self.assertEqual(self.reward('TRINKET'),[first])
+        self.assertEqual(self.reward('TRINKET'),[dict(first,category=17)])
         self.item['reqLvl']=23
         self.assertEqual(self.reward('TRINKET'),[])
         self.assertEqual(self.reward('WEAPON'),[])

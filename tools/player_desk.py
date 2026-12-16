@@ -211,7 +211,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['effects']=level_spells.aura_setup(snapshot,auras if auras is not None else level_spells.aura_table())
         lab['gear']=spell_gear.choices(snapshot,views)
         lab['crafted']=crafts.pop('crafted')
-        lab['bags']=spell_gear.bag_choices(snapshot,raw)
+        lab['bags']=spell_gear.bag_choices(snapshot,raw,lab['trinkets'])
         if lab['bags']['options']:
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,

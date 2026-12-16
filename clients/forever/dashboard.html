@@ -895,18 +895,25 @@ function durationLeaders(leaders,rows){
  });
  return leaders
 }
+function jewelleryConflict(items,x){
+ return x.slot>=11&&x.slot<=14&&items.some(y=>y.slot>=11&&y.slot<=14&&
+  (y.id===x.id||x.category&&x.category===y.category))
+}
 function combinations(groups){
  // Identical resource and power totals produce identical results under a fixed priority.
  let sets=[{mana:0,power:0,mp5:0,intellect:0,items:[],count:1}];
  for(const group of groups){
   const unique=new Map();
   for(const set of sets)for(const item of [null,...group]){
+   if(item&&jewelleryConflict(set.items,item))continue;
    const row={...set};
    if(item){
     for(const key of ['mana','power','mp5','intellect'])row[key]+=item[key];
     row.items=[...set.items,item];
    }
-   const key=[row.mana,row.power,row.mp5,row.intellect].join('/');
+   // Equal stats can still differ in compatible partners and activation order.
+   const jewellery=row.items.filter(x=>x.slot>=11&&x.slot<=14).map(x=>x.slot+':'+x.id);
+   const key=[row.mana,row.power,row.mp5,row.intellect,...jewellery].join('/');
    const prior=unique.get(key);
    if(prior){
     prior.count+=row.count;
@@ -929,6 +936,7 @@ function scoreSets(priority,f,t,sets,cache,required=null){
  for(const base of sets){
   const set={...base};
   if(required){
+   if(required.some(x=>jewelleryConflict(base.items,x)))continue;
    for(const item of required)for(const key of ['mana','power','mp5','intellect'])set[key]+=item[key];
    set.items=[...required,...base.items];
   }
@@ -952,8 +960,8 @@ function scoreSets(priority,f,t,sets,cache,required=null){
 function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
  // A transition spends its acquisition time at the PREVIOUS set's DPS.
  // All paths to a mask take the same total time, so keep the highest sum.
- // Ten bag slots plus a catalogue pair. Quest rewards remain single choices.
- if(!items.length||items.length>12||new Set(items.map(x=>x.slot)).size!==items.length)return null;
+ // Armour plus both rings and trinkets. Quest rewards remain single choices.
+ if(!items.length||items.length>14||new Set(items.map(x=>x.slot)).size!==items.length)return null;
  if(items.some(x=>x.choice)&&items.filter(x=>x.bag==null).length>1)return null;
  const paths=[],cache=new Map(),full=(1<<items.length)-1;
  let start=0;
@@ -987,6 +995,7 @@ function acquisitionOrder(items,priority,f,t,checked=new Set(),effort=[]){
 function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
  // Preserve each target's identity even if a free swap gives identical stats.
  const rows=[...owned.rows],targets=[],cache=new Map(),profiles=new Map();
+ const carriedJewels=new Set(bags.filter(x=>x.slot>=11&&x.slot<=14).map(x=>x.id));
  const byTime=[...owned.byTime];
  let count=owned.count,skipped=owned.skipped;
  const evaluate=(sets,items)=>{
@@ -1002,7 +1011,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
   const sets=combinations(poolGroups(bags.filter(x=>x.slot!==g.slot),[]));
   if(!sets)return null;
   for(const item of g.options){
-   if(!item.choice&&bags.some(x=>x.slot===g.slot&&x.id===item.id))continue;
+   if(!item.choice&&(carriedJewels.has(item.id)||bags.some(x=>x.slot===g.slot&&x.id===item.id)))continue;
    const trial=evaluate(sets,[item]);
    if(!trial)return null;
    const winner=trial.rows[0];
@@ -1026,6 +1035,7 @@ function oneUpgrade(priority,f,t,bags,gear,owned,pairSearch=false){
   if(!sets)return null;
   for(const a of left.options)for(const b of right.options){
    if(a.id===b.id||a.category&&a.category===b.category||a.choice||b.choice)continue;
+   if(carriedJewels.has(a.id)||carriedJewels.has(b.id))continue;
    const quests=x=>x.sources.filter(s=>s.kind==='quest').map(s=>s.detail.id);
    if(quests(a).some(id=>quests(b).includes(id)))continue;
    pairTrials+=sets.length;
@@ -1207,9 +1217,9 @@ function spellDetails(priority,t){
 function bagPanel(bags){
  if(!bags.observed)return '<p>No bag snapshot available. Save your character again to check owned upgrades.</p>';
  const where=x=>`#${x.id} · bag ${x.bag}, slot ${x.index}`;
- return `<details><summary>In your bags · ${bags.options.length} eligible · ${bags.excluded.length} excluded</summary>
- ${bags.options.map(x=>`<p>${esc(x.name)} · ${where(x)}<br>${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</p>`).join('')}
- ${bags.excluded.map(x=>`<p>${where(x)} · ${esc(x.reason)}</p>`).join('')}
+ return `<details><summary>In your bags · ${bags.options.length} eligible placements · ${bags.excluded.length} exclusions</summary>
+ ${bags.options.map(x=>`<p>${esc(x.name)} · ${names[x.slot]} · ${where(x)}<br>${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</p>`).join('')}
+ ${bags.excluded.map(x=>`<p>${where(x)} · ${x.slot?names[x.slot]+' · ':''}${esc(x.reason)}</p>`).join('')}
  <small>Uses saved bag stats. Confirm the item and any binding prompt in game.</small></details>`
 }
 function singleSwaps(bags,priority,f,t){
@@ -1223,7 +1233,7 @@ function singleSwaps(bags,priority,f,t){
  });
  swaps.sort((a,b)=>b.delta-a.delta);
  return `<details open><summary>Each bag swap on its own</summary><div class="list">${swaps.map(({x,score})=>
-  `<div class="pair"><span>${esc(x.name)} <small>bag ${x.bag}, slot ${x.index}</small></span><b>${score}</b></div>`).join('')}</div></details>`
+  `<div class="pair"><span>${esc(x.name)} <small>${names[x.slot]} · bag ${x.bag}, slot ${x.index}</small></span><b>${score}</b></div>`).join('')}</div></details>`
 }
 function rankAdvice(spells,entries,f,t){
  const seen=new Set();
@@ -1286,7 +1296,7 @@ document.addEventListener('click',e=>{
  form.requestSubmit()
 });
 function comparedItem(x){
- return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:x.sources?' · '+names[x.slot]:'')
+ return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:x.sources||x.slot>=11&&x.slot<=14?' · '+names[x.slot]:'')
 }
 function replayPanel(f,leaders,saved,trial){
  const history=data.meter?.fights;
@@ -1544,7 +1554,7 @@ function upgradeBoard(report,owned,inventory){
  <p>Each trial keeps the best compatible bag swaps for this fight. Only the selected targets and eligible copies count.</p>
  <div class="grid">${card('Equipped',current,'var(--sky)')}${known?card('Best owned · tested',free,'var(--mint)'):''}${first?card('Best target set',first,'#f7ce86'):''}</div>
  ${known?'':'<p>Save your bags to compare against owned alternatives.</p>'}
- ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag entries excluded. Check In your bags before you farm.</p>':''}
+ ${inventory.excluded.length?'<p>'+inventory.excluded.length+' bag exclusions. Check In your bags before you farm.</p>':''}
  ${report.pairCount?`<h3>Best pairs · ${report.pairCount} combinations</h3>
  <p>Best slot order for each pair. DPS change from ${baseline}.</p>
  <div class="list" id="pairBoard">${report.pairs.map((row,i)=>`<details ${i?'':'open'}>

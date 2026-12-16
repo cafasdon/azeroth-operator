@@ -61,6 +61,41 @@ class BagSimulation(unittest.TestCase):
         groups=js('poolGroups','bestPriority','poolGroups(d,[{slot:8,options:[{id:4320},{id:8}]}])',result['options'])
         self.assertEqual([[i['id'] for i in g] for g in groups],[[4320,4320,8]])
 
+    def test_ring_uses_both_saved_baselines_without_reusing_a_copy(self):
+        self.sections['equipment']['11']=item(item_id=1076,equip_location='INVTYPE_FINGER',
+                                             native_stats={'ITEM_MOD_INTELLECT_SHORT':1})
+        self.sections['bags']['0']={'1':item(item_id=1156,equip_location='INVTYPE_FINGER')}
+        options=self.report()['options']
+        self.assertEqual([(x['slot'],x['mana']) for x in options],[(11,45),(12,60)])
+        result=js('castSequence','spellTalents','combinations(poolGroups(d,[]))',options)
+        self.assertEqual(len(result),3)
+        self.assertTrue(all(len(x['items'])<=1 for x in result))
+        self.sections['equipment']['12']=self.sections['bags']['0']['1']
+        self.assertFalse(self.report()['options'])
+
+    def test_carried_ring_is_not_a_farm_target_even_on_zero_delta(self):
+        self.sections['equipment']['11']=item(item_id=1076,equip_location='INVTYPE_FINGER')
+        self.sections['bags']['0']={'1':item(item_id=1156,equip_location='INVTYPE_FINGER')}
+        options=self.report()['options']
+        self.assertEqual([(x['slot'],x['mana'],x['power']) for x in options],[(11,0,0),(12,60,3)])
+        result=js('castSequence','spellTalents',"""(()=>{
+          const t=talentEffects({},{}),f={mana:60,seconds:10,power:0,mp5:0};
+          const target={...d[0],mana:60,bag:null,sources:[]};
+          const bags=[d[1]],owned=compareSpells([],f,t,poolGroups(bags,[]));
+          return oneUpgrade([],f,t,bags,[{slot:11,options:[target]}],owned,true).targets
+        })()""",options)
+        self.assertEqual(result,[])
+
+    def test_trinket_activation_without_stat_gain(self):
+        self.sections['stats']['level']=60
+        self.sections['bags']['0']={'1':item(item_id=18820,equip_location='INVTYPE_TRINKET',native_stats={})}
+        snap=dict(sections=self.sections)
+        _,uses=spell_gear.jewellery(snap,None)
+        self.assertFalse(self.report()['options'])
+        options=spell_gear.bag_choices(snap,locations(snap)[0],uses)['options']
+        self.assertEqual([x['slot'] for x in options],[13,14])
+        self.assertTrue(all(x['power']==0 for x in options))
+
     def test_review_codes_only_identified_bag_copies(self):
         snap=dict(character=dict(name='Example',realm='Offline'),
                   client=dict(family='forever',variant='live',interface=16001,build='70000'),

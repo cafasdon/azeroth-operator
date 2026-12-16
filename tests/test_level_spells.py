@@ -127,6 +127,33 @@ class JewelleryPairTests(unittest.TestCase):
         self.assertEqual(result['top']['trinketActive'],'1,2')
         self.assertEqual([x['id'] for x in result['joint']],[1,2,10])
 
+    def test_bag_pairs_retain_activation_order_and_exclude_conflicting_targets(self):
+        bags=[dict(id=i,slot=slot,bag=0,index=i,category=10+i,power=0,mana=0,mp5=0,intellect=0)
+              for slot in (13,14) for i in (2,1)]
+        f=dict(mana=1000,seconds=25,distance=0,power=0,buff=0,vulnerability=0,
+               crit=0,miss=0,mp5=0,autoUses=dict(TrinketTests.auto,worn={}))
+        result=js('castSequence','spellTalents',"""(()=>{
+            const t=talentEffects({},{}),owned=compareSpells(d.s,d.f,t,poolGroups(d.bags,[]));
+            const gear=[13,14].map(slot=>({slot,options:[1,2,3].map(id=>({
+              slot,id,category:id===3?11:id+10,power:50,intellect:0,mp5:0,mana:0,sources:[]
+            }))}));
+            const report=oneUpgrade(d.s,d.f,t,d.bags,gear,owned,true);
+            const reward={...gear[0].options[2],choice:1};
+            const choices=oneUpgrade(d.s,d.f,t,d.bags,[{slot:13,options:[reward]}],owned);
+            return [owned.rows.map(x=>x.trinketActive),report.targets.map(x=>x.item.id),
+                    report.pairCount,[...report.profiles.values()].map(x=>x.set.items.map(i=>i.id)),
+                    [...choices.profiles.values()].map(x=>x.set.items.map(i=>i.id))]
+        })()""",dict(s=level_spells.profile(save(915))['spells'],bags=bags,f=f))
+        active,targets,count,profiles,rewards=result
+        self.assertEqual(active[0],'1,2')
+        self.assertIn('2,1',active)
+        self.assertEqual(len(active),7)
+        self.assertEqual(targets,[3,3])
+        self.assertEqual(count,0)
+        for rows in (profiles,rewards):
+            self.assertIn([3,2],rows)
+            self.assertNotIn([3,1],rows)
+
     def test_pair_overflow_keeps_complete_single_search(self):
         result=js('castSequence','spellTalents','''(()=>{
             const f={seconds:3,mana:1000,power:0,mp5:0,distance:0,crit:0,miss:0,buff:0,vulnerability:0};
@@ -225,7 +252,9 @@ class AcquisitionTests(unittest.TestCase):
         items[-1]=self.item(11,power=1)
         items.append(self.item(12,power=1))
         self.assertEqual(len(self.plan(items)['steps']),12)
-        self.assertIsNone(self.plan(items+[self.item(13,power=1)]))
+        items.extend([self.item(13,power=1,bag=0),self.item(14,power=1,bag=0)])
+        self.assertEqual(len(self.plan(items)['steps']),14)
+        self.assertIsNone(self.plan(items+[self.item(16,power=1)]))
 
     def test_invalid_prefix_does_not_hide_valid_path(self):
         first=self.item(1,power=-4,mana=60)

@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim now compares carried rings and trinkets in both slots, including supported timed effects. It keeps activation order and removes matching carried jewellery from acquisition targets.
+
 - Forever 0.73.0-dev adds both ring and trinket positions to Match plan. Gear can now prepare up to 14 reviewed swaps, with each eligible bag copy used once.
 
 - Gear now prepares add-on plans for carried armour across all four goals, including alternatives to bank upgrades. Match plan checks each saved step against the current character.

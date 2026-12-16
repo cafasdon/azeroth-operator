@@ -752,6 +752,16 @@ ID, the observed copy replaces the hypothetical version. Open **In your bags**
 for exclusions. A missing capture, unsupported item or unknown catalogue ID
 does not prove you have no upgrade.
 
+**In your bags** counts placements. A ring or trinket can have two
+placements because each slot has its own equipped baseline. Sim uses the
+saved stats for each copy, including a zero change in one slot. It keeps
+both activation orders for supported trinkets and excludes repeated
+jewellery IDs and matching nonzero limit categories. A carried option
+replaces catalogue targets with the same ID in both slots. A quest
+choice can still be compared, but cannot share a set with that same ID.
+Check binding and other restrictions in game. Jewellery plans need
+add-on 0.73 or later.
+
 If the best eligible bag set beats equipped gear, **Copy gear plan**
 copies comparison codes for the owned swaps only. Paste them into the
 box next to **Match plan** in the [addon](forever-auto-inventory.md#match-a-simulated-set).
@@ -836,10 +846,11 @@ shows the change for each eligible copy against your current equipment. Equal st
 repeat the gear comparison. Only the joint search crosses every valid
 profile with every supported order.
 
-The comparison keeps worn items as the baseline and adds selected alternatives
-from the caster shortlist. It only varies independent armour, cloak and neck
-slots with known deltas. It excludes unique or limited items and candidates
-with set or item effects. It assumes 15 mana per intellect above 20 and
+The comparison keeps worn items as the baseline. The caster shortlist
+covers independent armour, cloak and neck slots with known deltas. It
+excludes unique or limited items and candidates with set or item effects.
+The bag search also covers both rings and both trinkets. It checks
+jewellery restrictions and supports the timed trinket effects above. It assumes 15 mana per intellect above 20 and
 compares generic spell damage, mana and MP5. Check the initial totals.
 Missing full mana defaults to an explicit 1,000. Other default inputs are
 assumptions. A negative derived power or regeneration, or non-positive
