@@ -4286,6 +4286,99 @@ if AO.family == "forever" then
         return map, x/100, y/100
     end
 
+    -- Read live quest text only for the tooltip. Never add it to the export.
+    local function selectedQuest(api)
+        local id=visible(api.GetSelectedQuest())
+        if questRewardInteger(id,1,4294967295) and questFlag(api,"IsOnQuest",id) then return id end
+    end
+
+    local function questText(text)
+        if questRewardAccessible(text) and type(text)=="string" and #text<=300
+            and not text:find("[|%c]") and text:find("%S") then return text end
+    end
+
+    local function questPoint(api,id)
+        local ok,map,x,y=pcall(api.GetNextWaypoint,id)
+        if ok and questRewardInteger(map,1,4294967295) and questRewardAccessible(x)
+            and questRewardAccessible(y) and type(x)=="number" and type(y)=="number"
+            and x>0 and x<1 and y>0 and y<1 then return map,x,y end
+    end
+
+    local function openObjectives(api,id)
+        local rows=visible(api.GetQuestObjectives(id))
+        local n=visible(api.GetNumQuestObjectives(id))
+        assert(questRewardInteger(n,1,64) and type(rows)=="table" and #rows==n)
+        local lines,items={},false
+        for i=1,n do
+            local row=visible(rows[i])
+            local done=visible(row.finished)
+            assert(type(done)=="boolean")
+            if not done then
+                local text=questText(row.text) or ("Objective "..i)
+                local have,need=row.numFulfilled,row.numRequired
+                if questRewardInteger(have,0,4294967295) and questRewardInteger(need,1,4294967295)
+                    and have<need then text=text.." ("..(need-have).." left)" end
+                lines[#lines+1]=text
+                items=items or visible(row.type)=="item"
+            end
+        end
+        if #lines==0 then return "Counters complete. Check the log for another step or a hand-in." end
+        local body=table.concat(lines,"\n",1,math.min(#lines,6))
+        if #lines>6 then body=body.."\nSee the log for "..(#lines-6).." more." end
+        if items then body=body.."\nCheck bag space. See Quest help on the desk for item sources." end
+        return body
+    end
+
+    function AO.QuestHelp(pin,preview)
+        if InCombatLockdown() then return "Available outside combat." end
+        local api=C_QuestLog
+        local id=selectedQuest(api)
+        if not id then return "Select an active quest in the log." end
+        local failed=questFlag(api,"IsFailed",id)
+        if failed then return "Quest #"..id.." failed. Check the giver for a restart before you abandon it." end
+        if failed==nil then return "Quest status unavailable. Check the log." end
+        local ready=questFlag(api,"ReadyForTurnIn",id)
+        local map,x,y=questPoint(api,id)
+        local header="Quest #"..id
+        local named,name=pcall(api.GetTitleForQuestID,id)
+        if named and questText(name) then header=header.." - "..name end
+        if pin then
+            if not map then return "No game waypoint. See Quest help on the desk for sources and contacts." end
+            if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end
+            if not preview or preview.id~=id or preview.map~=map or preview.x~=x or preview.y~=y
+                or preview.ready~=ready then return "Quest changed. Hover again to check the new waypoint." end
+            local m,u,v=questPoint(api,id)
+            if m~=map or u~=x or v~=y or selectedQuest(api)~=id or questFlag(api,"IsFailed",id)~=false
+                or questFlag(api,"ReadyForTurnIn",id)~=ready or InCombatLockdown() then
+                return "Quest changed. Check again."
+            end
+            local uid=TomTom:AddWaypoint(map,x,y,{title="AO - "..header,from="Azeroth Operator",
+                persistent=false,crazy=false,silent=true})
+            if not uid then return "TomTom did not confirm a pin." end
+            if type(TomTom.SetCrazyArrow)=="function" then TomTom:SetCrazyArrow(uid,uid.arrivaldistance,uid.title) end
+            return "TomTom: Quest #"..id.." - follow the game waypoint."
+        end
+        local lines={}
+        local timer=questTimer(api,id)
+        if timer then lines[#lines+1]="Time left at check: "..timer.remaining_seconds.." s" end
+        local cost=questRequiredCopper(api,id)
+        if cost and cost>0 then
+            lines[#lines+1]=("Required: %dg %ds %dc"):format(math.floor(cost/10000),math.floor(cost/100)%100,cost%100)
+        end
+        if ready then lines[#lines+1]="Ready to turn in. Check Quest rewards before you choose."
+        else
+            local ok,body=pcall(openObjectives,api,id)
+            lines[#lines+1]=ok and body or "Check the objective text in your quest log."
+        end
+        if map then
+            local ok,text=pcall(api.GetNextWaypointText,id)
+            if ok and questText(text) then lines[#lines+1]=text end
+            lines[#lines+1]=("Map %d - %.1f, %.1f. Click to point TomTom."):format(map,x*100,y*100)
+        else lines[#lines+1]="No game waypoint. Check the desk for contacts and routes." end
+        if selectedQuest(api)~=id then return "Quest changed. Check again." end
+        return header,table.concat(lines,"\n"),{id=id,map=map,x=x,y=y,ready=ready}
+    end
+
     local function nextPin()
         if InCombatLockdown() then return "Wait until combat ends." end
         if not TomTom or type(TomTom.AddWaypoint)~="function" then return "Enable TomTom for directions." end

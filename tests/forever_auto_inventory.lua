@@ -136,6 +136,68 @@ assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("|cff80ff6
 refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
+do
+    local help=assert(buttons[18])
+    assert(help.text=="Quest help" and help.x==74 and route.x==-74)
+    local oldApi,oldTom,oldSecret=C_QuestLog,TomTom,issecretvalue
+    local id,failed,ready,x=126,false,false,0.25
+    local pins,arrows=0,0
+    C_QuestLog={
+        GetSelectedQuest=function() return id end,
+        IsOnQuest=function(q) return q==126 or q==127 end,
+        IsFailed=function() return failed end,
+        ReadyForTurnIn=function() return ready end,
+        GetTitleForQuestID=function() return "Missing pages" end,
+        GetNumQuestObjectives=function() return 2 end,
+        GetQuestObjectives=function() return {
+            {finished=true,text="Already done"},
+            {finished=false,text="Pages",type="item",numFulfilled=2,numRequired=5}
+        } end,
+        GetRequiredMoney=function() return 10408 end,
+        GetTimeAllowed=function() return 120,50 end,
+        GetNextWaypoint=function() return 1411,x,0.75 end,
+        GetNextWaypointText=function() return "Cross the bridge" end
+    }
+    TomTom={AddWaypoint=function(_,map,a,b,opts)
+        assert(map==1411 and a==.25 and b==.75 and not opts.persistent and not opts.crazy)
+        pins=pins+1
+        return {title=opts.title,arrivaldistance=10}
+    end,SetCrazyArrow=function() arrows=arrows+1 end}
+    local function hover()
+        help.scripts.OnEnter(help)
+        assert(GameTooltip.shown)
+        return GameTooltip.hint
+    end
+    local body=hover()
+    assert(body:find("Pages (3 left)",1,true) and not body:find("Already done"))
+    assert(body:find("70 s") and body:find("1g 4s 8c") and body:find("Cross the bridge"))
+    assert(pins==0 and GameTooltip.text:find("Missing pages"))
+    help:click()
+    assert(pins==1 and arrows==1)
+    x=.26; help:click()
+    assert(labels[3].text:find("Quest changed"))
+    x=.25; id=127; help:click()
+    id=126; ready=true; help:click()
+    assert(hover():find("Ready to turn in"))
+    failed=true; help:click()
+    assert(hover():find("restart"))
+    failed=nil; help:click()
+    assert(hover():find("unavailable"))
+    failed=false; ready=false; x=0
+    assert(hover():find("No game waypoint")); help:click()
+    x=.25
+    issecretvalue=function(v) return v==.25 or v=="Pages" end
+    body=hover()
+    assert(not body:find("Pages") and body:find("No game waypoint"))
+    help:click()
+    issecretvalue=oldSecret
+    id=0; assert(hover():find("Select an active")); help:click()
+    id=126; hover(); combat=true; help:click()
+    assert(hover():find("outside combat"))
+    combat=false; hover(); help.scripts.OnLeave(help); help:click()
+    assert(not GameTooltip.shown and pins==1 and arrows==1)
+    C_QuestLog,TomTom=oldApi,oldTom
+end
 local initial=AzerothOperatorExport
 do
     assert(not events.MERCHANT_SHOW)

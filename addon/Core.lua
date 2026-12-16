@@ -464,7 +464,7 @@ if AO.family == "forever" then
         end
         local icons = {
             ["Inventory refresh"]="INV_Misc_Bag_10", ["Capture now"]="INV_Misc_Book_09",
-            ["Include wallet"]="INV_Misc_Coin_01", ["Next turn-in"]="INV_Misc_Map_01",
+            ["Include wallet"]="INV_Misc_Coin_01", ["Next turn-in"]="INV_Misc_Map_01", ["Quest help"]="INV_Misc_Book_09",
             ["TomTom Paste"]="INV_Scroll_03", ["Scan bags"]="INV_Misc_Spyglass_03",
             ["Balanced"]="INV_Shield_06", ["Next option"]="INV_Helmet_03",
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
@@ -581,6 +581,28 @@ if AO.family == "forever" then
                     end
                     return "Bags and fights on. Reload or log out to save."
                 end)
+        end
+        if AO.GearPanel and AO.QuestHelp then
+            local preview
+            local help=button(panel,-150,"Quest help","Check the selected quest.",function() return AO.QuestHelp(true,preview) end)
+            help:SetScript("OnLeave",function()
+                preview=nil
+                if GameTooltip then GameTooltip:Hide() end
+            end)
+            for i,b in ipairs({route,help}) do
+                b:SetSize(142,28)
+                b:ClearAllPoints()
+                b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,-150)
+            end
+            help:SetScript("OnEnter",function(self)
+                if not GameTooltip then return end
+                local ok,title,text,point=pcall(AO.QuestHelp,false)
+                preview=ok and point or nil
+                GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+                GameTooltip:SetText(ok and text and title or "Quest help")
+                GameTooltip:AddLine(ok and (text or title) or "Quest data unavailable. Check the log.",1,1,1,true)
+                GameTooltip:Show()
+            end)
         end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()

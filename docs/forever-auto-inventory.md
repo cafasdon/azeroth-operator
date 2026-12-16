@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.81.0-dev · interface 16001
+16 December 2026 · 0.82.0-dev · interface 16001
 
 With the Rewards add-on active, a refresh can save maximum mana even if current mana changes.
 The add-on checks for mana as the primary resource and reads the public maximum twice outside combat.
@@ -55,6 +55,14 @@ identical. A change to those sections can replace the export without
 bank data. The addon never combines older bank data with a newer snapshot.
 Use **Stop inventory refresh** after a successful bank capture to keep it
 until a normal reload or logout.
+
+**Quest help** works outside combat. Select a quest in the game log and hover over the button.
+The tooltip shows up to six unfinished objectives, remaining counts where available, the time left at that check and any required money.
+For a failed quest, check with the quest giver before you abandon it. The button never abandons or turns in a quest.
+
+Click **Quest help** to send the displayed game waypoint to TomTom. This may be an intermediate stop.
+If the quest, readiness or coordinates change, hover again. If the client has no waypoint, use the desktop Quest help for sources and contacts.
+The button reads objective text for the tooltip only. It does not put the text in the export.
 
 **Next turn-in** asks TomTom to mark a ready quest when the required
 quest and location data are available. **TomTom Paste** opens the optional

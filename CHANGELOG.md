@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.82.0-dev adds Quest help. Hover to check the selected quest and click to point TomTom at its current game waypoint.
+
 - Sim searches gear and rest times together. Compare the best owned and potential sets at each break and track upgrades in Routes.
 
 - Sim compares all 301 whole-second rests between consecutive pulls. Inspect the best pace and retest gear with one click.
