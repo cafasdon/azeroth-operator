@@ -157,6 +157,16 @@ summary::-webkit-details-marker{display:none}
 #view #pack .bagSlots button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#ffe798;box-shadow:0 0 7px #ffbb39}
 .bagSlots svg{width:100%;height:100%}.bagSlots b{position:absolute;right:1px;bottom:0;color:white;text-shadow:1px 1px 2px black,-1px -1px 2px black}
 #pack .grid>*:first-child,#pack label{min-width:0}
+.armFrame,.armHands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0}
+.armFrame{background:radial-gradient(ellipse,#22405b,#100f0e 68%);padding:6px;border:1px solid #735332}
+.armFrame>div{display:grid;gap:4px;grid-template-rows:repeat(8,1fr)}
+.armFrame .armSeal{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--gold);letter-spacing:2px;text-shadow:0 2px 3px #000}
+.armSeal svg{width:95%;max-width:270px;filter:drop-shadow(0 5px 6px black)}
+#view #armoury button[aria-pressed]{display:grid;text-align:left;padding:5px 10px;background:linear-gradient(105deg,#28303b,#100f11);border:1px solid #87663c;box-shadow:inset 0 0 0 2px #100e0b;font:15px Georgia,serif;overflow-wrap:anywhere;color:#f9e4bd}
+#view #armoury button[aria-pressed=true],#view #armoury button[aria-pressed]:hover{border-color:#ffe397;background:linear-gradient(105deg,#704319,#231610);box-shadow:inset 0 0 0 2px #402610,0 0 6px #ae742a}
+#armoury button small{display:flex;justify-content:space-between;color:var(--gold);gap:2px;flex-wrap:wrap}
+#armoury select{max-width:100%}
+@media(max-width:680px){.armFrame{grid-template-columns:repeat(2,minmax(0,1fr))}.armFrame .armSeal{display:none}#view #armoury button[aria-pressed]{font-size:13px;padding:5px}.armHands{gap:3px}}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
@@ -166,7 +176,7 @@ if(location.protocol==='file:')document.body.classList.add('standalone');
 const $=id=>document.getElementById(id), esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'), signed=n=>n==null?'Unknown':(n>0?'+':'')+fmt(n);
 const nice=s=>esc(s.replaceAll('_',' ')), prof=data.profile, p=prof.progress, R=data.route, stops=R.steps, L=data.level;
-const names=['','Head','Neck','Shoulders','Shirt','Chest','Waist','Legs','Feet','Wrists','Hands','Ring 1','Ring 2','Trinket 1','Trinket 2','Back','Main hand','Off hand','Ranged'];
+const names=['','Head','Neck','Shoulders','Shirt','Chest','Waist','Legs','Feet','Wrists','Hands','Ring 1','Ring 2','Trinket 1','Trinket 2','Back','Main hand','Off hand','Ranged','Tabard'];
 const jobs={165:'Leatherworking',393:'Skinning',129:'First Aid',185:'Cooking',171:'Alchemy',164:'Blacksmithing',333:'Enchanting',202:'Engineering',182:'Herbalism',186:'Mining',197:'Tailoring',356:'Fishing'};
 let tab=0,preset='balanced',target=L,slot=0,method='',stop=0,done=new Set(),query='',phrase='';
 const opts=(entries,chosen)=>entries.map(([val,title])=>`<option value="${esc(val)}" ${String(val)===String(chosen)?'selected':''}>${esc(title)}</option>`).join('');
@@ -446,7 +456,7 @@ function today(v){
  ${btn('Compare gear','tab1')}</article>
  <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
- <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Review bags','bagOpen')}</article></div>
+ <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
@@ -3979,9 +3989,80 @@ function bagReviewPanel(){
 function redrawBags(){
  $('pack').outerHTML=bagReviewPanel()
 }
+const armSeal=`<svg viewBox="0 0 240 310" aria-hidden="true">
+ <defs>
+ <linearGradient id="armSteel" x2=".35" y2="1"><stop stop-color="#abedff"/><stop offset=".3" stop-color="#417799"/><stop offset=".6" stop-color="#183451"/><stop offset="1" stop-color="#080e1b"/></linearGradient>
+ <linearGradient id="armTrim" x2="0" y2="1"><stop stop-color="#fff2a4"/><stop offset=".5" stop-color="#c79546"/><stop offset="1" stop-color="#845123"/></linearGradient>
+ <g id="armHalf" stroke="url(#armTrim)" stroke-width="3" stroke-linejoin="round" fill="url(#armSteel)">
+ <path d="M120 103L70 122 42 278 81 266 120 301" fill="#461e23"/>
+ <path d="M120 99L66 119 88 201 70 241 105 264 120 239"/>
+ <path d="M120 151L89 133 101 167 120 180M120 204L85 194 82 208 120 220"/>
+ <path d="M120 112L83 91 49 106 17 158 53 150 75 162 86 126Z"/>
+ <path d="M89 108L57 119 35 143 74 134Z" fill="#112439"/>
+ <path d="M69 164L41 158 35 208 64 220Z"/>
+ <path d="M120 40Q86 47 90 92L120 132M98 83L74 42 77 86 99 111Z"/>
+ <path d="M120 91L88 76 97 101 120 126" fill="#090d14"/>
+ <path d="M98 87L116 93 112 99Z" fill="#9cfaff" stroke="none"/>
+ </g></defs>
+ <g fill="none" stroke="#c69440"><circle cx="120" cy="133" r="115"/><circle cx="120" cy="133" r="105" stroke-width="8" stroke-dasharray="2 9"/><circle cx="120" cy="133" r="95"/></g>
+ <use href="#armHalf"/><use href="#armHalf" transform="translate(240) scale(-1 1)"/>
+ <path d="M120 22L131 67 120 110 109 67Z M120 137L135 160 120 190 105 160Z M120 199L132 211 120 225 108 211Z" stroke="#efcb7b" stroke-width="3" fill="#157e9c"/>
+ <path d="M120 142L126 159 120 172 114 159Z" fill="#bcffff"/>
+</svg>`;
+let armSlot=1,armPick=0,armGoal='balanced';
+function armouryModel(view,inv,level,slot,pick){
+ const rows=Array.from({length:19},(_,i)=>{
+  const id=i+1, worn=inv.equipped?.find(x=>x.slot===id);
+  const row=view?.slots?.find(x=>x.slot===id);
+  const known=Array.isArray(inv.equipped)&&!!row&&(worn?row.equipped.item_id===worn.id:row.equipped.empty);
+  const choices=known?row.choices.filter(x=>!x.future&&x.level<=level&&x.item_id!==worn?.id):[];
+  return {id,worn,known,choices,old:known?row.equipped:null}
+ });
+ const active=rows[slot-1],choice=active.choices.find(x=>x.item_id===pick)||active.choices[0];
+ const removed=choice?choice.displaced.map(s=>rows[s-1]):[];
+ const stats={};
+ for(const r of removed){
+  if(!r.known||!r.old.empty&&!inv.equippedStats?.[r.id])return {rows,active,choice,removed,changes:null};
+  if(!r.old.empty)for(const [key,value] of Object.entries(inv.equippedStats[r.id]))stats[key]=(stats[key]||0)-value
+ }
+ for(const [key,value] of Object.entries(choice?.stats||{}))stats[key]=(stats[key]||0)+value;
+ return {rows,active,choice,removed,changes:Object.entries(stats).filter(([,n])=>n)}
+}
+function armouryPanel(){
+ const view=data.views[armGoal]?.levels[L];
+ const {rows,active,choice:c,removed,changes}=armouryModel(view,inventory,L,armSlot,armPick);
+ const label=r=>r.worn?esc(r.old?.name||book['i'+r.worn.id]?.name||'Item '+r.worn.id):inventory.equipped?'Empty':'Unknown';
+ const slots=ids=>ids.map(id=>{
+  const r=rows[id-1],gain=r.choices[0]?.delta;
+  return `<button data-act="armSlot${id}" aria-pressed="${id===armSlot}" title="Inspect ${names[id]} and compare alternatives">
+   <small>${names[id]} ${gain>0?' <b class="mint">+'+fmt(gain)+'</b>':''}</small><span>${label(r)}</span></button>`
+ }).join('');
+ const stat=k=>k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').replaceAll('_',' ').toLowerCase();
+ return `<section id="armoury"><div class="pair"><h2>Armoury</h2><label>Goal <select id="armGoal">${opts([['balanced','Balanced'],['melee','Melee'],['caster','Caster'],['survival','Survival']],armGoal)}</select></label></div>
+ <small>Saved level ${L} · Green numbers show the best gain in weighted points for each slot. Compare one change at a time.</small>
+ <div class="armFrame"><div>${slots([1,2,3,15,5,4,19,9])}</div>
+ <div class="armSeal">${armSeal}<b>${esc(p.class_token)}</b><small>${inventory.equipped?inventory.equipped.length+' equipped':'Equipment unavailable'}</small></div>
+ <div>${slots([10,6,7,8,11,12,13,14])}</div></div>
+ <div class="armHands">${slots([16,17,18])}</div>
+ <article id="armCompare"><div class="pair"><h3>${names[armSlot]} · ${label(active)}</h3>${active.worn?lookup('i'+active.worn.id,'Worn item'):''}</div>
+ ${c?`<label>Compare with <select id="armPick">${opts(active.choices.map(x=>[x.item_id,x.name+' · '+signed(x.delta)+' pts']),c.item_id)}</select></label>
+ <p>${removed.map(r=>names[r.id]+' · '+label(r)).join(' + ')} → <b class="sky">${esc(c.name)}</b> · Level ${fmt(c.level)}</p>
+ <strong class="${c.delta>0?'mint':c.delta<0?'neg':''}">${c.delta==null?'Score unavailable':signed(c.delta)+' weighted points'}</strong>
+ <p>${changes===null?'Missing equipped stats.':changes.map(([k,n])=>`<span class="tag ${n>0?'mint':'neg'}">${esc(stat(k))} ${signed(n)}</span>`).join(' ')||'No reported stat changes.'}</p>
+ <small>Reported stats only. Check usability in game. Points do not predict DPS.${c.effects_unscored?' Effects or set bonuses excluded.':''}</small>
+ <p class="gold">${c.sources.map(s=>esc(src(s))).join(' / ')||'Source unknown'}</p>
+ ${mappedSource(mappedLead({id:c.item_id,name:c.name,level:c.level}))}
+ ${targetButton(c.item_id)} ${pinButtons(c)} ${recipeActions(c.item_id)} ${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id,'Item guide'):''}`:
+ `<p>${active.known?'No other items in this shortlist.':'No comparison for this slot.'}</p>`}
+ ${active.known?btn('Gear planner','armGear'):''}</article></section>`
+}
+function refreshArmoury(selector){
+ $('armoury').outerHTML=armouryPanel();
+ document.querySelector(selector).focus({preventScroll:true})
+}
 function character(){
  const t=data.talents;
- return `<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
+ return `${armouryPanel()}<section><h2>Skills & talents</h2><p>${fmt(t.points_available)} points available · next allocation at level ${fmt(t.next_point_level)}</p>
  ${(prof.professions?.first_ranks||[]).map(r=>`<div class="pair"><strong>${jobs[r.skill_line]||'Skill '+r.skill_line}</strong><small>${fmt(r.rank)} / ${fmt(r.max_rank)}</small></div>${r.max_rank?bar(100*r.rank/r.max_rank):''}`).join('')}
  </section>${talents(t)}
  ${bagReviewPanel()}
@@ -4070,6 +4151,12 @@ document.addEventListener('click',e=>{
   form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
+ if(act==='armOpen'){tab=4;render();$('armoury').scrollIntoView();return}
+ if(act.startsWith('armSlot')){
+  armSlot=n;armPick=0;refreshArmoury('[data-act="'+act+'"]');
+  $('armCompare').scrollIntoView({block:'nearest'});return
+ }
+ if(act==='armGear'){tab=1;slot=armSlot;preset=armGoal;ownedPick='';target=L;method=query='';render();$('choices').scrollIntoView();return}
  if(act==='bagOpen'){tab=4;render();$('pack').scrollIntoView();return}
  if(act.startsWith('bagFilter')||act.startsWith('bagSlot')||act.startsWith('bagMark')||act==='bagClear'){
   if(act.startsWith('bagFilter'))bagFilter=act.slice(9);
@@ -4084,7 +4171,9 @@ document.addEventListener('click',e=>{
  if(act==='watchTrail'||act.startsWith('watchItem')){
   const remove=act!=='watchTrail'&&trackedIds.includes(n);
   saveTargets(act==='watchTrail'?gearTrail.steps.map(s=>s.item.id):[n],remove);
+  if(e.target.closest('#armoury')&&$('pack'))redrawBags();
   if(e.target.closest('#pack')){
+   $('armoury').outerHTML=armouryPanel();
    redrawBags();
    const note=document.createElement('p');note.setAttribute('role','status');note.textContent=targetNotice;
    $('pack').querySelector('h2').after(note);
@@ -4323,6 +4412,11 @@ document.addEventListener('change',e=>{
   gearTrail.effort[index]=Number(el.value);
   recalculateTrail();render();
   $('upgradeStep'+index).querySelector('select').focus();return
+ }
+ if(el.id==='armPick'||el.id==='armGoal'){
+  if(el.id==='armPick')armPick=Number(el.value);
+  else{armGoal=el.value;armPick=0}
+  refreshArmoury('#'+el.id);return
  }
  if(el.id==='bagPick'){bagPick=el.value;redrawBags();$('bagPick').focus({preventScroll:true});return}
  if(el.id==='scope'){scope=el.value;offset=0;reading='';trail=[]}

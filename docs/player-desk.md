@@ -100,6 +100,17 @@ at that stop. Check the full list on the desktop. The add-on keeps the
 route until you clear it, edit the code, reload or log out. Progress
 does not sync back. Copy a new route after changing the plan.
 
+## Inspect your armoury
+
+Open **Today → Armoury** or **Character**. The crest is decorative. Each button shows one saved equipment slot.
+Choose Balanced, Melee, Caster or Survival. A green number is the largest positive weighted gain on that slot’s shortlist.
+Select a slot and an alternative to see reported stat changes and sources. Two-handed replacements include the off hand when displaced.
+Use **Track item** to add the item to Routes, or copy a TomTom pin when a location is available.
+**Gear planner** opens that goal and slot at your saved level and clears previous search filters.
+
+The shortlist excludes the same item ID in that slot and higher-level items. Missing stats can prevent a comparison.
+Check requirements and effects in game. Separate gains may conflict. Do not add them together or treat points as simulated DPS.
+
 ## Review your bags
 
 Select **Today → Review bags** or **Character → Adventurer’s bags**.

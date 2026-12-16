@@ -67,6 +67,8 @@ def tracked_inventory(snapshot, account_key):
     if 'equipment' in sections:
         result['equipped'] = [dict(slot=int(slot), id=item['item_id'])
                               for slot, item in sections['equipment'].items()]
+        result['equippedStats'] = {str(slot): item['native_stats']
+                                   for slot, item in sections['equipment'].items() if 'native_stats' in item}
     result['containers'] = [dict(bag=int(slot), id=bag['equipped_item']['item_id'])
                             for slot, bag in sections.get('bag_capacity', {}).items() if 'equipped_item' in bag]
     if 'bags' in sections:

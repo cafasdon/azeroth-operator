@@ -430,6 +430,37 @@ class QuestStockTests(unittest.TestCase):
         self.assertFalse(self.stock()['plans'])
 
 
+class ArmouryTests(unittest.TestCase):
+    def test_two_hand_replacement_and_missing_stats(self):
+        snapshot=dict(character=dict(name='Pilot',realm='Home'),client=dict(family='forever',variant='live'),
+                      sections=dict(stats={'class':'MAGE'},equipment={
+                          '16':dict(item_id=1,native_stats=dict(power=4),link='private'),
+                          '17':dict(item_id=2,native_stats=dict(power=2,armour=11))}))
+        inv=desk.tracked_inventory(snapshot,'owner')
+        self.assertNotIn('private',str(inv))
+        view=dict(slots=[dict(slot=16,equipped=dict(item_id=1),
+                              choices=[dict(item_id=3,level=22,displaced=[16,17],stats=dict(power=8))]),
+                         dict(slot=17,equipped=dict(item_id=2),choices=[])])
+        results=js('armouryModel','armouryPanel',"""(()=>{
+          const compare=()=>armouryModel(d.view,d.inv,22,16,0).changes;
+          const full=compare();delete d.inv.equippedStats[17];return [full,compare()]
+        })()""",dict(view=view,inv=inv))
+        self.assertEqual(results,[[['power',2],['armour',-11]],None])
+
+    def test_duplicate_rings_are_distinct_and_require_matching_save(self):
+        rows=js('armouryModel','armouryPanel',"""(()=>{
+          const inv={equipped:[{id:7,slot:11},{id:7,slot:12}],equippedStats:{11:{power:2},12:{power:5}}};
+          const view={slots:[11,12].map(slot=>({slot,equipped:{item_id:7},choices:
+            [7,8,9,10].map(item_id=>({item_id,level:item_id===9?23:22,stats:{power:6},displaced:[slot]}))}))};
+          const read=s=>{const x=armouryModel(view,inv,22,s,10);
+            return [x.active.choices.map(c=>c.item_id),x.choice?.item_id,x.changes]};
+          const both=[read(11),read(12)];inv.equipped[1].id=1;
+          return [...both,read(12),read(19)]
+        })()""",{})
+        self.assertEqual(rows,[[[8,10],10,[['power',4]]],[[8,10],10,[['power',1]]],
+                               [[],None,[]],[[],None,[]]])
+
+
 class TrackedItemsTests(unittest.TestCase):
     def test_bag_projection_uses_local_variant_numbers_without_links(self):
         base=dict(item_id=7,count=2,link='private',sell_price_copper=30,
