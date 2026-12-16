@@ -1682,6 +1682,8 @@ document.addEventListener('submit',e=>{
 });
 let basket=new Map(),makeParts=false;
 const sourceParts=new Set();
+const manualPrices=new Map();
+let preferCost=false;
 function recipeActions(itemId){
  return data.crafts.recipes.filter(r=>r.learned===true&&r.output_item_id===itemId).map(r=>
   `<p>${esc(r.name)} · recipe #${r.id} · ${r.ready?'Ready in save':r.ready===false?'Blocked in save':'Check in game'}</p>${btn('Plan materials','planRecipe'+r.id)}`).join('')
@@ -1962,7 +1964,53 @@ function bankControls(){
   btn((useBanks.has(k)?'Exclude ':'Include ')+bankLabel(k),'include_'+k,useBanks.has(k)?'on':'')).join(' ')}</div>
  <small>Capture with the bank open to update stock. Only the shopping list uses selected banks. Withdraw the listed items before crafting.</small>`
 }
-function skillOptions(c,orders,expand,banks,source){
+function purchaseQuote(count,offers,manual){
+ if(!count)return {cost:0,units:0,bundles:[]};
+ if(manual!=null){
+  const cost=count*manual;
+  return Number.isSafeInteger(cost)?{cost,units:count,manual:true}:null
+ }
+ if(!offers?.length||count>1000)return null;
+ // Match the native planner: minimise copper, then surplus, then merchant slot.
+ const best=[{cost:0,units:0}];
+ for(let n=1;n<=count;n++){
+  let pick;
+  for(const offer of offers){
+   const prev=best[Math.max(0,n-offer.size)];
+   if(!prev)continue;
+   const cost=prev.cost+offer.price,units=prev.units+offer.size;
+   if(!Number.isSafeInteger(cost))continue;
+   if(!pick||cost<pick.cost||cost===pick.cost&&(units<pick.units||units===pick.units&&offer.slot<pick.offer.slot))
+    pick={cost,units,offer,prev}
+  }
+  best.push(pick)
+ }
+ const row=best[count];
+ if(!row)return null;
+ const counts=new Map();
+ for(let step=row;step.offer;step=step.prev)counts.set(step.offer,(counts.get(step.offer)||0)+1);
+ return {cost:row.cost,units:row.units,bundles:[...counts].map(([offer,n])=>({...offer,n}))}
+}
+function shoppingCost(stock,offers={},manual=new Map(),base=new Map()){
+ const lines=[];
+ let total=0,unknown=0;
+ for(const m of stock.values()){
+  if(m.have==null){unknown++;continue}
+  const old=base.get(m.id),before=old?Math.max(0,old.total-old.have-old.made):0;
+  const count=Math.max(0,m.total-m.have-m.made);
+  if(count<=before)continue;
+  const price=n=>purchaseQuote(n,offers[m.id],manual.get(m.id));
+  const quote=price(count),previous=price(before);
+  if(!quote||!previous){unknown++;continue}
+  // An earlier bundle may already cover the extra craft.
+  const cost=quote.cost-previous.cost;
+  total+=cost;
+  lines.push({id:m.id,name:m.name,count,quote,cost})
+ }
+ if(!Number.isSafeInteger(total))return {lines,unknown,total:null};
+ return {lines,unknown,total}
+}
+function skillOptions(c,orders,expand,banks,source,manual=new Map(),byCost=false){
  const difficulties=['optimal','medium','easy'];
  const recipes=[...c.recipes,...(c.components||[])];
  const base=materialPlan(recipes,orders,expand,banks,source);
@@ -2000,21 +2048,49 @@ function skillOptions(c,orders,expand,banks,source){
    }
    const units=missing.reduce((n,m)=>n+m.count,0);
    const tier=blocked.length?4:units?3:limits.length?2:withdraw.length||make.length?1:0;
-   trials.push({recipe,difficulty,parts,missing,withdraw,make,blocked,limits,units,tier})
+   const bill=shoppingCost(plan.stock,c.offers,manual,base.stock);
+   const cost=bill.unknown?null:bill.total;
+   trials.push({recipe,difficulty,parts,missing,withdraw,make,blocked,limits,units,tier,cost})
   }
-  trials.sort((a,b)=>a.tier-b.tier||a.units-b.units);
+  trials.sort((a,b)=>a.tier-b.tier||priceOrder(a,b)||a.units-b.units);
   if(trials.length)choices.push(trials[0])
  }
- return choices.sort((a,b)=>a.tier-b.tier||a.difficulty-b.difficulty||a.units-b.units||
+ function priceOrder(a,b){
+  return byCost?(a.cost??Infinity)-(b.cost??Infinity):0
+ }
+ return choices.sort((a,b)=>a.tier-b.tier||priceOrder(a,b)||a.difficulty-b.difficulty||a.units-b.units||
   a.missing.length-b.missing.length||a.recipe.id-b.recipe.id)
+}
+function coins(value){
+ if(value==null)return 'Unpriced';
+ const g=Math.floor(value/10000),s=Math.floor(value/100)%100;
+ return (g?g+'g ':'')+(s?s+'s ':'')+(value%100)+'c'
+}
+function materialPrices(c,stock){
+ const items=new Map();
+ for(const r of [...c.recipes,...(c.components||[])])for(const m of r.materials)items.set(m.id,m.name);
+ if(!items.size)return '';
+ const offers=c.offers||{},bill=shoppingCost(stock,offers,manualPrices);
+ const editor=[...items].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>
+  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}</small>
+  <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`).join('');
+ return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(Object.keys(offers).length+' merchant items · '+manualPrices.size+' manual')}</div>
+ <p>Only unlimited coin offers from this save count. Capture with the merchant goods tab open. Sales and auction listings are excluded.</p>
+ <details><summary>Enter your own prices</summary>
+ <p>Enter copper for one item. A manual price replaces all saved bundles for that item until you clear it or reload. Blank restores the saved offers.</p>
+ <form id="priceForm"><div class="grid">${editor}</div><button class="go" type="submit">Apply prices</button></form></details>
+ ${btn(preferCost?'Sort by difficulty':'Prefer lower cost','priceOrder')}
+ ${basket.size?`<h3 class="gold">${bill.total==null?'Total too large':(bill.unknown?'Known subtotal':'Shopping total')+' · '+coins(bill.total)}</h3>
+ ${bill.unknown?`<p>${bill.unknown} materials with unknown stock or cost. Merchant estimates cover up to 1,000 units per material.</p>`:''}
+ ${bill.lines.map(({name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quote.manual?count+' at your unit price':quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+' · '+(quote.units-count)+' spare'}</small></p>`).join('')}`:''}</article>`
 }
 function skillPanel(c){
  if(!c.recipes.length)return '';
  const rank=c.rank;
  if(rank&&rank.rank>=rank.max_rank)return '<article><h3>Skill cap reached</h3><p>Check the profession trainer before you spend materials for skill gains.</p></article>';
- const options=skillOptions(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts);
+ const options=skillOptions(c,basket,makeParts,bankRows(inventory,useBanks),sourceParts,manualPrices,preferCost);
  const list=items=>items.map(x=>x.count+' × '+esc(x.name)).join(' · ');
- const row=({recipe:r,parts,missing,withdraw,make,blocked,limits,tier})=>`<article>
+ const row=({recipe:r,parts,missing,withdraw,make,blocked,limits,tier,cost})=>`<article>
  <div class="pair"><b>${esc(r.name)}</b>${tag(r.relative_difficulty)}</div>
  <p class="${tier<2?'mint':'gold'}">${['No extra supplies needed','Prepare first','Check game craft limit','Gather first','Check cooldown'][tier]}</p>
  ${blocked.length?'<p>'+blocked.map(esc).join(' · ')+'</p>':''}
@@ -2022,10 +2098,11 @@ function skillPanel(c){
  ${withdraw.length?'<p>Withdraw · '+list(withdraw)+'</p>':''}
  ${make.length?'<p>Make · '+list(make)+'</p>':''}
  ${missing.length?'<p>Still needed · '+list(missing)+'</p>':''}
+ ${missing.length?'<p class="gold">Extra cost · '+coins(cost)+'</p>':''}
  ${btn(parts&&!makeParts?'Plan +1 with parts':'Plan +1',(parts?'skillParts':'skillAdd')+r.id,'go')}</article>`;
  return `<section id="skillPlan"><h3>Next skill-up</h3>
  ${rank?bar(100*rank.rank/rank.max_rank):''}
- <p>One extra craft after your list. First by preparation, then difficulty and missing units. Prices and skill gains are unknown.</p>
+ <p>One extra craft after your list. First by preparation, then ${preferCost?'lowest complete price, difficulty':'difficulty'} and missing units. Skill gains are uncertain.</p>
  ${options.length?`<div class="grid">${options.slice(0,3).map(row).join('')}</div>
  ${options.length>3?`<details><summary>More options · ${options.length-3}</summary><div class="grid">${options.slice(3).map(row).join('')}</div></details>`:''}`:
  '<p>No reliable comparison. Check the profession window and save the recipes and bags again.</p>'}
@@ -2056,6 +2133,7 @@ function workshop(){
  return `<section><div class="pair"><h2>${esc(c.profession_name||jobs[c.profession_id]||'Workshop')}</h2>${c.rank?tag(c.rank.rank+' / '+c.rank.max_rank):''}</div>
  <p>${esc(c.limits.join(' '))}</p>
  ${bankControls()}
+ ${materialPrices(c,stock)}
  ${skillPanel(c)}
  ${data.lab?.crafted?.length?`<article><h3>Craft or keep?</h3><p>${data.lab.crafted.flatMap(g=>g.options).map(x=>esc(x.name)).join(' · ')}</p>${btn('Compare crafted gear','simCraft','go')}</article>`:''}
  ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
@@ -2291,9 +2369,20 @@ async function copy(text){
  try{await navigator.clipboard.writeText(text);$('message').textContent='Copied for TomTom Paste'}
  catch{if(!$('paste')){tab=2;render()}$('paste').value=text;$('paste').select();$('message').textContent='Press Ctrl+C to copy'}
 }
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='priceForm')return;
+ e.preventDefault();
+ for(const el of e.target.querySelectorAll('[data-price]')){
+  const id=Number(el.dataset.price);
+  if(el.value==='')manualPrices.delete(id);
+  else manualPrices.set(id,el.valueAsNumber)
+ }
+ render();$('prices').scrollIntoView({block:'center'})
+});
 document.addEventListener('click',e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return;
  const n=Number(act.replace(/\D/g,''));
+ if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}
  if(act==='huntMode'||act==='huntReset'||act.startsWith('huntAvoid')){
   if(act==='huntMode')targetVendors=!targetVendors;
   if(act==='huntReset'){skippedTargets.clear();targetVendors=false}

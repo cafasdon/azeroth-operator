@@ -170,6 +170,15 @@ def guide(snapshot, world, *, compare=None):
         limits.append(f'{len(preferred-shown)} supported gear outputs exceed the display limit and are omitted from Sim.')
     if len(consumers)>96 or any(len(names)>12 for names in consumers.values()):
         limits.append('Some material uses are omitted.')
-    return dict(status='ready' if recipes else 'no_schematics', profession_id=profession,
+    # Same eligibility as cheapest_merchant_bundle_mix. Never infer a buy
+    # price from the amount a merchant would pay for the player's item.
+    offers = defaultdict(list)
+    for slot, row in sorted(sections.get('merchant_stock', {}).items(), key=lambda pair: int(pair[0])):
+        item = row.get('item_id')
+        if (item in consumers and row.get('available') == -1 and row.get('extended_cost') is False
+                and 'currency_id' not in row and type(row.get('bundle_size')) is int
+                and row['bundle_size'] > 0 and type(row.get('price_copper')) is int and row['price_copper'] >= 0):
+            offers[item].append(dict(slot=int(slot), size=row['bundle_size'], price=row['price_copper']))
+    return dict(status='ready' if recipes else 'no_schematics', profession_id=profession, offers=dict(offers),
                 profession_name=profession_name, rank=view.get('rank_observation'),
                 recipes=recipes, components=components, uses=uses, truncated=truncated, limits=limits, crafted=crafted)

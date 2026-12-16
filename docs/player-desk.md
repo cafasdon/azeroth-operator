@@ -253,6 +253,29 @@ parts** selects the component plan. Further additions keep the chosen
 mode and reserve stock for the whole list. Check the game after each
 craft because difficulty and availability can change.
 
+### Material prices
+
+For a saved quote, select **Capture now** with the merchant goods tab
+open. Save the snapshot and refresh the desk. Craft uses only unlimited
+coin offers for ingredients in that same snapshot. It does not use sale
+prices, auction listings, token costs or earlier merchant visits.
+
+Open **Enter your own prices** to fill gaps or replace a merchant quote.
+Enter copper per item and select **Apply prices**. Blank restores the
+saved offers. Zero means no purchase cost. The overrides last until the
+page reloads. The desk does not need your wallet balance.
+
+**Shopping total** prices the shortfall after bags, selected bank stock
+and planned components. For up to 1,000 units per material it finds the
+cheapest mix of saved bundles, then the smallest surplus. **Known subtotal**
+means some stock or prices are unknown. Check the merchant before buying.
+
+**Prefer lower cost** ranks complete estimates first within each preparation
+group, then uses difficulty and missing quantities. The extra cost compares
+the entire list before and after one craft. An earlier bundle can cover
+the additional units at no extra cost. This estimates purchases only.
+It does not value owned stock, travel or the chance of a skill gain.
+
 ### Plan bank withdrawals
 
 With **Start inventory refresh** active, open the bank. Keep it open

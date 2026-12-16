@@ -73,6 +73,29 @@ class SupplyRouteTests(unittest.TestCase):
 
 
 class MaterialPlanTests(unittest.TestCase):
+    def test_mixed_bundles_and_incremental_cost(self):
+        result=js('materialPlan','workshop','''(()=>{
+            const offers={1:[{size:5,price:40,slot:3},{size:3,price:27,slot:2}]};
+            const demand=n=>new Map([[1,{id:1,total:n,have:0,made:0}]]);
+            const cost=(n,old=0)=>shoppingCost(demand(n),offers,new Map(),demand(old)).total;
+            const mixed=shoppingCost(demand(8),offers);
+            const manual=shoppingCost(demand(8),offers,new Map([[1,4]]));
+            return [mixed.total,mixed.lines[0].quote.bundles.length,cost(5,4),cost(8,5),
+                    manual.total,shoppingCost(demand(8),{}).unknown,cost(3),shoppingCost(demand(1001),offers).unknown]
+        })()''',{})
+        self.assertEqual(result,[67,2,0,27,32,1,27,1])
+
+    def test_prefer_cost_uses_complete_quotes_and_component_alternatives(self):
+        coat=dict(self.recipe(1,101,[(10,1,0)]),can_skill_up=True,relative_difficulty='optimal')
+        vest=dict(self.recipe(2,102,[(11,1,0)]),can_skill_up=True,relative_difficulty='medium')
+        missing=dict(self.recipe(3,103,[(9,1,0)]),can_skill_up=True,relative_difficulty='optimal')
+        part=self.recipe(4,10,[(12,2,0)])
+        result=js('materialPlan','workshop','''[false,true].map(mode=>
+            skillOptions(d,new Map(),false,new Map(),new Set(),new Map([[10,120],[11,25],[12,20]]),mode)
+              .map(x=>[x.recipe.id,x.cost,x.parts]))''',dict(recipes=[coat,vest,missing],components=[part]))
+        self.assertEqual(result[0][0],[1,120,False])
+        self.assertEqual(result[1],[[2,25,False],[1,40,True],[3,None,False]])
+
     def skills(self, recipes, orders=(), expand=False, banks=(), components=(), source=(), rank=None):
         return js('materialPlan','workshop',
                   'skillOptions(d.c,new Map(d.orders),d.expand,new Map(d.banks),new Set(d.source))',
@@ -228,6 +251,13 @@ class DeskCraftsTest(unittest.TestCase):
         self.assertEqual(recipe['materials'][0]['sources'], ['Buy from · Tailor', 'Loot from · Imp'])
         self.assertEqual(recipe['materials'][1]['name'], 'Item #2')
         self.assertEqual(result['uses'][0], dict(id=1, name='Thread', have=7, recipes=['Coat']))
+
+    def test_merchant_prices_only_unlimited_coin_materials(self):
+        offer=dict(item_id=1,available=-1,extended_cost=False,bundle_size=5,price_copper=75)
+        self.sections['merchant_stock']={'1':offer,'2':dict(offer,available=1),
+            '3':dict(offer,extended_cost=True),'4':dict(offer,item_id=33),
+            '5':dict(offer,currency_id=9),'6':dict(offer,bundle_size=0)}
+        self.assertEqual(self.run_guide()['offers'],{1:[dict(size=5,price=75,slot=1)]})
 
     def test_unknown_is_not_zero(self):
         del self.sections['bags']

@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft now estimates shopping costs from saved merchant bundles and optional session prices. Skill-up plans can prioritise lower additional costs.
+
 - Craft ranks skill-up options against the current shopping list, selected bank stock, learned parts and saved cooldowns. One click adds the selected plan.
 
 - Craft can find learned components beyond the visible recipe list. Each step shows ingredients, minimum output and cooldown warnings. Players can source individual parts separately.
