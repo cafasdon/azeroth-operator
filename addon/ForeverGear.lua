@@ -228,12 +228,14 @@ function AO.RewardSnapshot(snapshot,json,hex)
     if #payload<=32768 then return (payload:gsub(".",hex)) end
 end
 
-function AO.GearPanel(panel,button,label)
+function AO.GearPanel(panel,button,label,feedback)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
     local apply,cycle,nextItem,input
     local previousOrder,position
+    local generation,follow=0,nil
     local function reset()
+        generation=generation+1
         previousOrder=nil
         review=nil
         index=0
@@ -247,13 +249,16 @@ function AO.GearPanel(panel,button,label)
             if not confirmed(pending) then return "Unconfirmed. Check bags and gear. Scan again or reload after manual review." end
             AO.lastGearReview.status="confirmed"
             local result="Equipped "..names[pending.slot]..". Scan for the next upgrade."
-            if pending.plan and input:GetText()==pending.plan then
-                local tail=pending.plan:sub(22)
-                input:SetText(tail~="" and "AZ1-"..tail or "")
-                result=tail~="" and "Swap confirmed. Match plan for the next item." or "Last swap confirmed. Check your gear."
-            end
+            local op=pending
             pending=nil
             reset()
+            if op.plan and input:GetText()==op.plan then
+                local tail=op.plan:sub(22)
+                input:SetText(tail~="" and "AZ1-"..tail or "")
+                if tail=="" then return "Last swap confirmed. Check your gear." end
+                if follow(op,0) then return "Swap confirmed. Checking the next item..." end
+                return "Swap confirmed. Match plan for the next item."
+            end
             return result
         end
         local requested=advance and index+1 or 1
@@ -282,6 +287,35 @@ function AO.GearPanel(panel,button,label)
         apply:SetEnabled(true)
         return "Review the item and slot. Training and effects are unchecked."
     end
+    -- A timer can only check the previous request or preview one more item.
+    -- An edit, a manual review or hiding the panel invalidates queued work.
+    follow=function(op,tries)
+        if not C_Timer or not C_Timer.After or not panel:IsShown() then return false end
+        local token,text=generation,input:GetText()
+        local function check()
+            if generation~=token or input:GetText()~=text or not panel:IsShown() then return end
+            if InCombatLockdown() or UnitAffectingCombat("player") then
+                feedback:SetText("After combat, use Match plan to continue.")
+                return
+            end
+            if tries>0 then
+                if pending~=op then return end
+                local result=inspect(false)
+                if pending and tries>1 and follow(op,tries-1) then return end
+                feedback:SetText(result)
+            elseif not pending and identity()==op.who and UnitLevel("player")==op.level then
+                feedback:SetText(inspect(false,text:sub(5,20)))
+            else
+                feedback:SetText("Player changed. Refresh the desk and compare again.")
+            end
+        end
+        return pcall(C_Timer.After,0.5,function()
+            if not pcall(check) then
+                reset()
+                feedback:SetText("Check your equipment. Use Match plan to continue.")
+            end
+        end)
+    end
     local function equip()
         local op=review
         reset()
@@ -300,7 +334,11 @@ function AO.GearPanel(panel,button,label)
         AO.lastGearReview={id=serial,status="outcome_unknown",slot=op.slot,item_id=op.item.item_id}
         description:SetText("Check bags and equipment. Scan to verify the change.")
         pcall(C_Item.EquipItemByName,op.item.item_id,op.slot)
-        return inspect(false)
+        local result=inspect(false)
+        if pending and op.plan and input:GetText()==op.plan and follow(op,6) then
+            return "Waiting for confirmation. No repeat equip request."
+        end
+        return result
     end
     local scanButton=button(panel,-218,"Scan bags","Compare carried gear. After an equip request, check the result without another equip.",function() return inspect(false) end)
     cycle=button(panel,-218,"Balanced","Switch between Balanced, Melee, Caster and Survival. Scan again to compare.",function()
@@ -359,7 +397,7 @@ function AO.GearPanel(panel,button,label)
         input:SetMaxLetters(256)
         input:SetScript("OnTextChanged",reset)
         input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-        local match=button(panel,y,"Match plan","Paste the desk gear plan in the box on the left. Match one item for review.",function()
+        local match=button(panel,y,"Match plan","Paste the desk gear plan in the box on the left. Review one item at a time. Each confirmed swap previews the next item.",function()
             input:ClearFocus()
             if pending then return inspect(false) end
             reset()

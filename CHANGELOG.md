@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.80.0-dev checks pending gear swaps and previews the next plan item after confirmation. Each swap still needs a click.
+
 - Best spell outfit combines saved bag copies and future purchases or drops. Pick a limit on new items and review eligible owned swaps with the add-on.
 
 - Armoury Sim searches complete spell outfits, supports a fixed upgrade and sends the selected set to Routes.

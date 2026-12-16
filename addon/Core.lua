@@ -535,7 +535,7 @@ if AO.family == "forever" then
         launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
         movable(launcher)
         local planRow
-        if AO.GearPanel then planRow=AO.GearPanel(panel,button,label) end
+        if AO.GearPanel then planRow=AO.GearPanel(panel,button,label,feedback) end
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte)
         if planRow then planRow(-394-guideSpace) end

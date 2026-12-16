@@ -981,6 +981,7 @@ box next to **Match plan** in the [addon](forever-auto-inventory.md#match-a-simu
 The plan always uses the best owned set, even if a catalogue item wins
 overall. If the save lacks item identities, use the manual checklist.
 The codes do not validate your combat assumptions or talent selection.
+Add-on 0.80 previews the next item after confirmation. Each swap still needs a separate click on **Equip item**.
 
 Select **Search gear and spells** after **Compare sets** for a joint search.
 It crosses every valid stat profile in the selected pool with every supported

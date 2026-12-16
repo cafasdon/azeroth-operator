@@ -182,8 +182,13 @@ a saved export, while the addon checks the current bags directly.
 1. In **Gear**, select a bag plan for your goal, or compare sets in **Sim**. Select **Copy gear plan**.
 2. Open **Azeroth** outside combat. Paste the text into the box beside **Match plan**.
 3. Select **Match plan**. Compare the item, bag position and destination with the desktop list.
-4. Select **Equip item** for that swap. If the outcome is uncertain, select **Scan bags** to check it.
-5. After confirmation, select **Match plan** for the next item. Refresh the save and recalculate if a match fails.
+4. Select **Equip item** once. Wait for the add-on to confirm the change.
+5. Review the next item and destination before each click. If a match fails, refresh the save and recalculate.
+
+Version 0.80.0-dev checks a pending plan swap every half second for up to three seconds.
+It never repeats the equip request. After confirmation, the menu waits half a second and checks the next item.
+Combat, a hidden panel or an edit can interrupt the checks. Use **Match plan** outside combat to resume.
+If the result remains uncertain, compare bags and equipment manually. Earlier versions need **Match plan** after every swap.
 
 Version 0.73.0-dev adds ring and trinket matching in either slot. A Gear
 plan can now include 14 items. The desktop assigns each identified copy

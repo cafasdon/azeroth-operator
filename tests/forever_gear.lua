@@ -145,6 +145,7 @@ do
     GetNumQuestLogChoices,GetQuestLogChoiceInfoLootType,GetQuestLogChoiceInfo=oldCount,oldKind,oldChoice
 end
 do
+    panel:Show()
     local match=assert(buttons[14])
     assert(match.text=="Match plan" and planInput)
     local originalExists,originalGUID=C_Item.DoesItemExist,C_Item.GetItemGUID
@@ -185,9 +186,10 @@ do
         return originalInstant(link)
     end
     C_Item.GetItemStats=function() return {ITEM_MOD_STAMINA_SHORT=1} end
-    local swaps=0
+    local swaps,delayed=0,true
     C_Item.EquipItemByName=function(id,slot)
         swaps=swaps+1
+        if delayed then return end
         if id==600 and slot==8 then complete()
         elseif id==601 and slot==1 then helmet=true end
     end
@@ -211,8 +213,15 @@ do
     targetGUID="changed";apply:click();assert(swaps==0 and not apply.enabled);targetGUID="target"
     match:click();planInput:SetText("");assert(not apply.enabled)
     planInput:SetText(arg[1]);match:click();apply:click()
+    assert(swaps==1 and target==500 and not apply.enabled and planInput:GetText()==arg[1])
+    tick();tick()
+    assert(swaps==1 and AO.lastGearReview.status=="outcome_unknown" and not apply.enabled)
+    delayed=false
+    complete()
+    tick()
     assert(swaps==1 and target==600 and not apply.enabled and #planInput:GetText()==20,labels[3].text)
-    match:click();assert(apply.enabled and swaps==1,labels[3].text);apply:click()
+    tick()
+    assert(apply.enabled and swaps==1,labels[3].text);apply:click()
     assert(swaps==2 and helmet and planInput:GetText()=="" and not apply.enabled,labels[3].text)
     assert(labels[3].text=="Last swap confirmed. Check your gear.")
     complete()
@@ -254,13 +263,34 @@ do
     C_Item.EquipItemByName=function(id,slot)
         calls=calls+1
         assert(id==bag[calls] and slot==expected[calls])
+        if calls==14 then return end
         bag[calls],worn[slot]=worn[slot],id
     end
     planInput:SetText(arg[2].."-0123456789abcdef")
     match:click();assert(not apply.enabled)
     planInput:SetText(arg[2])
+    match:click()
     for i=1,14 do
-        match:click();assert(apply.enabled and calls==i-1,labels[3].text)
+        if i==3 then
+            panel:Hide();panel.scripts.OnHide();panel:Show();tick()
+            assert(not apply.enabled);match:click()
+        elseif i==4 then
+            local text=planInput:GetText()
+            planInput:SetText("");planInput:SetText(text);tick()
+            assert(not apply.enabled);match:click()
+        elseif i==5 then
+            combat=true;tick();combat=false
+            assert(not apply.enabled);match:click()
+        elseif i==6 then
+            bound=false;tick();bound=true
+            assert(not apply.enabled);match:click()
+        elseif i==7 then
+            level=23;tick();level=22
+            assert(not apply.enabled);match:click()
+        elseif i==8 then
+            match:click();tick()
+        elseif i>1 then tick() end
+        assert(apply.enabled and calls==i-1,labels[3].text)
         if i==10 then
             -- Same item ID and link, but a different copy in the other slot.
             local current=C_Item.GetItemGUID
@@ -273,7 +303,15 @@ do
             worn[11]=800
             match:click();assert(apply.enabled)
         end
-        apply:click();assert(calls==i and worn[expected[i]]==700+i,labels[3].text)
+        apply:click()
+        if i==14 then
+            for attempt=1,6 do tick() end
+            assert(calls==14 and not apply.enabled and #timers==0 and AO.lastGearReview.status=="outcome_unknown")
+            assert(#planInput:GetText()==20)
+            bag[i],worn[expected[i]]=worn[expected[i]],bag[i]
+            match:click()
+        end
+        assert(calls==i and worn[expected[i]]==700+i,labels[3].text)
     end
     assert(planInput:GetText()=="" and not apply.enabled)
     C_Container.GetContainerNumSlots=capacity
