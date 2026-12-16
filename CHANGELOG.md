@@ -1,5 +1,7 @@
 # Changelog
 
+- Quests now combines missing hand-ins and direct crafting materials into a TomTom route. Players can switch to finished items, try alternate stops and see why a source has no pin.
+
 - The quest shopping list combines selected hand-ins, counts shared stacks once and sends eligible batches to Craft. Players can mark reusable items and include character bank withdrawals.
 
 - Quest help locates item stacks in bags and banks. For matched counters and learned recipes, it can plan materials for the shortfall before or after a character bank withdrawal.

@@ -265,6 +265,25 @@ a known component, stay on the collection list. Craft keeps larger
 existing orders. Review those orders if you change
 your quest selection. The quest controls reset when the page reloads.
 
+### Route quest supplies
+
+In the quest shopping list, choose **Show TomTom route**. The route combines
+missing hand-ins and direct ingredients for the listed crafts. It counts shared
+bag stacks once. If you include the character bank, check the withdrawals
+before you travel. Other Craft orders and subrecipes stay separate.
+
+Choose **Find finished items** to skip the ingredients. This changes only the
+route. If the ingredient total is too large to calculate safely, the route
+shows finished items and a warning.
+
+Use **Avoid this stop** to try another source. **Collected** removes the whole
+listed quantity from this route only. A change to the quest selection, bank
+option, reusable items or ingredient mode clears the checks and avoided stops.
+The list explains missing pins, including sources above your level.
+
+Choose **Copy remaining pins**, then use **TomTom Paste** in the add-on.
+TomTom can change the stop order. Check access and quest credit in game.
+
 ### Check progress and search spots
 
 Select **View stop** inside a quest to open its location directly. If

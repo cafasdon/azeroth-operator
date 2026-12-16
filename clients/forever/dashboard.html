@@ -2178,6 +2178,41 @@ let questBank=false;
 function currentQuestBatch(){
  return questBatch(data.quests,inventory,data.crafts.recipes,skippedQuests,reusableItems,questBank,data.crafts.components)
 }
+const questRun={avoid:new Set(),done:new Set(),vendors:false,craft:true};
+function resetQuestRun(){
+ questRun.avoid.clear();
+ questRun.done.clear()
+}
+function questRouteStock(batch,craft,banks){
+ // The batch excludes recipes whose ingredients intersect quest objectives.
+ // Use only this batch, not any other work already planned in Craft.
+ const orders=craft?batch.orders:[];
+ const {stock}=materialPlan(orders.map(o=>o.recipe),
+  new Map(orders.map(o=>[o.recipe.id,o.count])),false,banks);
+ for(const m of batch.items){
+  const withdrawals=m.banks.filter(r=>r.take).map(r=>({...r,name:m.name}));
+  stock.set(m.id,{id:m.id,name:m.name,total:m.required,have:m.required-m.left,
+   made:craft&&m.order?m.left:0,withdrawals,quests:m.quests})
+ }
+ return stock
+}
+function questRoutePanel(){
+ const batch=currentQuestBatch();
+ const banks=questBank?bankRows(inventory,new Set(['character_bank'])):new Map();
+ let stock,overflow=false;
+ try{stock=questRouteStock(batch,questRun.craft,banks)}
+ catch(e){
+  if(!(e instanceof RangeError))throw e;
+  overflow=true;
+  stock=questRouteStock(batch,false,banks)
+ }
+ const shops=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000)).shops;
+ return `<div id="questRun">
+ ${overflow?'<p>Ingredient quantities are too large. This route shows finished items. Select fewer quests to try again.</p>':batch.orders.length?`<p>${questRun.craft?'Find the direct ingredients for the listed crafts. Other Craft orders and subrecipes are excluded.':'Find finished quest items instead of ingredients. This changes the route only.'}</p>
+ ${btn(questRun.craft?'Find finished items':'Find ingredients','questRouteCraft')}`:''}
+ ${bankPlan(stock,true)}
+ ${supplyPanel(stock,shops,questRun)}</div>`
+}
 function questList(){
  const {items,orders,lines,eligible,uncertain}=currentQuestBatch();
  if(!eligible.length&&!uncertain.length)return '';
@@ -2186,6 +2221,7 @@ function questList(){
  <p>Each hand-in spends its items unless you mark an item reusable. Bags count once. Check other uses, including ready quests and crafting ingredients.</p>
  <div class="tools">${inventory.character_bank?btn(questBank?'Use bags only':'Include character bank','questBank'):tag('Character bank not captured')}
  ${skippedQuests.size?btn('Include all quests','questAll'):''}</div>
+ ${items.length?btn('Show TomTom route','questRouteOpen','go'):''}
  ${eligible.length?`<details><summary>Choose quests · ${selected} / ${eligible.length}</summary>
  ${eligible.map(q=>`<div class="pair">${esc(q.title)} ${btn(skippedQuests.has(q.id)?'Include':'Exclude','questSkip'+q.id)}</div>`).join('')}</details>`:''}
  ${uncertain.length?`<p>Check these counters in game. No quantities included.</p>
@@ -2201,7 +2237,8 @@ function questList(){
  ${lines.length?`<p>Check quest credit before you withdraw or craft. Account bank stock is excluded.</p>
  ${btn('Copy quest list','questCopy')}<textarea id="questShopping" readonly rows="4" aria-label="Quest shopping list">${esc(lines.join('\n'))}</textarea><small role="status"></small>`:''}
  ${orders.length?`<p>Only unambiguous learned recipes with a known minimum yield enter Craft. Check materials and cooldowns there. Existing larger orders stay in place.</p>
- ${btn('Plan materials · '+orders.length+(orders.length===1?' recipe':' recipes'),'questBatch','go')}`:''}</details>`
+ ${btn('Plan materials · '+orders.length+(orders.length===1?' recipe':' recipes'),'questBatch','go')}`:''}
+ ${items.length?questRoutePanel():''}</details>`
 }
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
@@ -2310,9 +2347,12 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   const item={id:m.id,name:m.name,need};
   remaining.set(m.id,item);
   const saved=shops[m.id];
+  let avoided=false,minLevel=Infinity,eligible=false;
   if(saved){
    const {spot,at}=saved,key='shop_'+spot.slice(1,4).join('_');
-   if(!skip.has(key)){
+   if(skip.has(key))avoided=true;
+   else{
+    eligible=true;
     if(!candidates.has(key))candidates.set(key,{key,name:'Saved shop visit',spot,shopItem:m.id,items:new Map()});
     const when=new Date(at*1000).toISOString().slice(0,16).replace('T',' ');
     candidates.get(key).items.set(m.id,{...item,method:'Seen here · '+when+' UTC'})
@@ -2322,14 +2362,21 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   for(const method of vendorsOnly?['Buy from']:['Buy from','Gather from','Loot from']){
    for(const key of links[method]||[]){
     const r=guide.records[key];
-    if(skip.has(key)||!r?.spot?.[4])continue;
+    if(!r?.spot?.[4])continue;
     if(method==='Buy from'&&r.skipVendor)continue;
-    if(method==='Loot from'&&(r.skipLoot||r.minLevel>level))continue;
+    if(method==='Loot from'&&r.skipLoot)continue;
+    if(method==='Loot from'&&r.minLevel>level){minLevel=Math.min(minLevel,r.minLevel);continue}
+    if(skip.has(key)){avoided=true;continue}
+    eligible=true;
     if(!candidates.has(key))candidates.set(key,{key,name:r.name,spot:r.spot,items:new Map()});
     const items=candidates.get(key).items;
     if(!items.has(m.id))items.set(m.id,{...item,method})
    }
   }
+  if(!eligible)item.reason=avoided?'Stop avoided · reset the route to restore it':
+   vendorsOnly?'No mapped vendor · include gathering and loot':
+   Number.isFinite(minLevel)?'Lowest mapped loot source is level '+minLevel+' · check other sources':
+   'No eligible map pin · check sources'
  }
  // Prefer the current map, then the same continent. Only compare distances on one map.
  let map=guide.here,point=guide.origin;
@@ -2353,6 +2400,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   for(const m of best.items)remaining.delete(m.id);
   candidates.delete(best.key)
  }
+ for(const item of remaining.values())item.reason??='64-stop limit · check off earlier stops';
  return {steps,unmapped:[...remaining.values()],unknown}
 }
 // A mapped lead needs the same item ID and, when supplied, the same name.
@@ -2373,30 +2421,32 @@ let vendorsOnly=false;
 function resetSupplies(){
  avoidSources.clear();collectedSupplies.clear()
 }
-function supplyPanel(stock,shops){
- const {steps,unmapped,unknown}=supplyRoute(stock,library,L,avoidSources,collectedSupplies,vendorsOnly,shops);
+function supplyPanel(stock,shops,quest=null){
+ const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;
+ const {steps,unmapped,unknown}=supplyRoute(stock,library,L,quest?quest.avoid:avoidSources,checked,vendors,shops);
  const lines=steps.map(s=>s.spot[4]).join('\n');
- const supplyRow=m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}</span><div>${lookup('i'+m.id,'Sources')} ${btn('Collected','gotSupply'+m.id)}</div></div>`;
- return `<section id="supplyPath"><div class="pair"><h2>Supply route · ${steps.length} stops</h2>${tag(collectedSupplies.size+' checked off')}</div>
+ const supplyRow=m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}
+ ${quest?`<br><small>${stock.get(m.id).quests?.map(q=>esc(q.title)).join(' · ')||'Crafting material'}</small>`:''}${m.reason?`<br><small class="gold">${esc(m.reason)}</small>`:''}</span><div>${lookup('i'+m.id,'Sources')} ${btn('Collected','gotSupply'+m.id)}</div></div>`;
+ return `<section id="supplyPath"><div class="pair"><h2>${quest?'Quest supply':'Supply'} route · ${steps.length} stops</h2>${tag(checked.size+' checked off')}</div>
  <p>Saved shop visits first, then Guide sources near your map. Shop pins mark where you stood. Merchants can move. Avoid a stop to see alternatives. Check stock, access and drops in game. Loot leads omit known friendly NPCs and minimum levels above yours.</p>
- <div class="tools">${btn(vendorsOnly?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
+ <div class="tools">${btn(vendors?'Include gathering and loot':'Vendors only','supplyMode')} ${btn('Reset route','supplyReset')}</div>
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
  <small>Open TomTom Paste in the addon. Each line is a separate waypoint. TomTom can change the order.</small>
  <textarea readonly rows="3" id="supplyPins" aria-label="Supply waypoints">${esc(lines)}</textarea><small role="status"></small>`:''}
- ${unmapped.length?`<h3>Still needed · no selected stop</h3><p>Check other sources, filters or the 64-stop limit.</p>${unmapped.map(supplyRow).join('')}`:''}
+ ${unmapped.length?`<h3>Still needed · no selected stop</h3>${unmapped.map(supplyRow).join('')}`:''}
  ${unknown.length?`<p>Bag stock unknown · ${unknown.map(m=>esc(m.name)).join(' · ')}</p>`:''}
  ${!steps.length&&!unmapped.length&&!unknown.length?'<p>No outstanding stops. Checkmarks only affect this route.</p>':''}
- <small>Changing the craft list resets this route. Checkmarks leave saved bag counts and the shopping list unchanged.</small></section>`
+ <small>Changing the ${quest?'quest list':'craft list'} resets this route. Checkmarks leave saved bag counts and the shopping list unchanged.</small></section>`
 }
-function bankPlan(stock){
+function bankPlan(stock,quest=false){
  const rows=[...stock.values()].flatMap(m=>m.withdrawals||[]);
  if(!rows.length)return '';
  const text=rows.map(r=>bankLocation(r)+' · '+r.take+' × '+r.name+' (#'+r.id+')').join('\n');
- return `<article id="bankPlan"><h3>Withdraw before crafting</h3>
- <p>The shopping list assumes these withdrawals. Check access, binding and shared stock in game. Nothing moves automatically.</p>
+ return `<article id="bankPlan"><h3>${quest?'Withdraw for this route':'Withdraw before crafting'}</h3>
+ <p>The ${quest?'route':'shopping list'} assumes these withdrawals. Check access, binding and shared stock in game. Nothing moves automatically.</p>
  <div class="list">${rows.map(r=>`<div><b>${r.take} × ${esc(r.name)}</b><br>${bankLocation(r)} · ${r.count} saved</div>`).join('')}</div>
  ${btn('Copy withdrawals','bankCopy')}<textarea id="withdrawals" aria-label="Bank withdrawals" readonly rows="3">${esc(text)}</textarea><small role="status"></small></article>`
 }
@@ -2918,7 +2968,16 @@ document.addEventListener('click',e=>{
   navigator.clipboard?.writeText(area.value).then(()=>area.nextElementSibling.textContent='Copied').catch(()=>{});
   return
  }
- if(act==='supplyMode'||act==='supplyReset'||act.startsWith('gotSupply')||act.startsWith('avoidSupply')){
+ if(act==='questRouteOpen'){$('questRun').scrollIntoView();return}
+ if(act==='questRouteCraft'||act==='supplyMode'||act==='supplyReset'||act.startsWith('gotSupply')||act.startsWith('avoidSupply')){
+  if(tab===5){
+   if(act==='questRouteCraft'){questRun.craft=!questRun.craft;resetQuestRun()}
+   if(act==='supplyMode')questRun.vendors=!questRun.vendors;
+   if(act==='supplyReset'){resetQuestRun();questRun.vendors=false}
+   if(act.startsWith('gotSupply'))questRun.done.add(n);
+   if(act.startsWith('avoidSupply'))questRun.avoid.add(act.slice('avoidSupply'.length));
+   $('questRun').outerHTML=questRoutePanel();$('questRun').scrollIntoView();return
+  }
   if(act==='supplyMode')vendorsOnly=!vendorsOnly;
   if(act==='supplyReset'){resetSupplies();vendorsOnly=false}
   if(act.startsWith('gotSupply'))collectedSupplies.add(n);
@@ -2937,6 +2996,7 @@ document.addEventListener('click',e=>{
    const set=act.startsWith('questSkip')?skippedQuests:reusableItems;
    if(!set.delete(n))set.add(n)
   }
+  resetQuestRun();
   const choosing=$('questList').querySelector('details')?.open;
   $('questList').outerHTML=questList();$('questList').open=true;
   if(choosing)$('questList').querySelector('details').open=true;

@@ -15,6 +15,36 @@ class SupplyRouteTests(unittest.TestCase):
                         new Set(d.skip),new Set(d.done),d.vendorsOnly,d.shops)
             """,dict(stock=stock,guide=guide,**options))
 
+    def test_quest_ingredients_share_bags_bank_and_stop(self):
+        result=js('questRouteStock','supplyPanel',"""(()=>{
+          const orders=[1,2].map(id=>({recipe:{id,materials:[
+            {id:7,name:'Thread',need:3,have:4}]},count:2}));
+          const batch={orders,items:[1,2,3].map(id=>({id,name:'Item '+id,
+            required:5,left:2,banks:[{id,take:1}],order:orders[id-1]}))};
+          const banks=new Map([[7,[{id:7,count:2}]]]);
+          const stock=questRouteStock(batch,true,banks);
+          const guide={records:{n1:{spot:['Map',1,1,1,'pin']},
+            i7:{links:{'Buy from':['n1']}},i3:{links:{'Buy from':['n1']}}}};
+          return [supplyRoute(stock,guide,22),stock.get(7).withdrawals,
+            supplyRoute(questRouteStock(batch,false,banks),guide,22),
+            supplyRoute(stock,guide,22,new Set(['n1']),new Set([3]))]
+        })()""",{})
+        trip,withdrawals,finished,avoided=result
+        self.assertEqual(len(trip['steps']),1)
+        self.assertEqual({m['id']:m['need'] for m in trip['steps'][0]['items']},{7:6,3:2})
+        self.assertEqual([r['take'] for r in withdrawals],[2])
+        self.assertEqual([m['id'] for m in finished['unmapped']],[1,2])
+        self.assertEqual([m['id'] for m in avoided['unmapped']],[7])
+        self.assertIn('avoided',avoided['unmapped'][0]['reason'])
+
+    def test_supply_route_explains_filters(self):
+        stock=[dict(id=1,total=1,have=0,made=0)]
+        records={'i1':{'links':{'Loot from':['n1','n2']}},
+                 'n1':dict(minLevel=38,spot=['Map',1,1,1,'pin']),
+                 'n2':dict(minLevel=26,spot=['Map',1,2,2,'pin'])}
+        self.assertIn('level 26',self.route(stock,records)['unmapped'][0]['reason'])
+        self.assertIn('vendor',self.route(stock,records,vendorsOnly=True)['unmapped'][0]['reason'])
+
     def test_shop_pins_share_a_stop_and_fall_back_to_guide(self):
         stock=[dict(id=i,name='Thread',total=4,have=1,made=0) for i in (1,2)]
         shops={i:dict(at=123,spot=['Away',2,15,20,'shop pin']) for i in (1,2)}
