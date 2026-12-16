@@ -139,7 +139,8 @@ class FinderTests(unittest.TestCase):
         row=result['slots'][0]['choices'][0]
         self.assertAlmostEqual(row['score'],result['simulation']['results'][1]['expected_dps'],places=5)
         self.assertLess(row['delta'],0)
-        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_SPELL_POWER_SHORT':1})['status'],'unavailable')
+        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_SPELL_POWER_SHORT':1})['status'],'compared')
+        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_BLOCK_VALUE_SHORT':1})['status'],'unavailable')
 
     @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
     def test_equipped_effects_unscored_flags_item_effects_and_sets(self):
@@ -153,3 +154,106 @@ class FinderTests(unittest.TestCase):
         self.assertTrue(by_slot[13]['effects_unscored'])
         self.assertFalse(by_slot[10]['effects_unscored'])
         self.assertNotIn('effects_unscored',by_slot[1])
+
+    def test_caster_preset_scores_spell_power_and_mp5(self):
+        from unittest.mock import patch
+        self.assertEqual(u.STATS['5'],'ITEM_MOD_SPELL_POWER_SHORT')
+        self.assertEqual(u.STATS['31'],'ITEM_MOD_MANA_REGENERATION_SHORT')
+        self.assertEqual(u.STATS['15'],'ITEM_MOD_RANGED_ATTACK_POWER_SHORT')
+        self.assertEqual(u.STATS['17'],'ITEM_MOD_HIT_RATING_SHORT')
+        self.assertEqual(u.STATS['18'],'ITEM_MOD_CRIT_RATING_SHORT')
+        self.assertGreater(u.PRESETS['caster']['ITEM_MOD_SPELL_POWER_SHORT'],0)
+        self.assertGreater(u.PRESETS['caster']['ITEM_MOD_MANA_REGENERATION_SHORT'],0)
+        rules=dict(classes={'8':dict(armor=[1],weapons={},ranged=[])},slots={'5':[4],'11':[10,11]},hand_slots={})
+        data=dict(npcs=[],zones=[],items=[
+            dict(id=1,name='SP Robe',reqLvl=55,quality=3,type=5,armorType=1,
+                 scalingOptions={'0':dict(ilvl=60,stats={'5':20})}),
+            dict(id=2,name='Spirit Robe',reqLvl=55,quality=3,type=5,armorType=1,
+                 scalingOptions={'0':dict(ilvl=60,stats={'13':20,'2':10})}),
+            dict(id=3,name='MP5 Ring',reqLvl=55,quality=3,type=11,
+                 scalingOptions={'0':dict(ilvl=60,stats={'31':6,'3':4})}),
+            dict(id=4,name='Spirit Ring',reqLvl=55,quality=3,type=11,
+                 scalingOptions={'0':dict(ilvl=60,stats={'13':10})}),
+        ])
+        snap=dict(sections=dict(stats={'class':'MAGE','level':60,'faction':'Alliance'},equipment={}))
+        with patch.object(u,'load',return_value=(data,rules)):
+            view=u.find(snap,PATH,dict(per_slot=2),u.PRESETS['caster'])
+        by_slot={r['slot']:r['choices'] for r in view['slots']}
+        self.assertEqual([c['item_id'] for c in by_slot[5]],[1,2])
+        self.assertEqual([c['item_id'] for c in by_slot[11]],[3,4])
+        if PATH.exists():
+            real=u.find(snap,PATH,dict(item_ids=[14128,10019]),u.PRESETS['caster'])
+            found={c['item_id']:c for r in real['slots'] for c in r['choices']}
+            self.assertEqual(found[14128]['stats']['ITEM_MOD_SPELL_POWER_SHORT'],20)
+            self.assertGreater(found[14128]['score'],0)
+            self.assertEqual(found[10019]['stats']['ITEM_MOD_SPELL_POWER_SHORT'],18)
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_slot_17_populated_while_wearing_two_hand_weapon(self):
+        view=self.find()
+        by_slot={r['slot']:r for r in view['slots']}
+        self.assertTrue(by_slot[17]['choices'])
+        self.assertTrue(all(c['displaced']==[17,16] for c in by_slot[17]['choices']))
+        self.assertEqual(view['outfit']['status'],'planned')
+
+    def test_observed_spell_damage_done_folds_into_spell_power_and_tracks_quest_ids(self):
+        from unittest.mock import patch
+        rules=dict(classes={'8':dict(armor=[1],weapons={},ranged=[])},slots={'11':[10,11]},hand_slots={})
+        data=dict(npcs=[],zones=[],items=[
+            dict(id=501,name='Worn Quest Ring',reqLvl=10,quality=3,type=11,
+                 sources=[{'quest':{'id':9001}}],scalingOptions={'0':dict(ilvl=20,stats={'5':10})}),
+            dict(id=502,name='Peer Quest Ring',reqLvl=10,quality=3,type=11,
+                 sources=[{'quest':{'id':9001}}],scalingOptions={'0':dict(ilvl=20,stats={'5':25})}),
+            dict(id=503,name='Other Ring',reqLvl=10,quality=3,type=11,
+                 sources=[{'drop':{'zoneId':1}}],scalingOptions={'0':dict(ilvl=20,stats={'5':12})}),
+        ])
+        snap=dict(sections=dict(stats={'class':'MAGE','level':25,'faction':'Alliance'},
+                                equipment={'11':dict(item_id=501,native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':10})}))
+        with patch.object(u,'load',return_value=(data,rules)):
+            view=u.find(snap,PATH,dict(per_slot=5),u.PRESETS['caster'])
+        by_slot={r['slot']:r for r in view['slots']}
+        self.assertAlmostEqual(by_slot[11]['equipped']['score'],10*u.PRESETS['caster']['ITEM_MOD_SPELL_POWER_SHORT'])
+        self.assertEqual(by_slot[11]['equipped']['quest_ids'],[9001])
+        self.assertEqual([c['quest_ids'] for c in by_slot[12]['choices'] if c['item_id']==502],[[9001]])
+        # Slot 11 wears a quest-9001 reward, so the outfit planner must not pick peer quest-9001 ring in slot 12.
+        chosen={s['slot']:s['item_id'] for s in view['outfit']['slots']}
+        self.assertNotEqual((chosen.get(11),chosen.get(12)),(501,502))
+
+    def test_paired_slot_allows_non_unique_duplicate_and_blocks_unique(self):
+        from unittest.mock import patch
+        rules=dict(classes={'8':dict(armor=[1],weapons={},ranged=[])},slots={'11':[10,11]},hand_slots={})
+        data=dict(npcs=[],zones=[],items=[
+            dict(id=101,name='Plain Ring',reqLvl=10,quality=2,type=11,
+                 scalingOptions={'0':dict(ilvl=15,stats={'3':5})}),
+            dict(id=102,name='Unique Ring',reqLvl=10,quality=3,type=11,unique=True,
+                 scalingOptions={'0':dict(ilvl=15,stats={'3':5})}),
+            dict(id=103,name='Limited A',reqLvl=10,quality=3,type=11,limitCategory=9,
+                 scalingOptions={'0':dict(ilvl=15,stats={'3':5})}),
+            dict(id=104,name='Limited B',reqLvl=10,quality=3,type=11,limitCategory=9,
+                 scalingOptions={'0':dict(ilvl=15,stats={'3':6})}),
+        ])
+        def slot12(worn_id):
+            snap=dict(sections=dict(stats={'class':'MAGE','level':20,'faction':'Alliance'},
+                                    equipment={'11':dict(item_id=worn_id,native_stats={'ITEM_MOD_INTELLECT_SHORT':5})}))
+            with patch.object(u,'load',return_value=(data,rules)):
+                view=u.find(snap,PATH,dict(slot=12,per_slot=5),u.PRESETS['caster'])
+            return [c['item_id'] for c in view['slots'][0]['choices']]
+        self.assertIn(101,slot12(101))
+        self.assertNotIn(102,slot12(102))
+        self.assertNotIn(104,slot12(103))
+
+    @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
+    def test_armour_ceiling_floors_by_class_starting_proficiency(self):
+        uncatalogued={'5':dict(item_id=99999999,native_stats={})}
+        shaman=dict(sections=dict(stats={'class':'SHAMAN','level':22,'faction':'Alliance'},equipment=uncatalogued))
+        s_view=u.find(shaman,PATH,dict(slot=8,item_ids=[10402,6459]),u.PRESETS['balanced'])
+        self.assertEqual(s_view['armour_ceiling'],2)
+        self.assertEqual([c['item_id'] for c in s_view['slots'][0]['choices']],[10402])
+        self.assertEqual(s_view['unmatched_items'],{'6459':'unconfirmed_armour'})
+        warrior=dict(sections=dict(stats={'class':'WARRIOR','level':22,'faction':'Alliance'},equipment=uncatalogued))
+        w_view=u.find(warrior,PATH,dict(slot=8,item_ids=[6459]),u.PRESETS['balanced'])
+        self.assertEqual(w_view['armour_ceiling'],3)
+        self.assertEqual([c['item_id'] for c in w_view['slots'][0]['choices']],[6459])
+        self.assertFalse(w_view['unmatched_items'])
+        mage=dict(sections=dict(stats={'class':'MAGE','level':22,'faction':'Alliance'},equipment=uncatalogued))
+        self.assertEqual(u.find(mage,PATH,dict(slot=8,item_ids=[10402]),u.PRESETS['balanced'])['armour_ceiling'],1)

@@ -77,10 +77,58 @@ class OwnedReviewTests(unittest.TestCase):
             raw['bags','0',str(i)]=self.item(number,'FINGER',AGILITY=i+1)
         report=self.review(raw)
         rows=[swap['rows'][0] for swap in report['swaps']]
-        self.assertEqual(len(rows),9)
-        self.assertEqual([r['slot'] for r in rows if r['after']['id']==1],[11])
+        self.assertEqual(len(rows),10)
+        self.assertEqual([r['slot'] for r in rows if r['after']['id']==1],[11,12])
         self.assertEqual({r['after']['slot'] for r in rows if r['after']['id']==3},{'1','2'})
         self.assertEqual(report['plans']['melee']['gains']['melee'],48)
+        swaps=[]
+        views={goal:dict(owned=desk.level_gear.optimise(raw,22,weights,
+                     direct_swaps=swaps if goal=='balanced' else None,unique={1}))
+               for goal,weights in desk.finder.PRESETS.items()}
+        unique_rows=[swap['rows'][0] for swap in desk.owned_review(raw,views,swaps)['swaps']]
+        self.assertEqual(len(unique_rows),9)
+        self.assertEqual([r['slot'] for r in unique_rows if r['after']['id']==1],[11])
+
+    def test_level_gear_allows_dual_non_unique_and_blocks_unique(self):
+        raw={('equipment',None,'11'):self.item(1,'FINGER',AGILITY=5),
+             ('equipment',None,'12'):self.item(9,'FINGER',AGILITY=1),
+             ('bags','0','1'):self.item(1,'FINGER',AGILITY=5)}
+        self.assertEqual(desk.level_gear.optimise(raw,22,{'ITEM_MOD_AGILITY_SHORT':1})['gain'],4)
+        self.assertEqual(desk.level_gear.optimise(raw,22,{'ITEM_MOD_AGILITY_SHORT':1},unique={1})['gain'],0)
+        raw['bags','0','1'][0]['unique']=True
+        self.assertEqual(desk.level_gear.optimise(raw,22,{'ITEM_MOD_AGILITY_SHORT':1})['gain'],0)
+
+    def test_carried_bag_plan_enforces_limit_category_and_unique(self):
+        def piece(i,kind='FEET',guid=None,**stats):
+            row=self.item(i,kind,**stats)[0]
+            row.update(count=1,guid=guid or ('guid'+str(i)),link='item:'+str(i))
+            return row
+
+        snap=dict(character=dict(name='Test',realm='Offline'),
+                  client=dict(build='70938',family='forever',variant='live',interface=16001),
+                  sections=dict(stats=dict(level=22),equipment={},
+                      bags={'0':{'1':piece(10,'HEAD',AGILITY=12),'2':piece(11,'CHEST',AGILITY=8),
+                                 '3':piece(12,'FEET',AGILITY=5)}}))
+        def run(**kw):
+            raw,_=desk.locations(snap)
+            swaps=[]
+            views={k:dict(owned=desk.level_gear.optimise(raw,22,w,direct_swaps=swaps if k=='balanced' else None))
+                   for k,w in desk.finder.PRESETS.items()}
+            return desk.owned_review(raw,views,swaps,snap,**kw)
+        rev=run(limit_categories={10:7,11:7})
+        self.assertEqual({r['slot']:r['after']['id'] for r in rev['carried']['balanced']['rows']},{1:10,8:12})
+        snap['sections']['equipment']['7']=piece(13,'LEGS',AGILITY=1)
+        rev=run(limit_categories={10:7,11:7,13:7})
+        self.assertEqual({r['slot']:r['after']['id'] for r in rev['carried']['balanced']['rows']},{8:12})
+        snap['sections']['bags']['0']['4']=piece(14,'LEGS',AGILITY=9)
+        rev=run(limit_categories={10:7,11:7,13:7,14:7})
+        self.assertEqual({r['slot']:r['after']['id'] for r in rev['carried']['balanced']['rows']},{7:14,8:12})
+        snap['sections'].update(equipment={},bags={'0':{'1':piece(20,'FINGER','ga',AGILITY=10),
+                                                        '2':piece(20,'FINGER','gb',AGILITY=8)}})
+        fake_marks=dict(actor='a',worn=['-']*19,copies={'0/1':'m1','0/2':'m2'})
+        with patch.object(desk.spell_gear,'review_marks',return_value=fake_marks):
+            self.assertEqual(len(run(unique={20})['carried']['balanced']['rows']),1)
+            self.assertEqual(len(run()['carried']['balanced']['rows']),2)
 
     def test_unknown_baseline_locks_group_and_above_level_excluded(self):
         raw={('equipment',None,'11'):(dict(item_id=1,equip_location='INVTYPE_FINGER'),1),
@@ -118,16 +166,37 @@ class MerchantHistoryTests(unittest.TestCase):
         self.assertNotIn('10',self.history(second,86400)['rows'])
 
     def test_scope_and_material_filters(self):
+        self.snapshot['client']['interface']=16001
+        self.scope=desk.quote_scope(self.snapshot,'owner')
         first=self.history()
         del self.section['merchant_stock']
         self.assertNotEqual(self.scope,desk.quote_scope(self.snapshot,'other'))
         self.snapshot['client']['build']=2
+        self.assertEqual(self.scope,desk.quote_scope(self.snapshot,'owner'))
+        self.assertEqual(self.history(first)['rows'],first['rows'])
+        self.snapshot['client']['interface']=16002
         self.scope=desk.quote_scope(self.snapshot,'owner')
         self.assertFalse(self.history(first)['rows'])
         crafts=dict(recipes=[],components=[dict(materials=[dict(id=10)])],offers={})
         self.assertEqual(list(desk.previous_quotes(crafts,first)),['10'])
         crafts['offers'][10]=[dict(slot=1,size=1,price=9)]
         self.assertFalse(desk.previous_quotes(crafts,first))
+
+    def test_empty_visits_preserve_newer_quotes_and_supersede_evicted_offers(self):
+        place=dict(map=84,x=123456,y=780000)
+        newer=dict(slot=1,size=1,price=80)
+        saved=desk.quote_history(self.snapshot,self.scope,{},self.start+5,[(self.start+5,{10:[newer]},place)])
+        kept=desk.quote_history(self.snapshot,self.scope,saved,self.start+20,())
+        self.assertEqual(kept['rows']['10'],[self.start+5,newer])
+        self.assertEqual(kept['places']['10'],place)
+        offers={10:[dict(slot=1,size=3,price=50)]}
+        desk.remove_superseded(offers,self.start,(),kept)
+        self.assertNotIn(10,offers)
+        crafts=dict(recipes=[dict(materials=[dict(id=10)])],components=[],offers=offers)
+        crafts['previousOffers']=desk.previous_quotes(crafts,kept)
+        self.assertEqual(crafts['previousOffers']['10'],[self.start+5,newer])
+        pins=desk.shop_pins(crafts,kept)
+        self.assertEqual(pins['10']['at'],self.start+5)
 
     def test_shops_after_inventory_update_replace_and_invalidate_separately(self):
         price=dict(slot=3,size=2,price=30)
@@ -1090,8 +1159,17 @@ class PlayerDeskTests(unittest.TestCase):
         with patch('tools.forever_world.check_cache',side_effect=[True,ValueError(),True]), \
                 patch.object(desk.companion_routes,'_areas',side_effect=[{}, {}, OSError()]), \
                 patch.object(desk.companion_routes,'_dungeon_table',side_effect=['', OSError(), '']):
-            self.assertEqual([desk.reference_state(Path('addons')) for _ in range(3)],
+            states=[desk.reference_state(Path('addons')) for _ in range(3)]
+            self.assertEqual([s[:6] for s in states],
                              [bytes([1,1,1,1,1,1]),bytes([1,1,1,0,1,0]),bytes([1,1,1,1,0,1])])
+            self.assertTrue(all(len(s)==70 for s in states))
+        with patch.object(desk,'_reference_digest',side_effect=[b'a'*32,b'b'*32,b'c'*32,b'b'*32,b'c'*32,b'd'*32]), \
+                patch('tools.forever_world.check_cache',return_value=True), \
+                patch.object(desk.companion_routes,'_areas',return_value={}), \
+                patch.object(desk.companion_routes,'_dungeon_table',return_value=''):
+            s1,s2,s3=(desk.reference_state(Path('addons')) for _ in range(3))
+            self.assertNotEqual(s1,s2)
+            self.assertNotEqual(s2,s3)
 
     def test_talent_references_invalidate_report(self):
         with patch('tools.forever_talent_identity.talent_map',side_effect=[OSError(),{}]), \
@@ -1101,11 +1179,17 @@ class PlayerDeskTests(unittest.TestCase):
             self.assertEqual(desk.reference_state(Path('addons'))[:3],bytes([1,0,1]))
 
     def test_payload_does_not_escape(self):
+        import re
         page=desk.html(dict(title='</script><script>alert(1)</script>'))
         self.assertEqual(page.count('</script>'),1)
         self.assertNotIn('/*REPORT*/null',page)
         self.assertIn(r'\u003c/script>',page)
         self.assertIn("default-src 'none'",page)
+        self.assertNotIn("script-src 'unsafe-inline'",page)
+        match=re.search(r"script-src 'nonce-([A-Za-z0-9_-]{32})'",page)
+        self.assertIsNotNone(match)
+        self.assertIn(f'<script nonce="{match[1]}">',page)
+        self.assertNotIn(match[1],desk.html(dict(title='other')))
 
     def test_malformed_template_fails(self):
         for bad in ('','<!doctype html></html>','<!doctype html>/*REPORT*/null','<!doctype html>/*REPORT*/null/*REPORT*/null</html>'):
@@ -1122,3 +1206,160 @@ class PlayerDeskTests(unittest.TestCase):
             handle.write.assert_not_called()
             replace.assert_not_called()
             unlink.assert_called_once()
+
+    def test_write_flushes_and_fsyncs_before_replace(self):
+        events=[]
+        real_replace=desk.os.replace
+        with TemporaryDirectory(dir=desk.ROOT) as temp:
+            dest=Path(temp)/'out.json'
+            with patch.object(desk.refresh_owned,'_private'), \
+                    patch.object(desk.os,'fsync',side_effect=lambda fd: events.append(('fsync',fd))) as fsync, \
+                    patch.object(desk.os,'replace',side_effect=lambda a,b: (events.append(('replace',str(b))),real_replace(a,b))):
+                desk.write('{"ok":true}',dest)
+            self.assertEqual(dest.read_text(encoding='utf8'),'{"ok":true}')
+        fsync.assert_called_once()
+        self.assertEqual([e[0] for e in events],['fsync','replace'])
+
+    def test_main_holds_lock_over_sync_checks_private_and_writes_status(self):
+        import json
+        from contextlib import contextmanager
+        with TemporaryDirectory(dir=desk.ROOT) as temp:
+            out_dir=Path(temp)/'desk'
+            out_dir.mkdir()
+            db_dir=Path(temp)/'db'
+            db_dir.mkdir()
+            db=db_dir/'inv.sqlite'
+            db.write_bytes(b'')
+            snap_root=Path(temp)/'snaps'
+            snap_root.mkdir()
+            events=[]
+            locked=[False]
+            @contextmanager
+            def fake_lock(path):
+                locked[0]=True
+                events.append(('lock',path))
+                try:
+                    yield
+                finally:
+                    locked[0]=False
+                    events.append(('unlock',path))
+            fake_source=Mock(database=db,root=snap_root)
+            with patch.object(desk,'OUTPUT',out_dir/'Azeroth.html'), \
+                    patch.object(desk,'CONFIG',Path(temp)/'cfg.json'), \
+                    patch.object(desk,'read_json',return_value={}), \
+                    patch.object(desk,'OwnedBuildSource',return_value=fake_source), \
+                    patch.object(desk,'exclusive',side_effect=fake_lock), \
+                    patch.object(desk.refresh_owned,'_private') as priv, \
+                    patch.object(desk.refresh_owned,'_check_reader'), \
+                    patch.object(desk.refresh_owned,'refresh') as sync_fn, \
+                    patch.object(desk,'publish',side_effect=lambda s,sy: (events.append(('publish',locked[0])),dict(status='unchanged',snapshot_id='a'*64))[1]), \
+                    patch('sys.argv',['player_desk.py']):
+                desk.main()
+            sync_fn.assert_not_called()
+            checked=[c.args[0] for c in priv.call_args_list]
+            self.assertIn(db,checked)
+            self.assertIn(snap_root,checked)
+            status=json.loads((out_dir/'status.json').read_text(encoding='utf8'))
+            self.assertEqual((status['status'],status['error_code'],status['snapshot_id']),('unchanged',None,'a'*64))
+            self.assertNotIn(temp,json.dumps(status))
+            events.clear()
+            with patch.object(desk,'OUTPUT',out_dir/'Azeroth.html'), \
+                    patch.object(desk,'CONFIG',Path(temp)/'cfg.json'), \
+                    patch.object(desk,'read_json',return_value={}), \
+                    patch.object(desk,'OwnedBuildSource',return_value=fake_source), \
+                    patch.object(desk,'exclusive',side_effect=fake_lock), \
+                    patch.object(desk.refresh_owned,'_private'), \
+                    patch.object(desk.refresh_owned,'_check_reader'), \
+                    patch.object(desk.refresh_owned,'refresh',side_effect=lambda c: events.append(('sync',locked[0]))), \
+                    patch.object(desk,'publish',side_effect=lambda s,sy: (events.append(('publish',locked[0])),dict(status='updated',snapshot_id='b'*64))[1]), \
+                    patch('sys.argv',['player_desk.py','--sync']):
+                desk.main()
+            self.assertEqual([(e[0],e[1]) for e in events if e[0] in ('sync','publish')],[('sync',True),('publish',True)])
+            status=json.loads((out_dir/'status.json').read_text(encoding='utf8'))
+            self.assertEqual((status['status'],status['error_code'],status['snapshot_id']),('updated',None,'b'*64))
+            with patch.object(desk,'OUTPUT',out_dir/'Azeroth.html'), \
+                    patch.object(desk,'CONFIG',Path(temp)/'cfg.json'), \
+                    patch.object(desk,'read_json',return_value={}), \
+                    patch.object(desk,'OwnedBuildSource',return_value=fake_source), \
+                    patch.object(desk,'exclusive',side_effect=fake_lock), \
+                    patch.object(desk.refresh_owned,'_private'), \
+                    patch.object(desk.refresh_owned,'_check_reader'), \
+                    patch.object(desk,'publish',side_effect=ValueError(f'secret path {temp}')), \
+                    patch('sys.argv',['player_desk.py']), \
+                    self.assertRaises(ValueError):
+                desk.main()
+            status=json.loads((out_dir/'status.json').read_text(encoding='utf8'))
+            self.assertEqual((status['status'],status['error_code'],status['snapshot_id']),('failed','publish_failed',None))
+            self.assertNotIn(temp,json.dumps(status))
+            self.assertNotIn('secret',json.dumps(status))
+
+    def test_publish_strips_active_quests_and_cache_uses_reference_digests(self):
+        snapshot=dict(character=dict(name='Pilot',realm='Home'),
+                      client=dict(family='forever',variant='live',build='1',interface=16001),
+                      captured_at='2026-01-01T00:00:00Z',
+                      sections=dict(stats={'class':'MAGE','faction':'Alliance'},
+                                    quests={'101':dict(title='Active',ready_for_turn_in=False,failed=False,objectives={})}))
+        source=Mock(config={'account_key':'owner'},export=desk.ROOT/'a/b/c/d/e/f.lua')
+        source.select.return_value=dict(snapshot_id='c'*64,snapshot=snapshot)
+        digests={'catalogue.json':b'1'*32,'gear-rules.json':b'a'*32}
+        def fake_split(raw,snap,now,*,resources=None,export_mark=None):
+            if resources is not None:
+                resources['completed']={101,202}
+            return b'',[]
+        with TemporaryDirectory(dir=desk.ROOT) as temp, \
+                patch.object(desk,'OUTPUT',Path(temp)/'desk.html'), \
+                patch.object(desk.refresh_owned,'_private'), \
+                patch.object(desk,'build',side_effect=lambda *a,**k: dict(crafts=dict(recipes=[],components=[],offers={}),library=dict(records={}))) as build, \
+                patch('tools.forever_world.check_cache',return_value=True), \
+                patch.object(desk.companion_routes,'_areas',return_value={}), \
+                patch.object(desk.companion_routes,'_dungeon_table',return_value=''), \
+                patch('tools.forever_talent_identity.talent_map',return_value={}), \
+                patch('tools.talent_builds.rules',return_value={}), \
+                patch.object(desk,'_reference_digest',side_effect=lambda p: digests[p.name]), \
+                patch.object(desk.atlas_materials,'reference',return_value=b''), \
+                patch.object(desk.fight_meter,'read',return_value=b''), \
+                patch.object(desk.spell_gear,'read_rewards',return_value=b''), \
+                patch.object(desk.desk_crafts,'split_store',side_effect=fake_split), \
+                patch('tools.desk_library.attach_history') as attach, \
+                patch('builtins.print'):
+            self.assertEqual(desk.publish(source,True)['status'],'updated')
+            attach.assert_called_once()
+            self.assertEqual(attach.call_args.args[1],{202})
+            self.assertEqual(desk.publish(source,True)['status'],'unchanged')
+            self.assertEqual(build.call_count,1)
+            digests['catalogue.json']=b'2'*32
+            self.assertEqual(desk.publish(source,True)['status'],'updated')
+            self.assertEqual(build.call_count,2)
+            digests['gear-rules.json']=b'b'*32
+            self.assertEqual(desk.publish(source,True)['status'],'updated')
+            self.assertEqual(build.call_count,3)
+
+    def test_quest_history_counts_object_objectives_and_rejects_shared_lock_dir(self):
+        snap=dict(character=dict(name='Pilot',realm='Home'),
+                  client=dict(family='forever',variant='live',build='1',interface=16001),
+                  captured_at='2026-01-01T00:00:00Z',
+                  sections=dict(quests={'101':dict(title='Relics',ready_for_turn_in=False,failed=False,
+                                                   objectives={'1':dict(kind='object',fulfilled=1,required=3,finished=False)})}))
+        hist=desk.quest_history(snap,'scope',{})
+        self.assertIn('101:object:3',hist['objectives'])
+        raw={('equipment',None,'8'):(dict(item_id=10,native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':5}),1),
+             ('bags','0','1'):(dict(item_id=11,native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':9}),1)}
+        swaps=[[(8,('equipment',None,'8'),('bags','0','1'))]]
+        rev=desk.owned_review(raw,{},swaps)
+        self.assertAlmostEqual(rev['swaps'][0]['gains']['caster'],4*desk.finder.PRESETS['caster']['ITEM_MOD_SPELL_POWER_SHORT'])
+        with TemporaryDirectory(dir=desk.ROOT) as temp:
+            shared=Path(temp)/'shared'
+            shared.mkdir()
+            db=shared/'inv.sqlite'
+            db.write_bytes(b'')
+            fake_source=Mock(database=db,root=Path(temp)/'snaps')
+            with patch.object(desk,'OUTPUT',shared/'Azeroth.html'), \
+                    patch.object(desk,'CONFIG',Path(temp)/'cfg.json'), \
+                    patch.object(desk,'read_json',return_value={}), \
+                    patch.object(desk,'OwnedBuildSource',return_value=fake_source), \
+                    patch.object(desk.refresh_owned,'_private'), \
+                    patch.object(desk.refresh_owned,'_check_reader'), \
+                    patch('sys.argv',['player_desk.py']), \
+                    self.assertRaises(ValueError):
+                desk.main()
+            self.assertFalse((shared/'status.json').exists())

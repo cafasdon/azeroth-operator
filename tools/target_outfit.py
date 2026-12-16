@@ -8,6 +8,18 @@ def _limits(item):
         keys.add(('unique', item['item_id']))
     if item.get('limit_category'):
         keys.add(('category', item['limit_category']))
+    if not item.get('owned'):
+        qids = item.get('quest_ids')
+        if qids is not None:
+            for qid in qids:
+                if qid:
+                    keys.add(('quest', qid))
+        else:
+            for source in item.get('sources', ()):
+                if source.get('kind') == 'quest':
+                    qid = (source.get('detail') or {}).get('id')
+                    if qid:
+                        keys.add(('quest', qid))
     return keys
 
 

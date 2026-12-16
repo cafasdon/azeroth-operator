@@ -34,11 +34,30 @@ class LevelGearTests(unittest.TestCase):
         raw={worn(11):item(1,'FINGER',2),worn(12):item(1,'FINGER',2),
              spare(1):item(2,'FINGER',3),spare(2):item(2,'FINGER',4)}
         r=optimise(raw,22,{AGI:1})
-        self.assertEqual(r['gain'],2)
-        self.assertEqual(len(r['changes']),1)
+        self.assertEqual(r['gain'],3)
+        self.assertEqual(len(r['changes']),2)
         raw['character_bank','1','3']=item(3,'FINGER',3)
         self.assertEqual(optimise(raw,22,{AGI:1})['gain'],3)
         self.assertEqual(optimise({worn(8):item(1,'FEET',2),spare(1):item(2,'FEET',2)},3)['changes'],[])
+
+    def test_unique_flag_blocks_same_item_id_in_both_paired_slots(self):
+        raw={worn(11):item(1,'FINGER',2),worn(12):item(1,'FINGER',2),
+             spare(1):item(2,'FINGER',3),spare(2):item(2,'FINGER',4)}
+        r=optimise(raw,22,{AGI:1},unique={2})
+        self.assertEqual(r['gain'],2)
+        self.assertEqual(len(r['changes']),1)
+        sp='ITEM_MOD_SPELL_POWER_SHORT'
+        raw_sp={worn(8):(dict(item_id=10,equip_location='INVTYPE_FEET',
+                              native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':5},required_level=1),1),
+                spare(1):(dict(item_id=11,equip_location='INVTYPE_FEET',
+                               native_stats={sp:8},required_level=1),1)}
+        self.assertEqual(optimise(raw_sp,20,{sp:1})['gain'],3)
+        raw_only_sd={worn(8):(dict(item_id=10,equip_location='INVTYPE_FEET',
+                                   native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':5},required_level=1),1),
+                     spare(1):(dict(item_id=11,equip_location='INVTYPE_FEET',
+                                    native_stats={'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT':9},required_level=1),1)}
+        only_sd=optimise(raw_only_sd,20,{sp:1})
+        self.assertEqual((only_sd['status'],only_sd['gain'],only_sd['unweighted_stat_count']),('ranked',4,0))
 
     def test_two_hands_or_main_and_shield(self):
         raw={worn(16):item(1,'WEAPON',2),worn(17):item(2,'SHIELD',5),

@@ -8,17 +8,19 @@ from tools.sync_exports import absolute, ordinary
 
 SLOTS = (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)
 STATS = {str(i): 'ITEM_MOD_'+name+'_SHORT' for i,name in {
-    0:'STRENGTH',1:'AGILITY',2:'STAMINA',3:'INTELLECT',13:'SPIRIT',
+    0:'STRENGTH',1:'AGILITY',2:'STAMINA',3:'INTELLECT',5:'SPELL_POWER',13:'SPIRIT',
     14:'ATTACK_POWER',15:'RANGED_ATTACK_POWER',17:'HIT_RATING',18:'CRIT_RATING',
-    19:'HASTE_RATING',29:'HEALTH',30:'MANA'}.items()}
+    19:'HASTE_RATING',29:'HEALTH',30:'MANA',31:'MANA_REGENERATION'}.items()}
 STATS['27']='RESISTANCE0_NAME'
 DPS = 'ITEM_MOD_DAMAGE_PER_SECOND_SHORT'
+BASE_ARMOUR = {1:3, 2:3, 3:2, 4:2, 5:1, 7:2, 8:1, 9:1, 11:2}
 SOURCES = ('drop','quest','crafted','soldBy','rep','pvp','unknown')
 PRESETS = {
     'balanced':level_gear.DEFAULT,
     'melee':{'ITEM_MOD_STRENGTH_SHORT':10,'ITEM_MOD_AGILITY_SHORT':8,'ITEM_MOD_STAMINA_SHORT':3,
              'ITEM_MOD_ATTACK_POWER_SHORT':5,DPS:55},
-    'caster':{'ITEM_MOD_INTELLECT_SHORT':10,'ITEM_MOD_SPIRIT_SHORT':6,'ITEM_MOD_STAMINA_SHORT':3},
+    'caster':{'ITEM_MOD_SPELL_POWER_SHORT':18,'ITEM_MOD_MANA_REGENERATION_SHORT':15,
+              'ITEM_MOD_INTELLECT_SHORT':10,'ITEM_MOD_SPIRIT_SHORT':6,'ITEM_MOD_STAMINA_SHORT':3},
     'survival':{'ITEM_MOD_STAMINA_SHORT':15,'ITEM_MOD_HEALTH_SHORT':1,'RESISTANCE0_NAME':1},
 }
 
@@ -92,12 +94,20 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
     zones={i['id']:i['name'] for i in data['zones']}
     equipped={int(k):v for k,v in sections['equipment'].items()}
     worn={s:items.get(v['item_id'],{}) for s,v in equipped.items()}
-    armour=max([1]+[v.get('armorType',0) for s,v in worn.items() if s in (1,3,5,6,7,8,9,10)])
+    armour=max([BASE_ARMOUR.get(class_id,1)]+[v.get('armorType',0) for s,v in worn.items() if s in (1,3,5,6,7,8,9,10)])
     def score(values):
-        return round(sum(values.get(k,0)*n for k,n in weights.items()),5)
+        total=sum(values.get(k,0)*n for k,n in weights.items())
+        if ('ITEM_MOD_SPELL_POWER_SHORT' in weights
+                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' not in weights
+                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' in values):
+            total+=values['ITEM_MOD_SPELL_DAMAGE_DONE_SHORT']*weights['ITEM_MOD_SPELL_POWER_SHORT']
+        return round(total,5)
+    def quest_ids(item):
+        src=item.get('sources',[])
+        return sorted({s['quest']['id'] for s in src if 'quest' in s and s['quest'].get('id')}) if src and all('quest' in s for s in src) else []
     def restrictions(item):
         return dict(unique=bool(item.get('unique')),limit_category=item.get('limitCategory',0),
-                    two_hand=item.get('handType')==4)
+                    two_hand=item.get('handType')==4,quest_ids=quest_ids(item))
     def current(slot):
         row=equipped.get(slot)
         if not row:
@@ -170,11 +180,11 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
             slot=SLOTS[index]
             if slot not in slots: continue
             if slot==17:
-                if equipped.get(16,{}).get('equip_location') in (None,'INVTYPE_2HWEAPON'): continue
                 if i.get('weaponType') not in (5,7) and equipped.get(17,{}).get('equip_location') not in ('INVTYPE_WEAPON','INVTYPE_WEAPONOFFHAND'): continue
             displaced=[slot]
             if slot==16 and i.get('handType')==4 and 17 in equipped: displaced.append(17)
-            if any(s not in displaced and (equipped[s]['item_id']==i['id'] or
+            if slot==17 and equipped.get(16,{}).get('equip_location')=='INVTYPE_2HWEAPON': displaced.append(16)
+            if any(s not in displaced and (bool(i.get('unique')) and equipped[s]['item_id']==i['id'] or
                    i.get('limitCategory') and r.get('limitCategory')==i['limitCategory']) for s,r in worn.items()): continue
             old=[current(s)['score'] for s in displaced]
             delta=None if None in old else round(grade-sum(old),5)

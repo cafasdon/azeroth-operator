@@ -109,3 +109,36 @@ class TargetOutfitTests(unittest.TestCase):
                 best = max(best, (score, -swaps))
             result = plan(compare(worn, choices))
             self.assertEqual((result['score'], -len(result['changes'])), best, trial)
+
+    def test_quest_reward_exclusivity_blocks_mutually_exclusive_rewards(self):
+        quest = [dict(kind='quest', detail=dict(id=7782, name='The Lord of Blackrock'))]
+        neck = dict(item(19383, 50), sources=quest)
+        ring = dict(item(19384, 40), sources=quest)
+        view = compare({}, {2: [neck, item(20001, 45)], 11: [ring, item(20002, 10)]})
+        result = plan(view)
+        self.assertEqual(result['score'], 85)
+        self.assertEqual({c['slot']: c['target']['item_id'] for c in result['changes']},
+                         {2: 20001, 11: 19384})
+        owned_neck = dict(neck, owned=True)
+        self.assertEqual(plan(compare({}, {2: [owned_neck], 11: [ring]}))['score'], 90)
+
+    def test_worn_two_hand_only_pairs_offhand_when_switching_to_one_hand(self):
+        worn = {16: item(1, 30, two_hand=True)}
+        offhand = item(3, 18)
+        view = compare(worn, {16: [item(2, 20, two_hand=False)], 17: [offhand]})
+        result = plan(view)
+        self.assertEqual((result['score'], result['gain']), (38, 8))
+        self.assertEqual({c['slot']: c['target']['item_id'] for c in result['changes']}, {16: 2, 17: 3})
+        offhand['score'] = 8
+        kept = plan(view)
+        self.assertEqual((kept['score'], kept['gain'], kept['changes']), (30, 0, []))
+        path = Path(__file__).resolve().parents[1] / 'local-data/forever/catalogue.json'
+        if path.exists():
+            snapshot = dict(sections=dict(stats={'class': 'SHAMAN', 'level': 22, 'faction': 'Alliance'},
+                                          equipment={'16': dict(item_id=13016, native_stats={},
+                                                                equip_location='INVTYPE_2HWEAPON')}))
+            live = find(snapshot, path, dict(per_slot=5), PRESETS['balanced'])
+            slots = {r['slot']: r for r in live['slots']}
+            self.assertTrue(slots[17]['choices'])
+            planned = {r['slot']: r['target'] for r in plan(live)['slots']}
+            self.assertEqual(bool(planned[16].get('two_hand')), bool(planned[17].get('empty')))

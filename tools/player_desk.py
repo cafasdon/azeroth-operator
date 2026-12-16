@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import secrets
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -28,9 +29,15 @@ SCENARIO=dict(duration_seconds=60, attack_power=0, miss_percent=5, crit_percent=
 def html(data):
     payload=json.dumps(data,ensure_ascii=True,separators=(',',':'),allow_nan=False).replace('<',r'\u003c')
     template=TEMPLATE.read_text(encoding='utf-8-sig')
-    if not template.startswith('<!doctype html>') or template.count('/*REPORT*/null')!=1 or not template.rstrip().endswith('</html>'):
+    if (not template.startswith('<!doctype html>') or template.count('/*REPORT*/null')!=1
+            or template.count("script-src 'unsafe-inline'")!=1 or template.count('<script>')!=1
+            or not template.rstrip().endswith('</html>')):
         raise ValueError('Invalid dashboard template')
-    return template.replace('/*REPORT*/null',payload)
+    nonce=secrets.token_urlsafe(24)
+    return (template
+            .replace("script-src 'unsafe-inline'",f"script-src 'nonce-{nonce}'",1)
+            .replace('<script>',f'<script nonce="{nonce}">',1)
+            .replace('/*REPORT*/null',payload,1))
 
 
 LABELS=ROOT/'clients/forever/talent-labels.json'
@@ -96,7 +103,7 @@ def tracked_inventory(snapshot, account_key):
     return result
 
 
-def owned_review(raw,views,swaps,snapshot=None,*,unscored=()):
+def owned_review(raw,views,swaps,snapshot=None,*,unscored=(),unique=(),limit_categories=None):
     """Score the same physical changes under each goal without exposing links or GUIDs."""
     def key(record):
         return (record['storage'],record['container'],record['slot']) if record else None
@@ -119,7 +126,8 @@ def owned_review(raw,views,swaps,snapshot=None,*,unscored=()):
                         has_unscored=True
                     for token,value in raw[location][0]['native_stats'].items():
                         stats[token]=stats.get(token,Decimal(0))+sign*Decimal(str(value))
-        gains={goal:float(sum(value*weights.get(token,0) for token,value in stats.items()))
+        gains={goal:float(sum(value*weights.get('ITEM_MOD_SPELL_POWER_SHORT' if token=='ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' and token not in weights else token,0)
+                              for token,value in stats.items()))
                for goal,weights in finder.PRESETS.items()}
         out=dict(rows=rows,gains=gains,stats={k:float(v) for k,v in sorted(stats.items()) if v})
         if has_unscored:
@@ -144,6 +152,9 @@ def owned_review(raw,views,swaps,snapshot=None,*,unscored=()):
     marks=spell_gear.review_marks(snapshot,options) if options else None
     review.update(marks=marks,carried={})
     if marks:
+        unique_ids=set(unique)
+        categories=dict(limit_categories or {})
+        worn_ids={int(s):item['item_id'] for s,item in snapshot['sections'].get('equipment',{}).items()}
         for goal in plans:
             ranked=[]
             for change,preview in candidates:
@@ -157,11 +168,20 @@ def owned_review(raw,views,swaps,snapshot=None,*,unscored=()):
             # of position, so assign the best copy to the weakest slot first.
             used=set()
             best={}
+            active=dict(worn_ids)
             for _,change in sorted(ranked,key=lambda entry:(-entry[0],entry[1][0])):
                 slot,_,k=change
-                if slot not in best and k not in used:
-                    best[slot]=change
-                    used.add(k)
+                if slot in best or k in used:
+                    continue
+                item_id=raw[k][0]['item_id']
+                category=categories.get(item_id,0)
+                if any(other!=slot and ((item_id in unique_ids or other_id in unique_ids) and other_id==item_id
+                                        or category and categories.get(other_id,0)==category)
+                       for other,other_id in active.items()):
+                    continue
+                best[slot]=change
+                used.add(k)
+                active[slot]=item_id
             if best:
                 review['carried'][goal]=compare(best.values())
     return review
@@ -179,17 +199,20 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
     completed=set(completed).difference(int(key) for key in snapshot['sections'].get('quests',{}))
     meter=fight_meter.report(meter_raw,snapshot)
     fights=meter.get('fights',[])
+    catalogue,_=finder.load(path)
+    unscored={item['id'] for item in catalogue['items'] if item.get('itemEffects') or item.get('setId')}
+    unique_ids={item['id'] for item in catalogue['items'] if item.get('unique')}
+    limit_categories={item['id']:item['limitCategory'] for item in catalogue['items'] if item.get('limitCategory')}
     if fights:
         ids={int(key) for f in fights for key in f['spells']}
         ids.update(int(key) for f in fights for key in f.get('failures',{}))
         ids.update(c['id'] for f in fights for c in f.get('casts',{}).values())
-        catalogue,_=finder.load(path)
         meter['names']={str(s['id']):s['name'] for s in catalogue['spellIcons'] if s['id'] in ids and s.get('name')}
-        del catalogue
+    del catalogue
     views={}
     swaps=[]
     for preset,weights in finder.PRESETS.items():
-        views[preset]=dict(owned=level_gear.optimise(raw,level,weights,direct_swaps=swaps if preset=="balanced" else None) if 'equipment' in snapshot['sections'] else {},
+        views[preset]=dict(owned=level_gear.optimise(raw,level,weights,direct_swaps=swaps if preset=="balanced" else None,unique=unique_ids) if 'equipment' in snapshot['sections'] else {},
                            levels={})
         for target in sorted({level,min(60,level+5)}):
             view=finder.find(snapshot,path,dict(target_level=target,per_slot=5,scenario=SCENARIO),weights,
@@ -234,8 +257,15 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         atlas=atlas_materials.reference(source.export.parents[4]/'Interface/AddOns')
     gear_ids={x['id'] for group in crafts['crafted'] for x in group['options']}
     saved=[r for r in crafts['recipes'] if r['learned'] is True and r['output_item_id'] in gear_ids]
+    caster_view=views['caster']['levels'][str(level)]
+    if lab.get('jewellery'):
+        atlas_view=dict(slots=[*caster_view.get('slots',[]),
+                               *(dict(choices=[dict(item_id=x['id'],name=x['name'],sources=x['sources'])
+                                               for x in g['options']]) for g in lab['jewellery'])])
+    else:
+        atlas_view=caster_view
     crafts['referenceRecipes'],crafts['referenceComponents']=atlas_materials.plan(
-        atlas,views['caster']['levels'][str(level)],snapshot,world,saved)
+        atlas,atlas_view,snapshot,world,saved)
     if lab.get('spells'):
         if modifiers is None:
             modifiers=level_spells.modifiers()
@@ -252,16 +282,16 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     library=desk_library.build(snapshot,world,areas,continents)
     library['entrances']=companion_routes.dungeon_entrances(source.export.parents[4]/'Interface/AddOns',areas)
-    catalogue,_=finder.load(path)
-    unscored={item['id'] for item in catalogue['items'] if item.get('itemEffects') or item.get('setId')}
-    del catalogue
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=library,quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
-                talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored))
+                talents=result['talents'],views=views,level=level,
+                ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored,unique=unique_ids,limit_categories=limit_categories))
 
 
 def quote_scope(snapshot, account_key):
-    identity = [tracked_inventory(snapshot,account_key)['scope'], snapshot['client'],
+    client = snapshot['client']
+    identity = [tracked_inventory(snapshot,account_key)['scope'],
+                [client.get('family'), client.get('variant'), client.get('interface')],
                 snapshot['sections']['stats'].get('faction')]
     return hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
 
@@ -305,7 +335,7 @@ def quest_history(snapshot, scope, previous):
         context=hashlib.sha256(json.dumps([q.get('title'),layout],sort_keys=True).encode()).hexdigest()
         for index,o in counters.items():
             kind,need,have=o.get('kind'),o.get('required'),o.get('fulfilled')
-            if (kind not in ('item','monster') or o.get('finished') is not False
+            if (kind not in ('item','monster','object') or o.get('finished') is not False
                     or type(need) is not int or type(have) is not int or not 0<=have<need
                     or len(objectives)>=512):
                 continue
@@ -334,7 +364,7 @@ def quote_history(snapshot, scope, previous, now, visits=()):
         for key, group in previous['rows'].items():
             if not (key.isascii() and key.isdigit() and len(key)<=10 and 0<int(key)<2**32
                     and isinstance(group,list) and 2<=len(group)<=257
-                    and type(group[0]) is int and cutoff<=group[0]<=latest):
+                    and type(group[0]) is int and cutoff<=group[0]<=max(latest,now)):
                 continue
             if all(type(x) is dict and set(x)=={'slot','size','price'}
                    and all(type(n) is int for n in x.values()) and 1<=x['slot']<=256
@@ -384,7 +414,7 @@ def shop_pins(crafts,history):
     return pins
 
 
-def remove_superseded(offers, stamp, visits):
+def remove_superseded(offers, stamp, visits, history=None):
     latest = {}
     for at, stock, _ in sorted(visits, key=lambda pair:pair[0]):
         if at >= stamp:
@@ -392,6 +422,12 @@ def remove_superseded(offers, stamp, visits):
     for item, (at, group) in latest.items():
         if at > stamp or group != offers.get(item):
             offers.pop(item, None)
+    if history:
+        rows = history.get('rows', {})
+        for item in list(offers):
+            group = rows.get(str(item))
+            if group and group[0] > stamp:
+                offers.pop(item, None)
 
 
 def previous_quotes(crafts, history):
@@ -411,10 +447,23 @@ def write(data, destination=None):
             pending=Path(temp.name)
             refresh_owned._private(pending)
             temp.write(data.encode('utf8'))
+            temp.flush()
+            os.fsync(temp.fileno())
         os.replace(pending,destination)
     finally:
         if pending:
             pending.unlink(missing_ok=True)
+
+
+def _reference_digest(path):
+    try:
+        path = ordinary(path)
+        if not path.is_file() or path.stat().st_nlink != 1:
+            return b'\x00' * 32
+        with path.open('rb') as stream:
+            return hashlib.file_digest(stream, 'sha256').digest()
+    except (OSError, ValueError):
+        return b'\x00' * 32
 
 
 def reference_state(addons):
@@ -430,28 +479,64 @@ def reference_state(addons):
             state.append(1)
         except (OSError,ValueError):
             state.append(0)
+    state.extend(_reference_digest(LOCAL/'forever/catalogue.json'))
+    state.extend(_reference_digest(ROOT/'clients/forever/gear-rules.json'))
     return bytes(state)
+
+
+def _write_status(status, error_code=None, snapshot_id=None):
+    if (snapshot_id is not None and
+            (type(snapshot_id) is not str or len(snapshot_id)!=64
+             or any(c not in '0123456789abcdef' for c in snapshot_id))):
+        snapshot_id=None
+    payload=dict(checked_at=datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),
+                 status=status,error_code=error_code,snapshot_id=snapshot_id)
+    write(json.dumps(payload,sort_keys=True,separators=(',',':')),ordinary(OUTPUT.parent/'status.json'))
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--sync',action='store_true')
     args=parser.parse_args()
+    stage='config'
     refresh_owned._private(CONFIG)
     refresh_owned._private(OUTPUT.parent,directory=True)
     source=OwnedBuildSource(read_json(CONFIG,65536))
+    refresh_owned._private(source.database)
+    refresh_owned._private(source.database.parent,directory=True)
+    refresh_owned._private(source.root,directory=True)
     refresh_owned._check_reader(source)
-    if args.sync:
-        refresh_owned.refresh(CONFIG)
+    if source.database.parent.resolve()==OUTPUT.parent.resolve():
+        raise ValueError('Player desk and inventory database cannot share a lock directory')
     lock=ordinary(OUTPUT.parent/'sync.lock')
     if lock.exists():
         refresh_owned._private(lock)
+    stage='lock'
     with exclusive(OUTPUT.parent):
-        publish(source,args.sync)
+        try:
+            if args.sync:
+                stage='sync'
+                refresh_owned.refresh(CONFIG)
+            stage='publish'
+            outcome=publish(source,args.sync) or {}
+            _write_status(outcome.get('status','updated'),snapshot_id=outcome.get('snapshot_id'))
+        except Exception:
+            try:
+                _write_status('failed',error_code=f'{stage}_failed')
+            except Exception:
+                pass
+            raise
 
 
 def publish(source,sync):
+    if isinstance(getattr(source,'database',None),Path):
+        refresh_owned._private(source.database)
+        refresh_owned._private(source.database.parent,directory=True)
+    if isinstance(getattr(source,'root',None),Path):
+        refresh_owned._private(source.root,directory=True)
     selected=source.select()
+    if isinstance(getattr(source,'root',None),Path):
+        refresh_owned._private(source.root/(selected['snapshot_id']+'.json'))
     snapshot=selected['snapshot']
     scope=quote_scope(snapshot,source.config['account_key'])
     path=ordinary(OUTPUT.parent/('quotes-'+scope+'.json'))
@@ -519,16 +604,17 @@ def publish(source,sync):
                 stream.seek(-180,os.SEEK_END)
             if marker.encode() in start and stream.read(180).rstrip().endswith(b'</html>'):
                 print('unchanged')
-                return
+                return dict(status='unchanged',snapshot_id=selected['snapshot_id'])
     report=asyncio.run(build(source,selected,meter_raw,spell_table,modifiers,auras,rewards_raw,atlas,resources.get('mana'),resources.get('completed',())))
     if 'completed' in resources:
         from tools import desk_library
-        desk_library.attach_history(report['library'],resources['completed'])
+        active={int(key) for key in snapshot['sections'].get('quests',{})}
+        desk_library.attach_history(report['library'],set(resources['completed'])-active)
     if 'labels' in resources:
         from tools import desk_library
         desk_library.attach_criteria(report['library'],resources['labels'])
     stamp=int(datetime.fromisoformat(snapshot['captured_at'].replace('Z','+00:00')).timestamp())
-    remove_superseded(report['crafts']['offers'],stamp,visits)
+    remove_superseded(report['crafts']['offers'],stamp,visits,history)
     report['crafts']['previousOffers']=previous_quotes(report['crafts'],history)
     report['crafts']['shopPins']=shop_pins(report['crafts'],history)
     report['unchangedQuests']=quest_comparisons(quests)
@@ -549,6 +635,7 @@ def publish(source,sync):
         write(quest_json,quest_path)
     write(page.replace('<!doctype html>','<!doctype html>'+marker,1))
     print('updated')
+    return dict(status='updated',snapshot_id=selected['snapshot_id'])
 
 
 if __name__=='__main__':

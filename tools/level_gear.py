@@ -18,7 +18,7 @@ SLOTS.update(ROBE=(5,), FINGER=(11, 12), TRINKET=(13, 14), CLOAK=(15,), WEAPONMA
 GROUPS = [(i,) for i in (1, 2, 3, 5, 6, 7, 8, 9, 10, 15, 18)] + [(11, 12), (13, 14), (16, 17)]
 
 
-def optimise(raw, level, weights=None, *, direct_swaps=None):
+def optimise(raw, level, weights=None, *, direct_swaps=None, unique=()):
     wire.integer(level, 60)
     if weights is None:
         weights = DEFAULT.copy()
@@ -77,7 +77,12 @@ def optimise(raw, level, weights=None, *, direct_swaps=None):
 
     def score(key):
         stats = row(key).get('native_stats', {})
-        return sum((Decimal(str(stats[k])) * weights[k] for k in stats.keys() & weights.keys()), Decimal(0))
+        total = sum((Decimal(str(stats[k])) * weights[k] for k in stats.keys() & weights.keys()), Decimal(0))
+        if ('ITEM_MOD_SPELL_POWER_SHORT' in weights
+                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' not in weights
+                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' in stats):
+            total += Decimal(str(stats['ITEM_MOD_SPELL_DAMAGE_DONE_SHORT'])) * weights['ITEM_MOD_SPELL_POWER_SHORT']
+        return total
 
     def describe(key):
         if not key:
@@ -89,23 +94,33 @@ def optimise(raw, level, weights=None, *, direct_swaps=None):
     def two_hand(key):
         return row(key).get('equip_location') == 'INVTYPE_2HWEAPON'
 
-    # With two slots, the other item can exclude at most one ID. Retain the
-    # two best distinct IDs per hand type, plus the unchanged equipment.
+    unique_ids = set(unique)
+
+    def is_unique(key):
+        item = row(key)
+        return bool(item.get('unique') or item.get('item_id') in unique_ids)
+
+    # With two slots, retain the two best distinct copies per hand type
+    # (deduplicating by item_id only when the item is unique), plus unchanged equipment.
     def choices(slot, before):
         yield before
-        seen = defaultdict(set)
+        seen = defaultdict(list)
         for key in sorted(options[slot], key=score, reverse=True):
-            ids = seen[two_hand(key)]
+            bucket = seen[two_hand(key)]
             item_id = row(key)['item_id']
-            if len(ids) < 2 and item_id not in ids:
-                ids.add(item_id)
+            if len(bucket) < 2 and (not is_unique(key) or item_id not in bucket):
+                bucket.append(item_id)
                 yield key
         if slot == 17 and before:
             yield None
 
     def compatible(group, before, pair):
-        if len(group) == 2 and pair[0] and pair[1] and row(pair[0])['item_id'] == row(pair[1])['item_id']:
-            return False
+        if len(group) == 2 and pair[0] and pair[1]:
+            if pair[0] == pair[1]:
+                return False
+            if (row(pair[0])['item_id'] == row(pair[1])['item_id']
+                    and (is_unique(pair[0]) or is_unique(pair[1]))):
+                return False
         if group == (16, 17):
             if two_hand(pair[0]) and pair[1] or not pair[0] and pair[1]:
                 return False
@@ -157,10 +172,12 @@ def optimise(raw, level, weights=None, *, direct_swaps=None):
         for slot, old, new in zip(group, before, best):
             if old != new:
                 changes.append(dict(target_slot=slot, before=describe(old), after=describe(new)))
-    relevant = sorted(observed.intersection(weights))
+    folded = {('ITEM_MOD_SPELL_POWER_SHORT' if t == 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' and t not in weights else t)
+              for t in observed}
+    relevant = sorted(folded.intersection(weights))
     return dict(status='ranked' if relevant else 'no_matching_stats', weights=weights, value_order=tokens,
                 missing_terms='Null means unobserved. Only reported values contribute points.',
-                observed_weighted_stats=relevant, unweighted_stat_count=len(observed-set(weights)),
+                observed_weighted_stats=relevant, unweighted_stat_count=len(folded-set(weights)),
                 locked_slots=sorted(locked), excluded_locations=dict(ignored),
                 candidate_locations=len(alternatives), comparisons=comparisons,
                 compared_group_variants=compared, baseline_score=float(before_total), selected_score=float(after_total),

@@ -68,7 +68,11 @@ def _quest_ids(item):
     return [source['quest'].get('id') for source in item.get('sources', []) if 'quest' in source]
 
 
-def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
+def _unmodelled(item, effects=()):
+    return bool(item and (item.get('setId') or item.get('itemEffects') and str(item.get('id')) not in effects))
+
+
+def choices(snapshot, views, *, armoury=None, held_quests=None, completed=(), slots=SLOTS):
     """Use fixed base variants only. Leave rating, school bonuses and procs unmodelled."""
     sections = snapshot['sections']
     level = sections['stats']['level']
@@ -77,12 +81,16 @@ def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
     if (view.get('status') != 'compared' or view.get('target_level') != level
             or 'equipment' not in sections):
         return []
-    # Finder scores do not include spell damage or MP5. Retrieve the same
-    # pinned catalogue variant and use the proto/common.proto Stat numbers.
+    # Retrieve the same pinned catalogue variant and use the proto/common.proto Stat numbers.
     # The finder already succeeded. A failed second read must abort publication.
     catalogue, _ = upgrade_finder.load(CATALOGUE)
     items = {item['id']: item for item in catalogue['items']}
     equipped = {int(k): v for k, v in sections['equipment'].items()}
+    equipped_ids = {v['item_id'] for v in equipped.values()}
+    effects = {}
+    if any(s in (13, 14) for s in slots):
+        uses = trinket_uses(snapshot, None, {k: v for k, v in items.items() if v.get('type') == 12})
+        effects = (uses or {}).get('effects', {})
     if held_quests is not None:
         held = list(equipped.values()) + [x for bag in sections.get('bags', {}).values() for x in bag.values()]
         held_quests.update(q for x in held for q in _quest_ids(items.get(x['item_id'], {})) if q)
@@ -90,7 +98,8 @@ def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
     rows = []
     for row in view['slots']:
         slot, current = row['slot'], row['equipped']
-        if slot not in SLOTS or current.get('unique') or current.get('limit_category'):
+        paired = slot in (11, 12, 13, 14)
+        if slot not in slots or (not paired and current.get('limit_category')):
             continue
         worn = equipped.get(slot)
         if worn is None:
@@ -99,6 +108,10 @@ def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
             label, stats = 'Empty', {}
         else:
             if current.get('item_id') != worn['item_id'] or 'native_stats' not in worn:
+                continue
+            slot_effects = effects if slot in (13, 14) else ()
+            if (current.get('effects_unscored') and str(worn['item_id']) not in slot_effects
+                    or _unmodelled(items.get(worn['item_id']), slot_effects)):
                 continue
             if not _valid_baseline(slot, worn, copies):
                 continue
@@ -124,18 +137,25 @@ def choices(snapshot, views, *, armoury=None, held_quests=None, completed=()):
         singles = []
         for candidate in candidates.values():
             item = items.get(candidate['item_id'])
+            slot_effects = effects if slot in (13, 14) else ()
             if (not item or item['id'] == current.get('item_id') or candidate['future']
-                    or candidate['unique'] or candidate['limit_category'] or candidate['effects_unscored']
+                    or (paired and item['id'] in equipped_ids)
+                    or (not paired and candidate['limit_category'])
+                    or (candidate['effects_unscored'] and str(item['id']) not in slot_effects)
+                    or _unmodelled(item, slot_effects)
                     or candidate['displaced'] != [slot] or item.get('reqLvl', 61) > level):
                 continue
             base = item['scalingOptions']['0'].get('stats', {})
             delta = dict(intellect=base.get('3', 0) - stats.get('ITEM_MOD_INTELLECT_SHORT', 0),
                          mana=base.get('30', 0) + 15 * base.get('3', 0) - mana,
                          power=base.get('5', 0) - power, mp5=base.get('31', 0) - mp5)
-            swap = dict(id=item['id'], slot=slot, name=item['name'], **delta)
-            singles.append(dict(swap, questIds=[q for q in _quest_ids(item) if q not in completed], sources=candidate.get('sources', []),
+            quest_ids = [q for q in _quest_ids(item) if q not in completed]
+            swap = dict(id=item['id'], slot=slot, name=item['name'], questIds=quest_ids, **delta)
+            if paired:
+                swap.update(category=candidate['limit_category'], replaces=current.get('item_id'))
+            singles.append(dict(swap, sources=candidate.get('sources', []),
                                 replaces=current.get('item_id'), level=item['reqLvl']))
-            if any(delta.values()) and item['id'] in caster_ids:
+            if (any(delta.values()) or str(item['id']) in slot_effects) and item['id'] in caster_ids:
                 options.append(swap)
         if armoury is not None and singles:
             armoury.append(dict(slot=slot, current=label, options=singles))
@@ -199,13 +219,17 @@ def quest_previews(snapshot, world, completed=(), captured=None):
         return []
     view=upgrade_finder._rank(snapshot,CATALOGUE,dict(item_ids=set(levels),source='quest'),
         upgrade_finder.PRESETS['caster'],alternatives_only=True,full_sources=True,quest_levels=levels)
+    uses=trinket_uses(snapshot,None,{i['item_id']:items[i['item_id']] for s,i in equipment.items()
+                                     if s in ('13','14') and i['item_id'] in items})
+    effects=(uses or {}).get('effects',{})
     result=[]
     for group in view.get('slots',[]):
         slot=group['slot']
         if slot not in SLOTS+(11,12,13,14):
             continue
         old=equipment.get(str(slot))
-        if old and ('native_stats' not in old or not _valid_baseline(slot,old,copies)):
+        if old and ('native_stats' not in old or not _valid_baseline(slot,old,copies)
+                    or _unmodelled(items.get(old['item_id']),effects if slot in (13,14) else ())):
             continue
         worn=old['native_stats'] if old else {}
         mana,power,mp5=_observed(worn)
@@ -250,7 +274,9 @@ def reward_choices(snapshot,raw):
         check(len(raw)<=66560)
         match=re.fullmatch(r'\s*AzerothOperatorRewardsData\s*=\s*"([a-f0-9]{2,65536})"\s*',raw.decode('utf-8-sig'))
         check(match)
-        data=json.loads(bytes.fromhex(match[1]).decode(),object_pairs_hook=mapping)
+        def reject_constant(_):
+            raise ValueError('Invalid JSON constant')
+        data=json.loads(bytes.fromhex(match[1]).decode(),object_pairs_hook=mapping,parse_constant=reject_constant)
         check(type(data) is dict and set(data)=={'quest','captured','character','client','choices'})
         check(data['character']==snapshot['character'] and data['client']==snapshot['client']
               and data['captured']==snapshot['captured_at'])
@@ -279,7 +305,15 @@ def reward_choices(snapshot,raw):
                      if p.get('skill_line') in adapter.PROFESSIONS}
         worn=[items.get(i['item_id'],{}).get('armorType',0)
               for s,i in equipment.items() if int(s) in (1,3,5,6,7,8,9,10)]
-        armour=min(max([1]+worn),max(actor.get('armor',[1])))
+        armour=min(max([upgrade_finder.BASE_ARMOUR.get(class_id,1)]+worn),max(actor.get('armor',[1])))
+        trinket_pool={i['item_id']:items[i['item_id']] for s,i in equipment.items()
+                      if s in ('13','14') and i['item_id'] in items}
+        for row in rows.values():
+            rid=row.get('id') if type(row) is dict else None
+            if type(rid) is int and rid in items and items[rid].get('type')==12:
+                trinket_pool[rid]=items[rid]
+        reward_uses=trinket_uses(snapshot,None,trinket_pool)
+        reward_effects=(reward_uses or {}).get('effects',{})
         groups=[]
         for k,row in sorted(rows.items(),key=lambda pair:int(pair[0])):
             check(type(row) is dict and set(row)=={'id','name','level','location','mana','power','damage','mp5','intellect'})
@@ -297,6 +331,7 @@ def reward_choices(snapshot,raw):
             candidate=items.get(item,{})
             category=candidate.get('limitCategory')
             if (candidate.get('reqLvl',0)>sections['stats']['level']
+                    or _unmodelled(candidate,reward_effects if all(s in (13,14) for s in slots) else ())
                     or candidate.get('classAllowlist') and class_id not in candidate['classAllowlist']
                     or candidate.get('factionRestriction') and candidate['factionRestriction']!=faction
                     or candidate.get('requiredProfession') and candidate['requiredProfession'] not in professions
@@ -309,7 +344,8 @@ def reward_choices(snapshot,raw):
                        for s,other in equipment.items()):
                     continue
                 old=equipment.get(str(slot))
-                if old and (not _valid_baseline(slot,old,copies) or 'native_stats' not in old):
+                if old and (not _valid_baseline(slot,old,copies) or 'native_stats' not in old
+                            or _unmodelled(items.get(old['item_id']),reward_effects if slot in (13,14) else ())):
                     continue
                 stats=old['native_stats'] if old else {}
                 mana,power,mp5=_observed(stats)
@@ -341,7 +377,7 @@ def trinket_uses(snapshot, rewards, candidates=None):
     pool = candidates.values() if candidates is not None else upgrade_finder.load(CATALOGUE)[0]['items']
     effects = {}
     for item in pool:
-        if (item['id'] not in ids or item.get('type') != 12
+        if (item['id'] not in ids or item.get('type') != 12 or item.get('setId')
                 or item.get('reqLvl', 0) > sections['stats']['level']
                 or set(item.get('scalingOptions', {})) != {'0'}
                 or len(item.get('itemEffects', [])) != 1):
@@ -372,7 +408,8 @@ def jewellery(snapshot, rewards, *, completed=()):
     if 'equipment' not in sections:
         return [], None
     catalogue, _ = upgrade_finder.load(CATALOGUE)
-    items = {i['id']: i for i in catalogue['items'] if i.get('type') in (11, 12)}
+    all_items = {i['id']: i for i in catalogue['items']}
+    items = {k: i for k, i in all_items.items() if i.get('type') in (11, 12)}
     uses = trinket_uses(snapshot, rewards, items)
     effects = (uses or {}).get('effects', {})
     raw = locations(snapshot)[0]
@@ -393,7 +430,8 @@ def jewellery(snapshot, rewards, *, completed=()):
         if slot not in (11,12,13,14):
             continue
         old = sections['equipment'].get(str(slot))
-        if old and ('native_stats' not in old or not _valid_baseline(slot, old, copies)):
+        if old and ('native_stats' not in old or not _valid_baseline(slot, old, copies)
+                    or _unmodelled(all_items.get(old['item_id']), effects if slot in (13, 14) else ())):
             continue
         stats = old['native_stats'] if old else {}
         mana, power, mp5 = _observed(stats)
@@ -425,7 +463,7 @@ def crafted_choices(snapshot, recipes, *, completed=()):
     if not ids:
         return []
     view = upgrade_finder.caster_candidates(snapshot, CATALOGUE, ids, completed=completed)
-    return choices(snapshot, {'caster': {'levels': {level: view}}})
+    return choices(snapshot, {'caster': {'levels': {level: view}}}, completed=completed, slots=SLOTS+(11, 12, 13, 14))
 
 
 def bag_choices(snapshot, raw, uses=None):
@@ -476,8 +514,9 @@ def bag_choices(snapshot, raw, uses=None):
             reason = 'same jewellery ID already equipped'
         elif not pair:
             reason = missing.get(str(entry['id']), 'unconfirmed eligibility or slot').replace('_', ' ')
-        elif (not paired and any(x.get('unique') or x.get('limit_category') for x in pair)
-              or pair[1]['effects_unscored'] and str(entry['id']) not in effects):
+        elif (not paired and any(x.get('limit_category') for x in pair)
+              or pair[0].get('effects_unscored') and not (slot in (13, 14) and str(pair[0].get('item_id')) in effects)
+              or pair[1]['effects_unscored'] and not (slot in (13, 14) and str(entry['id']) in effects)):
             reason = 'unique, limited or special effect'
         elif worn is not None and 'native_stats' not in worn:
             reason = 'missing equipped stats'
