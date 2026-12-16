@@ -1798,12 +1798,12 @@ function pairAllowed(a,b,carried){
  const left=quests(a),right=quests(b);
  return !left.some(id=>!id||right.includes(id))&&!right.some(id=>!id)
 }
-function wideSearch(priority,f,t,bags,gear,mode){
+function wideSearch(priority,f,t,bags,gear,mode,planCraft=null){
  // Enumerate one branch at a time. Retain winners and a bounded fight cache.
  const state={checked:0,stage:'Bags',progress:0},cache=new Map();
  const order=(a,b)=>b.dps-a.dps||swapOrder(a.set.items,b.set.items);
  const record=()=>({rows:[],count:0,skipped:0,byTime:[]});
- const owned=record(),report=record();
+ const owned=record(),report=record(),crafts=new Map();
  const top=(rows,row,n)=>{
   if(rows.length===n&&order(row,rows[n-1])>=0)return;
   rows.push(row);rows.sort(order);
@@ -1844,6 +1844,14 @@ function wideSearch(priority,f,t,bags,gear,mode){
      else top(owned.rows,row,1)
     }else if(required){
      if(!winner||order(row,winner)<0)winner=row
+    }else if(mode==='workshop'){
+     // Equal stats can have very different material costs. Keep each recipe set.
+     const key=row.set.items.filter(x=>x.recipe).map(x=>x.recipe).join('/');
+     const prior=crafts.get(key);
+     if(!prior||order(row,prior)<0){
+      const plan=prior?.plan||planCraft?.(row.set.items);
+      if(!plan||!plan.conflicts(row.set.items))crafts.set(key,{...row,plan})
+     }
     }else top(report.rows,row,3)
    }
    yield row
@@ -1852,7 +1860,7 @@ function wideSearch(priority,f,t,bags,gear,mode){
   return winner
  }
  function* trials(){
-  const combined=mode==='all';
+  const combined=mode==='all'||mode==='workshop';
   if(combined)state.stage='Bags and targets';
   yield* scan(poolGroups(bags,combined?gear:[]));
   owned.rows.push(owned.current);
@@ -1893,6 +1901,7 @@ function wideSearch(priority,f,t,bags,gear,mode){
    }
    report.rows.push(...report.pairs)
   }
+  if(mode==='workshop')report.crafts=[...crafts.values()].sort(order);
   report.rows.push(...owned.rows);
   report.rows.sort(order);
   return {owned,report:mode==='bags'?owned:report}
@@ -2710,7 +2719,7 @@ function spellLab(){
  <div class="grid">${lab.gear.map(g=>`<label>${names[g.slot]} · ${esc(g.current)}<br><select style="width:100%" name="gear${g.slot}"><option value="all">Test all ${g.options.length} alternatives</option><option value="">No catalogue targets</option>${g.options.map(x=>`<option value="${x.id}">${esc(x.name)} · ${signed(x.mana)} mana · ${signed(x.power)} power · ${signed(x.mp5)} MP5</option>`).join('')}</select></label>`).join('')}</div></details>
  ${gearLimits(lab)}
  ${bagPanel(lab.bags)}
- <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="armoury">Armoury · single swaps</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}${lab.questPreviews?.length?'<option value="questPreview">Future quest rewards + bags</option>':''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
+ <hr><div class="tools"><select name="pool" aria-label="Gear to compare"><option value="single">One new item + bags</option><option value="armoury">Armoury · single swaps</option>${lab.jewellery?.some(g=>g.slot<13)?'<option value="rings">Rings + bags</option>':''}${lab.jewellery?.some(g=>g.slot>=13)?'<option value="trinkets">Trinkets + bags</option>':''}${lab.rewards?.groups.length?`<option value="rewards">Quest #${lab.rewards.id} choices + bags</option>`:''}${lab.questPreviews?.length?'<option value="questPreview">Future quest rewards + bags</option>':''}<option value="mapped">One mapped item + bags</option>${lab.crafted?.length?'<option value="craft">Saved recipes + bags</option><option value="workshop">Crafted sets + materials</option>':''}<option value="all">Bags + potential gear</option><option value="tracked">Tracked targets + bags</option>${lab.jewellery?.length?'<option value="watchJewels">Tracked jewellery + bags</option>':''}<option value="bags">Bags only</option></select><button class="go" type="submit">Compare sets</button></div></form><div id="spellResult" aria-live="polite"></div></section>`
 }
 function difference(n){
  return Math.abs(n)>0&&Math.abs(n)<.005?(n>0?'+':'−')+'&lt;0.005':signed(n)
@@ -3868,6 +3877,70 @@ function bindArmPairs(panel,priority,f,t,current,rows,focus){
   for(const button of output.querySelectorAll('[data-route-pair]'))trackGear(button,top[+button.dataset.routePair],priority,f,t)
  }
 }
+function compareWorkshop(box,lab,priority,f,t){
+ const held=new Set([...(inventory.bags||[]),...(inventory.equipped||[]),...(inventory.character_bank||[])].map(x=>x.id));
+ const gear=craftSetTargets(lab.crafted,data.crafts.recipes,held,armSkipped);
+ if(!gear.length)return limitMessage(box,'No matching new gear with a single learned recipe and known yield. Check locks, skipped items and saved stock.');
+ if(gear.reduce((n,g)=>n*(1+g.options.length),1)>1025)
+  return limitMessage(box,'Over 1,024 recipe combinations. Lock some slots and compare again.');
+ const c=pricedCrafts(data.crafts,includeHistory,Math.floor(Date.now()/1000));
+ const banks=bankRows(inventory,useBanks),reserve=questReserve(craftReleased);
+ const planCraft=items=>craftSetPlan(items,c,basket,makeParts,banks,sourceParts,reserve,manualPrices,craftSave.paused);
+ runWide(box,wideSearch(priority,f,t,lab.bags.options,gear,'workshop',planCraft),(owned,report)=>{
+  const base=owned.rows[0];
+  if(!report.crafts.length)return limitMessage(box,'No valid crafted sets for these fight settings.');
+  if(!Math.max(base.dps,...report.crafts.map(r=>r.dps)))return limitMessage(box,'No spell damage. Check duration, spell ranks, mana, range and miss chance.');
+  const plans=report.crafts.map(row=>({row,plan:row.plan}));
+  const best=plans.find(p=>p.plan.state==='Ready in bags'&&p.row.dps>base.dps);
+  const peak=Math.max(base.dps,plans[0].row.dps,1);
+  box.innerHTML=`<section id="workshopSets"><h2>Craft or keep?</h2>
+   <p>Equipped · ${fmt(owned.current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
+   <p class="gold">${best?'Ready in saved bags · '+esc(best.row.set.items.filter(x=>x.recipe).map(x=>x.name).join(' + '))+' · '+difference(best.row.dps-base.dps)+' DPS':'No confirmed upgrade ready in the saved bags.'}</p>
+   <small>One craft per new piece. Bag swaps exclude copies needed as ingredients. Each list includes your existing Craft orders, preserves larger quantities and uses the same bank, component, quest reserve and price settings. Check tools, skill and cooldowns in game.</small>
+   <div class="tools"><button type="button" data-craft-rank="dps">Highest DPS</button>
+   <button type="button" data-craft-rank="ready">Ready in bags</button>
+   <button type="button" data-craft-rank="units">Fewest missing materials</button>
+   <button type="button" data-craft-rank="price">Lowest known cost</button>
+   <button type="button" data-scope-gear="open">Gear filters</button>${btn('Craft settings','tab6')}</div>
+   <div data-craft-results aria-live="polite"></div></section>`;
+  const list=box.querySelector('[data-craft-results]'),buttons=box.querySelectorAll('[data-craft-rank]');
+  function draw(mode,count=8){
+   buttons.forEach(b=>{b.classList.toggle('on',b.dataset.craftRank===mode);b.setAttribute('aria-pressed',String(b.dataset.craftRank===mode))});
+   let rows=plans;
+   if(mode==='ready')rows=plans.filter(p=>p.plan.state==='Ready in bags');
+   if(mode==='units'||mode==='price'){
+    const value=p=>mode==='price'?p.plan.price:p.plan.units;
+    rows=plans.filter(p=>p.row.dps>base.dps&&!p.plan.blocked.length&&!p.plan.unknown.length&&value(p)!=null)
+     .sort((a,b)=>value(a)-value(b)||b.row.dps-a.row.dps)
+   }
+   list.innerHTML=`<p>${rows.length} of ${plans.length} sets · ${mode==='price'||mode==='units'?'upgrades with known requirements only':'compared with your best bag setup'}</p>`+
+    (!rows.length?'<p>'+(mode==='price'?'No fully priced upgrade. Check missing prices and recipe requirements in Craft.':mode==='ready'?'No set is ready. Select Highest DPS to see missing materials.':'No upgrade with confirmed requirements.')+'</p>':'')+
+    rows.slice(0,count).map(({row,plan},i)=>{
+     const crafts=row.set.items.filter(x=>x.recipe),bags=row.set.items.filter(x=>x.bag!=null);
+     const delta=row.dps-base.dps;
+     return `<details ${i?'':'open'}><summary>${esc(crafts.map(x=>x.name).join(' + '))} · ${difference(delta)} DPS · ${plan.state}</summary>
+      ${bar(100*row.dps/peak,'var(--gold)')}
+      <p>${fmt(row.dps)} DPS · ${difference(row.mana-base.mana)} mana · ${difference(row.power-base.power)} spell power · ${difference(row.mp5-base.mp5)} MP5</p>
+      ${crafts.map(x=>`<p>${esc(names[x.slot])} · ${esc(x.name)} · Recipe #${x.recipe} ${lookup('i'+x.id,'Guide')}</p>`).join('')}
+      ${bags.map(x=>`<p>From bags · ${esc(x.name)} · bag ${x.bag}, slot ${x.index}</p>`).join('')}
+      ${[...plan.blocked,...plan.unknown].map(s=>`<p class="gold">${esc(s)}</p>`).join('')}
+      ${plan.withdrawals.length?'<p>Withdraw · '+esc(plan.withdrawals.join(' / '))+'</p>':''}
+      ${plan.parts.length?'<p>Make first · '+esc(plan.parts.join(' → '))+'</p>':''}
+      ${plan.missing.length?`<p class="gold">Shopping list · ${fmt(plan.units)} units · ${plan.price==null?'Incomplete prices':coins(plan.price)}</p>
+       ${plan.missing.map(m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}${'reserved' in m?' · Quest stock protected':''}</span>${lookup('i'+m.id,'Sources')}</div>`).join('')}`:''}
+      ${plan.paused?'Resolve the paused order in Craft first.':'<button type="button" class="go" data-craft-set="'+i+'">Plan in Craft</button>'}</details>`
+    }).join('')+(rows.length>count?'<button type="button" data-more-sets>Show more</button>':'');
+   for(const button of list.querySelectorAll('[data-craft-set]'))button.onclick=()=>{
+    for(const item of rows[+button.dataset.craftSet].row.set.items)
+     if(item.recipe&&!basket.has(item.recipe))basket.set(item.recipe,1);
+    resetSupplies();tab=6;render();$('craftList')?.scrollIntoView({block:'center'})
+   };
+   const more=list.querySelector('[data-more-sets]');
+   if(more)more.onclick=()=>draw(mode,count+8)
+  }
+  buttons.forEach(b=>b.onclick=()=>draw(b.dataset.craftRank));draw('dps')
+ })
+}
 function previewQuests(box,lab,priority,f,t){
  const gear=lab.questPreviews.map(group=>({...group,options:group.options.filter(item=>{
   const q=book['q'+item.quest];
@@ -4022,6 +4095,7 @@ function runSpells(form){
  if(f.rankCrit)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded crit · ${priority.filter(s=>f.rankCrit[s.id]).map(s=>esc(s.name)+' R'+s.rank+' ('+Object.keys(f.rankCrit[s.id]).join(', ')+')').join(' · ')||'No selected ranks qualify'}. Other effects use manual Crit.${f.effects.moonkin?' Moonkin Aura adds to recorded rates. Check for overlap.':''}</p>`);
  if(f.rankMiss)$('pullInfo').insertAdjacentHTML('beforeend',`<p class="gold" data-rate-note>Recorded miss rates · ${lab.spells.filter(s=>f.rankMiss[s.id]!=null).map(s=>esc(s.name)+' R'+s.rank).join(', ')}. Other ranks use manual Miss.</p>`);
  const pool=values.get('pool');
+ if(pool==='workshop')return compareWorkshop(box,lab,priority,f,t);
  if(pool==='questPreview')return previewQuests(box,lab,priority,f,t);
  if(pool==='armoury')return armResults(box,lab,priority,f,t,saved);
  const owned=compareSpells(priority,f,t,poolGroups(bags,[]));
@@ -5659,6 +5733,66 @@ function craftLimitConflict(r,count){
  const limit=r.reported_craftable_count;
  return limit!=null&&limit<count&&r.materials.every(m=>m.have>=m.need*(limit+1))
 }
+function craftSetTargets(groups,recipes,held,skipped){
+ const targets=[];
+ for(const group of groups){
+  const options=[];
+  for(const x of group.options){
+   if(held.has(x.id)||skipped.has(x.id))continue;
+   const choices=recipes.filter(r=>r.output_item_id===x.id&&r.learned===true);
+   if(choices.length!==1||choices[0].ambiguous_output||!choices[0].materials.length||!(choices[0].yield_min>=1))continue;
+   options.push({...x,recipe:choices[0].id})
+  }
+  if(options.length)targets.push({slot:group.slot,options})
+ }
+ return targets
+}
+function craftSetPlan(items,c,orders,expand,banks,source,reserve,manual,pausedOrders=[]){
+ const recipes=[...c.recipes,...(c.components||[])],next=new Map(orders);
+ for(const item of items)if(item.recipe&&!next.has(item.recipe))next.set(item.recipe,1);
+ const {stock,steps,overflow}=materialPlan(recipes,next,expand,banks,source,null,reserve);
+ const blocked=[],parts=[],missing=[],withdrawals=[],unknown=[];
+ const paused=pausedOrders.some(([id])=>next.has(id));
+ if(paused)blocked.push('Paused order for this recipe');
+ let units=0;
+ const runs=new Map(next);
+ for(const {recipe:r,count} of steps){
+  runs.set(r.id,(runs.get(r.id)||0)+count);
+  parts.push(count+' × '+r.name)
+ }
+ for(const r of recipes){
+  const n=runs.get(r.id);
+  if(!n)continue;
+  const cd=r.cooldown;
+  if(r.learned!==true)unknown.push(r.name+' · recipe unconfirmed');
+  if(r.unmet?.length)blocked.push(r.name+' · '+r.unmet.join(', '));
+  if(cd&&(cd.charges!=null?cd.charges<n:cd.remaining_seconds>0))blocked.push(r.name+' · cooldown');
+  if(craftLimitConflict(r,n))blocked.push(r.name+' · saved craft limit');
+  if(r.reported_craftable_count==null)unknown.push(r.name+' · craft limit unknown')
+ }
+ for(const m of stock.values()){
+  if(m.have==null){unknown.push(m.name+' · stock unknown');continue}
+  const need=m.total-m.have-m.made;
+  if(need>0){missing.push({...m,need});units+=need}
+  if(m.have>m.carried)withdrawals.push((m.have-m.carried)+' × '+m.name)
+ }
+ if(overflow)unknown.push('Component quantities too large');
+ const bill=shoppingCost(stock,c.offers,manual);
+ const price=bill.unknown||overflow?null:bill.total;
+ const state=blocked.length?'Blocked':unknown.length?'Check in game':units?'Materials needed':
+   withdrawals.length?'Withdraw first':parts.length?'Make parts first':'Ready in bags';
+ function conflicts(swaps){
+  const used=new Map();
+  for(const item of swaps){
+   const m=stock.get(item.id);
+   if(item.bag==null||!m||'reserved' in m)continue;
+   used.set(item.id,(used.get(item.id)||0)+1);
+   if(m.carried==null||m.carried<m.total+used.get(item.id))return true
+  }
+  return false
+ }
+ return {state,blocked,unknown,missing,units,price,withdrawals,parts,conflicts,paused}
+}
 function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attempts,level){
  const recipes=[...c.recipes,...(c.components||[])];
  const base=materialPlan(recipes,orders,expand,banks,source,null,protectedItems);
@@ -6080,7 +6214,7 @@ function workshop(){
  ${questUseWarning(stock)}
  ${materialPrices(c,stock)}
  ${skillPanel(c)}
- ${data.lab?.crafted?.length?`<article><h3>Craft or keep?</h3><p>${data.lab.crafted.flatMap(g=>g.options).map(x=>esc(x.name)).join(' · ')}</p>${btn('Compare crafted gear','simCraft','go')}</article>`:''}
+ ${data.lab?.crafted?.length?`<article><h3>Craft or keep?</h3><p>${data.lab.crafted.flatMap(g=>g.options).map(x=>esc(x.name)).join(' · ')}</p>${btn('Compare sets and materials','simWorkshop','go')} ${btn('Compare crafted gear','simCraft')}</article>`:''}
  ${c.recipes.length?`<div class="tools"><label class="grow">Add a recipe<select id="recipe">${opts(c.recipes.map(r=>[r.id,r.name]),'')}</select></label>
  ${btn('Add to list','addrecipe')}</div>`:''}
  ${basket.size?`<h3 class="gold" id="craftList">Shopping list</h3><p>Shared materials count once across the batch. Quantities are crafts.</p>
@@ -6887,9 +7021,9 @@ document.addEventListener('click',e=>{
   if(act.startsWith('avoidSupply'))avoidSources.add(act.slice('avoidSupply'.length));
   render();$('supplyPath').scrollIntoView();return
  }
- if(act==='simCraft'){
+ if(act==='simCraft'||act==='simWorkshop'){
   tab=3;render();
-  const form=$('spellForm');form.elements.namedItem('pool').value='craft';form.requestSubmit();
+  const form=$('spellForm');form.elements.namedItem('pool').value=act==='simWorkshop'?'workshop':'craft';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
  if(act==='questBank'||act==='questAll'||act.startsWith('questSkip')||act.startsWith('questReuse')){

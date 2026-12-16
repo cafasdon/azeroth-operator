@@ -1,5 +1,7 @@
 # Changelog
 
+- Compare crafted spell gear sets against the best bag setup. Rank upgrades by missing materials or known cost and add the recipes to Craft without replacing existing quantities.
+
 - Compare dungeon drops with potential quest rewards under one item limit. Toggle rewards to see how they change the rankings. Hunt routes still track drops only.
 
 - Preview future quest rewards against the best bag setup in Sim. Follow the quest chain and copy dungeon approaches for quest givers and starting items.

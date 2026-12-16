@@ -547,6 +547,36 @@ class MaterialPlanTests(unittest.TestCase):
                   dict(recipes=[recipe]))
         self.assertEqual(result,[[],[1]])
 
+    def test_workshop_prices_shared_stock_once_and_preserves_orders(self):
+        recipes=[dict(self.recipe(i,100+i,[(10,3,4)]),reported_craftable_count=1) for i in (1,2)]
+        result=js('materialPlan','workshop',"""(()=>{
+          const orders=new Map([[1,2]]),items=[{recipe:1},{recipe:2}];
+          const plan=(list,active=new Map(),banks=new Map(),keep=new Set())=>
+            craftSetPlan(list,{recipes:d},active,false,banks,new Set(),keep,new Map([[10,5]]));
+          const both=plan(items),more=plan(items,orders),first=()=>plan(items.slice(0,1)).state;
+          const states=[first(),both.state,plan(items,new Map(),new Map([[10,[{count:2}]]])).state];
+          const copy={id:10,bag:0};
+          states.push(both.conflicts([copy]),plan(items.slice(0,1)).conflicts([copy]));
+          d[0].learned=null;states.push(first());d[0].learned=true;
+          d[0].cooldown={remaining_seconds:120};
+          states.push(first());
+          d[0].cooldown=null;d[0].reported_craftable_count=null;
+          states.push(first());
+          return [states,both.units,both.price,more.units,[...orders],plan(items,new Map(),new Map(),new Set([10])).units]
+        })()""",recipes)
+        self.assertEqual(result,[['Ready in bags','Materials needed','Withdraw first',True,False,'Check in game','Blocked','Check in game'],
+                                 2,10,5,[[1,2]],6])
+
+    def test_workshop_excludes_held_skipped_and_unconfirmed_recipes(self):
+        recipes=[self.recipe(i,100+i,[(10,3,4)]) for i in range(1,8)]
+        result=js('materialPlan','workshop',"""(()=>{
+          const options=d.map(r=>({id:r.output_item_id}));
+          d[3].ambiguous_output=true;d[4].learned=false;d[5].yield_min=null;
+          d.push({...d[6],id:8});
+          return craftSetTargets([{slot:1,options}],d,new Set([102]),new Set([103]))
+        })()""",recipes)
+        self.assertEqual(result,[dict(slot=1,options=[dict(id=101,recipe=1)])])
+
     def test_quest_reserve_covers_shared_ingredients_and_live_counts(self):
         recipes=[self.recipe(1,100,[(10,3,4),(11,1,0)]),
                  self.recipe(2,11,[(10,2,4)])]

@@ -325,6 +325,23 @@ class ArmourySimTests(unittest.TestCase):
                                         vulnerability=0,crit=0,miss=0,mp5=0)))
         self.assertEqual(result,[[[3]],[[1,2,4]],[[1,2]],[[2,3]],[]])
 
+    def test_workshop_keeps_equal_stat_recipes_and_best_bag_swap_per_set(self):
+        spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
+        result=js('castSequence','spellTalents',"""(()=>{
+          const item=(id,slot,power)=>({id,slot,power,mana:0,intellect:0,mp5:0,questIds:[],recipe:id});
+          const bag={...item(1,1,8),bag:0,index:1,recipe:null};
+          const groups=[{slot:1,options:[item(2,1,16)]},{slot:3,options:[item(3,3,9),item(4,3,9)]}];
+          const job=wideSearch([d.spell],d.f,talentEffects({},{}),[bag],groups,'workshop');
+          let step;
+          do{step=job.trials.next()}while(!step.done);
+          const {owned,report}=step.value;
+          return [owned.rows[0].dps,report.crafts.map(r=>[r.set.power,r.set.items.map(x=>x.id).sort()])]
+        })()""",dict(spell=spell,f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,
+                                        vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result[0],simulate([915],power=8)['dps'])
+        self.assertEqual([r[0] for r in result[1]],[25,25,17,17,16])
+        self.assertCountEqual([r[1] for r in result[1]],[[2,3],[2,4],[1,3],[1,4],[2]])
+
     def test_instance_ranking_uses_best_bags_and_reoptimises_for_each_drop_limit(self):
         spell=next(x for x in level_spells.profile(save(915))['spells'] if x['id']==915)
         result=js('castSequence','spellTalents',"""(()=>{

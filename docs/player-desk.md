@@ -978,6 +978,21 @@ A new list replaces the loaded route. Copy again if the plan changes. This check
 
 ### Compare crafted gear
 
+Select **Compare sets and materials** in Craft or **Crafted sets + materials**
+in Sim. The search keeps the best compatible bag swaps for each combination
+of new pieces. Gains use the best bag setup as the baseline. Lock slots
+if the search exceeds 1,024 recipe combinations. The search skips owned
+pieces and needs a single learned recipe with materials and a known minimum
+yield. A bag swap cannot consume a copy needed for the shopping list.
+
+**Ready in bags** checks the combined order against saved materials,
+recipe limits and cooldowns. **Fewest missing materials** counts individual
+units. **Lowest known cost** needs a price for every missing ingredient.
+Both rankings include only upgrades with confirmed requirements. They
+include existing orders, bank settings, quest reserves and component plans.
+**Plan in Craft** adds one craft per missing order and keeps larger quantities.
+Check tools, skill and current cooldowns in game before you craft.
+
 Select **Compare crafted gear** to test the supported outputs of learned
 recipes in **Sim → Saved recipes + bags**. This search uses the saved
 level and the current spell settings. It checks each output with compatible
