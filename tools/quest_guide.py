@@ -17,11 +17,8 @@ def _distance(point, origin):
     return (point[0]-origin[0])**2+(point[1]-origin[1])**2
 
 
-def _pin(fields, areas, here, title='Quest objective', continents=None, *, position=None):
+def _spawn_groups(fields, areas):
     # Never send the player to a synthetic coordinate.
-    groups = []
-    regions = continents or {}
-    home = regions.get(here)
     for area, pairs in (fields.get('spawns') or {}).items():
         if int(area) not in areas:
             continue
@@ -29,8 +26,18 @@ def _pin(fields, areas, here, title='Quest objective', continents=None, *, posit
         points = [(p.get('1'), p.get('2')) for p in pairs.values() if not p.get('3')
                   and all(type(p.get(k)) in (int,float) and 0 < p[k] < 100 for k in ('1','2'))]
         if points:
-            priority = 0 if map_id == here else 1 if home and regions.get(map_id) == home else 2
-            groups.append((priority, -len(points), map_id, zone, points))
+            yield map_id, zone, points
+
+
+def _pin(fields, areas, here, title='Quest objective', continents=None, *, position=None, atlas=None):
+    groups = []
+    regions = continents or {}
+    home = regions.get(here)
+    for map_id, zone, points in _spawn_groups(fields, areas):
+        priority = 0 if map_id == here else 1 if home and regions.get(map_id) == home else 2
+        groups.append((priority, -len(points), map_id, zone, points))
+        if atlas is not None:
+            atlas.setdefault(map_id, (zone, {}))[1].update(dict.fromkeys(points))
     if not groups:
         return
     _, _, map_id, zone, points = min(groups)

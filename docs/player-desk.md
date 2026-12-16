@@ -66,10 +66,14 @@ storage, you can still use images in this tab. **Coordinate sketch** opens the u
 Open **Guide → World atlas**. Choose an area and a layer, then search by
 name or ID. **My returns** includes unfinished quests in the log. Select
 **Ready to turn in** for completed objectives only. The atlas uses the
-Guide's reference locations, one representative point per mapped record.
-It lists up to 12 places per page. Copy the page to Route book for matching
-pin numbers. The order uses straight-line distance in map coordinates from
-your saved position in the current area, or names elsewhere.
+Guide's reference locations across all mapped zones. It lists up to 12
+sources per page, nearest to your saved position in its zone or by name
+elsewhere. **Route · N spots** shows one source's locations in groups of ten.
+The desk selects the shortest order for each group in map coordinates.
+Each group starts from your saved position if available, with no terrain,
+road or travel-time model. **Guide** retains the selected spot. Copy the
+page to Route book for matching pin numbers. These are possible locations,
+not live sightings.
 
 ## Plan quest objectives in one zone
 

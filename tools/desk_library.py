@@ -142,7 +142,8 @@ def build(snapshot,world,areas,continents=None):
         fields=record['fields']
         entry=results[key]=dict(name=fields['name'])
         if kind in ('npc','object'):
-            point=_pin(fields,areas,report['here'],'Guide',continents) if areas else None
+            atlas={}
+            point=_pin(fields,areas,report['here'],'Guide',continents,atlas=atlas) if areas else None
             if kind=='npc':
                 contact=fields.get('friendlyToFaction')
                 if isinstance(contact,dict) or contact in ('A','H') and (not opposite or contact==opposite):
@@ -152,6 +153,8 @@ def build(snapshot,world,areas,continents=None):
                 entry['instance']=zone
             if point:
                 entry['spot']=[point[k] for k in ('zone','ui_map_id','x_percent','y_percent','command')]
+                if len(atlas)>1 or len(atlas[point['ui_map_id']][1])>1:
+                    entry['locations']=[[zone,mid,list(points)] for mid,(zone,points) in atlas.items()]
             if kind=='npc' and (point or entry.get('instance')):
                 friendly=fields.get('friendlyToFaction')
                 if friendly and (not opposite or friendly!=opposite):

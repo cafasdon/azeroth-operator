@@ -14,6 +14,7 @@ class GuideTests(unittest.TestCase):
                  'n4':dict(name='Scout',spot=['Keep',2,30,30],links={'Ends':['q3']}),
                  'n5':dict(name='Outside',spot=['Keep',3,-1,1],links=links),
                  'n6':dict(name='Blocked',spot=['Keep',3,1,1],links={'Sells':['i1']},skipVendor=True)}
+        records['o99']=dict(name='Sign',spot=['Keep',1,5,5])
         for i in range(13):
             records['o'+str(i)]=dict(name='Ore',spot=['Keep',1,i,0],links={'Possible contents':['i1']})
         fixture=dict(records=records,here=2,entrances={'a':dict(name='Gate',spot=['Keep',1,0,0])})
@@ -23,9 +24,10 @@ class GuideTests(unittest.TestCase):
             const last=atlasResults(b,'Gathering','ORE',[0,0],12);
             return [zones.map(z=>z.id),keys('My returns'),keys('Ready to turn in'),keys('Loot'),
                     keys('Vendors'),keys('Quest givers','2'),keys('Loot','absent'),
-                    last.total,last.points.map(p=>[p.key,p.number]),atlasResults(b,'Entrances','',null,0).total]
+                    last.total,last.points.map(p=>[p.key,p.number]),atlasResults(b,'Entrances','',null,0).total,
+                    atlasResults(b,'Objects','Sign',null,0).total]
         })()""",fixture)
-        self.assertEqual(result,[[2,1],['n3','n2'],['n2'],['n1'],['n2'],['n2'],[],13,[['o12',1]],1])
+        self.assertEqual(result,[[2,1],['n3','n2'],['n2'],['n1'],['n2'],['n2'],[],13,[['o12',1]],1,1])
 
     def test_criterion_identity_and_sources(self):
         from tools.desk_library import attach_criteria
@@ -89,6 +91,29 @@ class GuideTests(unittest.TestCase):
         report=build(dict(sections=self.sections),SimpleNamespace(records=self.records),
                      areas,{1:'West',2:'West',3:'East'})
         self.assertEqual(report['records']['o9']['spot'][:2],['Near',2])
+
+    def test_atlas_all_maps_and_route(self):
+        self.sections['player_map_position']=dict(map_id=42,x=.2,y=.2)
+        def point(x,y):
+            return {'1':x,'2':y}
+        self.add('item',17,'Ore',objectDrops={'1':9})
+        self.add('object',9,'Vein',spawns={
+            '9':{'1':point(35,20),'2':point(21,20),'3':point(15,20),
+                 '4':point(21,20),'5':point(21.001,20),'6':point(0,20),
+                 '7':dict(point(2,3),**{'3':True})},
+            '6':{'1':point(70,50)},'2':{'1':point(99,99)}})
+        guide=build(dict(sections=self.sections),SimpleNamespace(records=self.records),
+                    {9:(42,'Forest'),6:(55,'Forest')})
+        self.assertEqual(len(guide['records']['o9']['locations']),2)
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const [home,away]=atlasIndex(d);
+            const nearest=atlasResults(home,'Gathering','Vein',d.origin,0).points[0];
+            const {points}=atlasResults(home,'Gathering','Vein',d.origin,0,'o9');
+            const far=atlasResults(away,'Gathering','',null,0).points[0];
+            return [nearest.x_percent,points.map(p=>p.x_percent),atlasCommand(far),routeBookCode(points)]
+        })()""",guide,extra=[('orderMapStops','zonePlanner'),('routeBookCode','routeBook(')])
+        self.assertEqual(result[:3],[21,[15,21,35],'/tway #55 70.00000 50.00000 Atlas 1 - Vein'])
+        self.assertEqual(result[3],'AR1;3;42,1500,2000,Vein;42,2100,2000,Vein;42,3500,2000,Vein;END')
 
     def test_origin_and_faction(self):
         self.sections['player_map_position']=dict(map_id=42,x=.5,y=.25)
