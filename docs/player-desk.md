@@ -228,14 +228,22 @@ limits that do not improve DPS.
 
 ### Choose activities for new gear
 
-In **Best spell outfit**, open **Choose activities for new gear**. Clear
+On Today, open **Outfit filters**, or use **Best spell outfit** in Sim.
+Open **Choose activities for new gear**. Clear
 unwanted activities and select **Find best outfit**. One matching catalogue
 source is enough for ordinary alternatives. Excluding PvP or reputation
 removes any item with that tag, even if a vendor also sells it. These tags
 do not replace an excluded vendor. Saved bag copies remain eligible. Quest conflicts still
 apply, even if an item also has another source. Leave **Known catalogue
-sources only** on to exclude pieces without a source. The activity choices
-last until page reload and apply to outfit comparisons and their gear trails.
+sources only** on to exclude pieces without a source. The browser saves this
+choice, the excluded activities and skipped catalogue IDs for this character.
+Today shows the active filters before you search. They also apply to the gear
+trails from these comparisons. Bag positions, slot locks and pinned items
+are not part of these saved settings.
+
+If browser storage is unavailable, changes last for the session. If another
+tab changes the saved filters, use **Reload filters** to use its settings or
+**Replace saved filters** to keep this tab's settings instead.
 
 Routes limits direct gear stops to the selected source types for each piece.
 Guide pages, separate tracked targets and ingredient routes remain independent.
@@ -251,8 +259,9 @@ share. If possible it shows the same item count or the next lower option.
 Clear **Include** before you skip a pinned piece.
 
 Use **Restore** beside the search controls to bring back one item or
-**Restore all** to clear the list. Skips apply to Best spell outfit searches
-until page reload. They do not change the catalogue or an existing route.
+**Restore all** to clear the list. Today also offers these controls under
+**Outfit filters**. Skips stay in effect for Best spell outfit searches
+across saves. They do not change the catalogue or an existing route.
 
 ### Check the mana estimate
 

@@ -1,5 +1,7 @@
 # Changelog
 
+- Today and Sim share outfit filters. The browser remembers activities, the known-source setting and skipped items per character across inventory refreshes.
+
 - Best spell outfit can restrict new items by activity. Gear trails keep the selected source types for direct item stops and craft suggestions.
 
 - Skip unavailable catalogue items in Best spell outfit and routine upgrades. The optimiser checks alternatives with the same fight settings. Restore individual items or all exclusions.

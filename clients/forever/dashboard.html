@@ -24,6 +24,7 @@ hr{height:1px;border:0;background:var(--line);margin:13px 0}.bar{border-radius:1
 summary{cursor:pointer}summary::marker{color:var(--sky)}.pin{width:34px;height:34px;display:inline-grid;place-items:center;background:#1e4b50;color:var(--mint);border-radius:50%;flex-shrink:0}
 .point{display:grid;grid-template-columns:36px 1fr auto;align-items:start;gap:10px}.tools{margin:0 0 12px}.tools label{font-size:12px;display:grid;color:var(--dim);gap:4px}
 [data-encounters] label[hidden]{display:none}
+[data-activities] .tools label{display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #795435;background:#17110c;font-size:14px;cursor:pointer}
 .tierGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
 .tierGrid [data-tier]{width:100%;padding:5px 9px;font-size:13px;white-space:normal}
 .tierGrid .bar{display:block;margin:4px 0 0}
@@ -468,6 +469,9 @@ function quickOutfitCard(){
  <small>Recorded power and timing · ${pace.ms==null?'No cast gap estimate':pace.ms+' ms cast gap'} · Ranks with miss data · ${misses.length} · Ranks with crit data · ${criticals.length}</small>`:
  '<p>No compatible fight with confirmed talents and spell power. Record fights in Azeroth and save to personalise this search.</p>'}
  <p>${quickMana()===data.lab.mana?fmt(data.lab.mana)+' saved mana':quickMana()===1000&&!data.lab.mana?'1,000 mana assumed':fmt(quickMana())+' mana from Sim'} · ${data.talents.trees?'Saved talents':'Talent data unavailable'} · Existing slot locks and bag exclusions apply.</p>
+ <div id="quickFilters">
+ <div data-filter-status role="status">${outfitFilterStatus()}</div>
+ ${outfitActivities(armTargets(data.lab,data.views,L),true)}</div>
  <div class="tools">${btn('Find my outfit','quickGear','go')}${data.lab.bags.observed&&data.lab.bags.options.length?btn('Use bags only','quickBags'):''}${btn('Customise in Sim','tab3')}</div>
  <small>Keeps the last Sim mana value and resets other fight settings. Review bag swaps or plan upgrades in Routes. No gear changes in game.</small></section>`
 }
@@ -3013,22 +3017,114 @@ let armFocus=null,armBagsOnly=false;
 const armSkipped=new Map();
 const excludedActivities=new Set();
 const activityNames={drop:'Drops',soldBy:'Vendors',crafted:'Crafting',quest:'Quests',pvp:'PvP',rep:'Reputation'};
+const outfitSave={key:inventory.scope?'azeroth.outfits.v1.'+inventory.scope:null,known:true,raw:null,error:'',conflict:false};
+function readOutfitFilters(raw){
+ if(raw===null)return {known:true,excluded:[],skipped:[]};
+ if(typeof raw!=='string'||raw.length>32768)return null;
+ let value;
+ try{value=JSON.parse(raw)}catch{return null}
+ if(typeof value?.known!=='boolean'||!Array.isArray(value.excluded)||!Array.isArray(value.skipped)||
+    !value.excluded.every(k=>typeof k==='string'&&Object.hasOwn(activityNames,k))||
+    value.skipped.length>2048||!value.skipped.every(id=>Number.isInteger(id)&&id>0&&id<=4294967295)||
+    new Set(value.excluded).size!==value.excluded.length||new Set(value.skipped).size!==value.skipped.length)return null;
+ return value
+}
+function loadOutfitFilters(){
+ const state=outfitSave;
+ if(!state.key)return;
+ let raw;
+ try{raw=localStorage.getItem(state.key)}catch{state.error='Browser storage unavailable.';return}
+ const value=readOutfitFilters(raw);
+ if(!value){state.error='Cannot read saved filters.';state.conflict=true;return}
+ Object.assign(state,{known:value.known,raw,error:'',conflict:false});
+ excludedActivities.clear();
+ for(const kind of value.excluded)excludedActivities.add(kind);
+ armSkipped.clear();
+ const names=new Map();
+ for(const group of [...(data.lab?.armoury||[]),...(data.lab?.jewellery||[])])
+  for(const item of group.options)names.set(item.id,item.name);
+ for(const id of value.skipped)armSkipped.set(id,names.get(id)||'Item')
+}
+function outfitFilterConflict(){
+ outfitSave.error='Another tab changed these filters.';
+ outfitSave.conflict=true;
+ for(const el of document.querySelectorAll('[data-filter-status]'))el.innerHTML=outfitFilterStatus()
+}
+function saveOutfitFilters(replace=false){
+ const state=outfitSave;
+ if(!state.key||state.conflict&&!replace)return;
+ const raw=state.known&&!excludedActivities.size&&!armSkipped.size?null:
+  JSON.stringify({known:state.known,excluded:[...excludedActivities],skipped:[...armSkipped.keys()]});
+ if(!readOutfitFilters(raw)){state.error='Too many skipped items.';return}
+ try{
+  if(!replace&&localStorage.getItem(state.key)!==state.raw){
+   outfitFilterConflict();return
+  }
+  if(raw===null)localStorage.removeItem(state.key);
+  else localStorage.setItem(state.key,raw);
+  Object.assign(state,{raw,error:'',conflict:false})
+ }catch{state.error='Browser storage unavailable.'}
+}
+function outfitFilterStatus(){
+ const {known,key,error,conflict}=outfitSave;
+ const parts=[...excludedActivities].map(k=>activityNames[k]);
+ const summary=[parts.length?'Excluded · '+parts.join(' / '):'',armSkipped.size?'Skipped items · '+armSkipped.size:'',
+  known?'':'Includes unknown sources'].filter(Boolean).join(' · ');
+ const warning=error||(!key?'Character key unavailable.':'');
+ return `<small>${warning?'Session only · '+warning:summary?'Saved in this browser · '+summary:'Default outfit filters'}</small>
+ ${warning&&summary?`<p>${summary}</p>`:''}
+ ${conflict?`<div class="tools">${btn('Reload filters','outfitReload')} ${btn('Replace saved filters','outfitReplace')}</div>`:''}`
+}
+function outfitRestoreButtons(){
+ return armSkipped.size?`<p>Skipped in Best spell outfit. Bag copies stay eligible.</p>
+  <div class="tools">${[...armSkipped].map(([id,name])=>`<button type="button" data-restore-target="${id}">Restore ${esc(name)} #${id}</button>`).join('')}
+  <button type="button" data-restore-target="all">Restore all</button></div>`:''
+}
+function outfitPreferenceInputs(panel,refresh){
+ const source=panel.querySelector('[data-source-only]');
+ source.checked=outfitSave.known;
+ panel.addEventListener('change',e=>{
+  const el=e.target;
+  if(el===source)outfitSave.known=el.checked;
+  else if(el.hasAttribute('data-activity')){
+   if(el.checked)excludedActivities.delete(el.dataset.activity);
+   else excludedActivities.add(el.dataset.activity)
+  }else return;
+  saveOutfitFilters();
+  if(refresh)refresh();
+  panel.querySelector('[data-filter-status]').innerHTML=outfitFilterStatus()
+ })
+}
+function bindQuickFilters(panel){
+ outfitPreferenceInputs(panel);
+ panel.onclick=e=>{
+  const button=e.target.closest('[data-restore-target]');
+  if(!button)return;
+  if(button.dataset.restoreTarget==='all')armSkipped.clear();
+  else armSkipped.delete(Number(button.dataset.restoreTarget));
+  saveOutfitFilters();
+  panel.querySelector('[data-skipped]').innerHTML=outfitRestoreButtons();
+  panel.querySelector('[data-filter-status]').innerHTML=outfitFilterStatus()
+ }
+}
 function outfitSourceText(x){
  const checks=x.sources.filter(s=>s.kind==='rep'||s.kind==='pvp');
  const first=x.sources.find(s=>s.kind!=='unknown'&&!checks.includes(s));
  return [first?esc(src(first)):'',...checks.map(s=>'Check '+esc(src(s)))].filter(Boolean).join(' · ')||'Catalogue source unknown'
 }
-function outfitActivities(targets){
+function outfitActivities(targets,quick=false){
  const rows=Object.entries(activityNames).map(([kind,name])=>{
   const count=new Set(targets.filter(x=>x.sources.some(s=>s.kind===kind)).map(x=>x.id)).size;
   if(!count&&!excludedActivities.has(kind))return '';
   return `<label><input type="checkbox" data-activity="${kind}" ${excludedActivities.has(kind)?'':'checked'}> ${name} · ${count}</label>`
  });
- return `<details data-activities ${excludedActivities.size?'open':''}>
- <summary>Choose activities for new gear</summary>
+ return `<details data-activities ${!quick&&excludedActivities.size?'open':''}>
+ <summary>${quick?'Outfit filters':'Choose activities for new gear'}</summary>
  <p>Keep any source you can use. Excluding PvP or reputation also removes items tagged with that requirement. Counts include all listed items before exclusions. Your bag copies stay eligible.</p>
  <div class="tools">${rows.join('')}</div>
- <small>Applies to Best spell outfit until reload. Guide pages and ingredient routes can show other sources.</small></details>
+ ${quick?`<label><input type="checkbox" data-source-only> Known catalogue sources only</label>
+ <div data-skipped>${outfitRestoreButtons()}</div>`:''}
+ <small>Applies to Best spell outfit for this character. Guide pages and ingredient routes can show other sources.</small></details>
  <p class="gold" data-activity-note></p>`
 }
 
@@ -3344,7 +3440,7 @@ function bindOutfitRange(choice,priority,f,t,sets,cost,encounters,prefs){
   prefs.samples=resume
  }
  function show({error,stable,samples,checked,rank}){
-  if(reveal&&panel.isConnected)requestAnimationFrame(()=>{if(panel.isConnected)(out.querySelector('[data-routine-upgrades] h3')||panel).scrollIntoView({block:'start'})});
+  if(reveal&&!outfitSave.error&&panel.isConnected)requestAnimationFrame(()=>{if(panel.isConnected)(out.querySelector('[data-routine-upgrades] h3')||panel).scrollIntoView({block:'start'})});
   reveal=false;
   if(error){out.textContent=error;return}
   const label=set=>set.items.map(x=>names[x.slot]+' · '+esc(x.name)+(x.bag!=null?' (bag '+x.bag+', slot '+x.index+')':'')).join(' / ')||'Keep equipped gear';
@@ -3475,9 +3571,8 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const prefs={manual:new Map(),history:new Map(),share:90};
  let budget=Infinity;
  function listSkipped(){
-  skips.innerHTML=armSkipped.size?`<p>Skipped in Best spell outfit until page reload. Bag copies stay eligible.</p>
-   <div class="tools">${[...armSkipped].map(([id,name])=>`<button type="button" data-restore-target="${id}">Restore ${esc(name)} #${id}</button>`).join('')}
-   <button type="button" data-restore-target="all">Restore all</button></div>`:''
+  skips.innerHTML=outfitRestoreButtons();
+  panel.querySelector('[data-filter-status]').innerHTML=outfitFilterStatus()
  }
  listSkipped();
  panel.addEventListener('click',event=>{
@@ -3492,12 +3587,14 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    armSkipped.set(item.id,item.name)
   }else if(button.dataset.restoreTarget==='all')armSkipped.clear();
   else armSkipped.delete(Number(button.dataset.restoreTarget));
+  saveOutfitFilters();
   listSkipped();
   panel.dataset.retestLimit=budget;
   prefs.tier=Number(output.querySelector('[data-tier][aria-pressed=true]')?.dataset.cost);
   prefs.resume=!!output.querySelector('[data-encounters][open] [data-routine]');
   start.click();
-  output.scrollIntoView({block:'start'})
+  if(outfitSave.error)panel.querySelector('[data-filter-status]').scrollIntoView({block:'center'});
+  else output.scrollIntoView({block:'start'})
  });
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
@@ -3505,15 +3602,9 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const activities=panel.querySelectorAll('[data-activity]');
  function activityState(){
   for(const el of activities)el.disabled=bagsOnly.checked||!!active;
-  const names=[...excludedActivities].map(k=>activityNames[k]);
-  panel.querySelector('[data-activity-note]').textContent=bagsOnly.checked?'Bags only · activities ignored':
-   names.length?'Excluded · '+names.join(' / '):'';
+  panel.querySelector('[data-activity-note]').textContent=bagsOnly.checked?'Bags only · activities ignored':'';
  }
- for(const el of activities)el.addEventListener('change',()=>{
-  if(el.checked)excludedActivities.delete(el.dataset.activity);
-  else excludedActivities.add(el.dataset.activity);
-  activityState()
- });
+ outfitPreferenceInputs(panel,activityState);
  bagsOnly.checked=armBagsOnly;
  bagsOnly.addEventListener('change',()=>{armBagsOnly=bagsOnly.checked;activityState()});
  let active=null;
@@ -3678,7 +3769,7 @@ function armResults(box,lab,priority,f,t,saved){
  <div class="tools"><label><input type="checkbox" data-bags-only> Bags only</label><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${selected?'<label><input type="checkbox" data-pin-swap> Include '+esc(selected.name)+'</label>':''}
  <button type="button" class="go">Find best outfit</button></div>
- <div data-skipped></div><div data-outfit-results aria-live="polite"></div></article>`:''}
+ <div data-filter-status role="status"></div><div data-skipped></div><div data-outfit-results aria-live="polite"></div></article>`:''}
  ${rows.length>1?`<article id="armPairs"><h3>Two upgrades together</h3>
  <small>Test different slots with the same fight settings. Excludes duplicate items, shared limits and shared quest rewards. Shows up to five pairs.</small>
  <div class="tools"><button type="button" class="go">Compare all pairs</button><button type="button" data-sourced>Known catalogue sources only</button>${focus?'<button type="button" data-selected>Find a partner for the selected swap</button>':''}</div>
@@ -6230,6 +6321,7 @@ function render(){
  const missing=v.status==='unavailable'&&[0,1,3].includes(tab);
  const notice=missing?'<section><h3>Gear comparison unavailable</h3><p>'+nice(v.reason)+'</p></section>':'';
  $('view').innerHTML=(tab===3?spellLab()+'<div id="fightRecords">'+combatHistory(v)+'</div>':'')+notice+(missing&&tab!==0?'':[today,gear,route,sim,character,journal,workshop,reference][tab](v));
+ if($('quickFilters'))bindQuickFilters($('quickFilters'));
  if($('stockRecipe'))previewStock(true);
  if($('training'))bindTraining($('training'));
  if($('spellForm')&&lastSpellRun){
@@ -6279,6 +6371,10 @@ document.addEventListener('click',e=>{
   tab=3;render();const form=$('spellForm');
   form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
+ }
+ if(act==='outfitReload'||act==='outfitReplace'){
+  if(act==='outfitReload')loadOutfitFilters();else saveOutfitFilters(true);
+  render();($('armOutfit')||$('quickFilters'))?.scrollIntoView({block:'center'});return
  }
  if(act==='quickGear'||act==='quickBags'){quickOutfit(act==='quickBags');return}
  if(act==='armSim'){
@@ -6647,6 +6743,11 @@ document.addEventListener('input',e=>{
   searchText=e.target.value;reading='';trail=[];offset=0;$('refResults').innerHTML=matches();return
  }
  if(e.target.id==='query'){let pos=e.target.selectionStart;query=e.target.value.toLowerCase();render();$('query').focus();$('query').setSelectionRange(pos,pos)}});
+window.addEventListener('storage',event=>{
+ if(!outfitSave.key||event.key!==null&&event.key!==outfitSave.key)return;
+ try{if(localStorage.getItem(outfitSave.key)!==outfitSave.raw)outfitFilterConflict()}catch{}
+});
+loadOutfitFilters();
 loadCraftPlan();
 loadPaths();
 render();
