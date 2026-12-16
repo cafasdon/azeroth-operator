@@ -155,6 +155,107 @@ local function itemName(id)
     if type(name)=="string" and #name<=23 and not name:find("[|%c]") then return name end
 end
 
+-- Match the desk's purchaseQuote: copper, surplus, then merchant slot.
+local function bundleQuote(need,offers)
+    if need>1000 then return end
+    local best={[0]={cost=0,units=0}}
+    for n=1,need do
+        local pick
+        for _,offer in ipairs(offers) do
+            local prior=best[math.max(0,n-offer.bundle_size)]
+            if prior then
+                local cost,units=prior.cost+offer.price_copper,prior.units+offer.bundle_size
+                if cost<=9007199254740991 and (not pick or cost<pick.cost or
+                    cost==pick.cost and (units<pick.units or units==pick.units and offer.slot<pick.offer.slot)) then
+                    pick={cost=cost,units=units,offer=offer,prior=prior}
+                end
+            end
+        end
+        best[n]=pick
+    end
+    local pick=best[need]
+    if not pick then return end
+    local result={cost=pick.cost,units=pick.units,slots={},sizes={}}
+    while pick.offer do
+        local slot=pick.offer.slot
+        result.slots[slot]=(result.slots[slot] or 0)+1
+        result.sizes[slot]=pick.offer.bundle_size
+        pick=pick.prior
+    end
+    return result
+end
+
+local function coins(n)
+    return ("%.0fg %ds %dc"):format(math.floor(n/10000),math.floor(n/100)%100,n%100)
+end
+
+function AO.ShopChecklist(checks)
+    assert(not InCombatLockdown())
+    local before=AO.CarriedCounts()
+    local first=AO.collectors.merchant_stock()
+    local stock=AO.CarriedCounts()
+    local second=AO.collectors.merchant_stock()
+    local offers={}
+    for key,row in pairs(first) do
+        local other=assert(second[key])
+        for _,field in ipairs({"item_id","currency_id","available","price_copper","bundle_size","extended_cost"}) do
+            assert(row[field]==other[field])
+        end
+        if row.item_id and row.available==-1 and not row.extended_cost then
+            row.slot=tonumber(key)
+            local group=offers[row.item_id] or {}
+            group[#group+1]=row
+            offers[row.item_id]=group
+        end
+    end
+    for key in pairs(second) do assert(first[key]) end
+    local result={lines={},missing=0,cost=0,limited=0,overflow=0}
+    for _,check in ipairs(checks) do
+        assert(before[check.id]==stock[check.id])
+        local need=check.count-(stock[check.id] or 0)
+        if need>0 then
+            result.missing=result.missing+1
+            local quote=offers[check.id] and bundleQuote(need,offers[check.id])
+            if quote then
+                quote.id,quote.need=check.id,need
+                result.lines[#result.lines+1]=quote
+                result.cost=result.cost+quote.cost
+                assert(result.cost<=9007199254740991)
+            elseif offers[check.id] then
+                if need>1000 then result.limited=result.limited+1 else result.overflow=result.overflow+1 end
+            end
+        end
+    end
+    assert(not InCombatLockdown())
+    return result
+end
+
+local function shopPage(report,page)
+    local lines={}
+    for _,q in ipairs(report.lines) do
+        local ok,name=pcall(itemName,q.id)
+        local slots={}
+        for slot in pairs(q.slots) do slots[#slots+1]=slot end
+        table.sort(slots)
+        local parts={}
+        for _,slot in ipairs(slots) do
+            parts[#parts+1]="Slot "..slot..": "..q.slots[slot].." x "..q.sizes[slot]
+        end
+        lines[#lines+1]=(ok and name or "Item #"..q.id).." - need "..q.need..", buy "..q.units..
+            " total ("..coins(q.cost)..")\n"..table.concat(parts," / ")
+    end
+    local pages=math.max(1,math.ceil(#lines/4))
+    page=(page-1)%pages+1
+    local body=#lines>0 and table.concat(lines,"\n",page*4-3,math.min(#lines,page*4)) or
+        (report.missing==0 and "All materials in bags." or report.limited+report.overflow>0 and "Matching offers could not be priced." or "No matching unlimited coin offers.")
+    local title=("Shop list %d/%d - %s"):format(page,pages,#report.lines>0 and coins(report.cost) or "No subtotal")
+    if report.limited>0 then body=body.."\nAbove 1,000-unit quote limit: "..report.limited end
+    if report.overflow>0 then body=body.."\nCost too large to quote: "..report.overflow end
+    body=body.."\nPriced "..#report.lines.." of "..report.missing.." missing items. Bundles x size. Unlimited coin offers only."..
+        "\nSnapshot. Check bank stock first. Click to "..(pages>1 and "refresh and cycle." or "refresh.")
+    return title,body,page
+end
+
 local function complete(row,turned,counts)
     if row.stock then
         for _,check in ipairs(row.checks) do
@@ -228,7 +329,22 @@ local function openBook(panel,button,height,launcher)
     progress:SetPoint("TOP",launcher,"BOTTOM",0,-2)
     local rows,index,back,nextStop,send,follow
     local following,turned,watching=false,{},false
-    local counts,more,page
+    local counts,more,page,shopIndex,shopOpen
+    local function closeShop()
+        if shopOpen and GameTooltip then GameTooltip:Hide() end
+        shopOpen,shopIndex=nil,nil
+    end
+    local function showShop()
+        if not GameTooltip then return end
+        local ok,report=pcall(AO.ShopChecklist,rows[index].checks)
+        local header,body="Shop list","Open merchant goods and wait for bag changes. No purchase is made."
+        if ok then header,body,shopIndex=shopPage(report,(shopIndex or 0)+1) else shopIndex=nil end
+        GameTooltip:SetOwner(send,"ANCHOR_RIGHT")
+        GameTooltip:SetText(header)
+        GameTooltip:AddLine(body,1,1,1,true)
+        GameTooltip:Show()
+        shopOpen=true
+    end
     local function scan()
         counts=nil
         if not rows or not rows[1].stock or InCombatLockdown() then return end
@@ -274,7 +390,8 @@ local function openBook(panel,button,height,launcher)
         coords:SetText(row and not row.checklist and ("%d/%d   Map %d   %.2f, %.2f"):format(index,#rows,row.map,row.x*100,row.y*100) or "")
         back:SetEnabled(row~=nil and index>1)
         nextStop:SetEnabled(row~=nil and index<#rows)
-        send:SetEnabled(row~=nil and not row.checklist)
+        send:SetEnabled(row~=nil)
+        send:SetText(row and row.checklist and "Shop list" or "Point")
         progress:SetText(following and ("Route %d/%d"):format(index,#rows) or "")
         follow:SetEnabled(watching)
         follow:SetText(following and "Pause" or row and row.checklist and "Watch" or "Follow")
@@ -334,6 +451,7 @@ local function openBook(panel,button,height,launcher)
     end
     book:SetScript("OnEvent",function(_,event,id)
         if not watching then return end
+        closeShop()
         if event=="QUEST_TURNED_IN" and (not issecretvalue or not issecretvalue(id)) and type(id)=="number" then
             turned[id]=true
         end
@@ -344,6 +462,7 @@ local function openBook(panel,button,height,launcher)
         advance(false)
     end)
     local function reset()
+        closeShop()
         following,turned,rows,counts,page=false,{},nil,nil,1
         if watching then book:UnregisterAllEvents() end
         watching=false
@@ -363,6 +482,11 @@ local function openBook(panel,button,height,launcher)
             watching=pcall(function()
                 if rows[1].stock then
                     assert(book:RegisterEvent("BAG_UPDATE_DELAYED")~=false)
+                    if rows[1].checklist then
+                        for _,event in ipairs({"MERCHANT_CLOSED","MERCHANT_UPDATE","PLAYER_REGEN_DISABLED"}) do
+                            pcall(book.RegisterEvent,book,event)
+                        end
+                    end
                     if rows[1].checks[1].kind=="hunt" then assert(book:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")~=false) end
                 else
                     assert(book:RegisterEvent("QUEST_TURNED_IN")~=false)
@@ -396,7 +520,22 @@ local function openBook(panel,button,height,launcher)
         scan()
         preview("Preview only. Click Point for directions.")
     end)
-    send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",dispatch)
+    send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",function()
+        if rows[index].checklist then showShop() else dispatch() end
+    end)
+    send:SetScript("OnEnter",function()
+        if rows and rows[index].checklist then showShop();return end
+        if GameTooltip then
+            GameTooltip:SetOwner(send,"ANCHOR_RIGHT")
+            GameTooltip:SetText("Point")
+            GameTooltip:AddLine("Send this stop to TomTom. No movement.",1,1,1,true)
+            GameTooltip:Show()
+        end
+    end)
+    send:SetScript("OnLeave",function()
+        closeShop()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
     local close=button(book,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
     follow=half(74,-234,"Follow","Follow a route in TomTom or watch a bag checklist with the book closed. Pause to stop.",function()

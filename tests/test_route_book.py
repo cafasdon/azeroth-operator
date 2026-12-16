@@ -52,10 +52,23 @@ class RouteBookTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.84.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.85.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
             (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
+            cases=[]
+            for price,size in [(5,1),(8,3),(0,4),(9,5),(24,8)]:
+                offers=[dict(slot=1,size=2,price=7),dict(slot=2,size=size,price=price),
+                        dict(slot=3,size=7,price=19),dict(slot=4,size=2,price=7)]
+                cases.extend(dict(need=n,offers=offers) for n in [*range(1,51),1000])
+            quotes=js('purchaseQuote','shoppingCost','d.map(c=>purchaseQuote(c.need,c.offers))',cases)
+            with (stage/'prices.lua').open('w',encoding='ascii') as checks:
+                for case,q in zip(cases,quotes):
+                    offers=','.join('{item_id=1,available=-1,extended_cost=false,bundle_size=%d,price_copper=%d}' %
+                                    (o['size'],o['price']) for o in case['offers'])
+                    slots={b['slot']:b['n'] for b in q['bundles']}
+                    counts=','.join(str(slots.get(i,0)) for i in range(1,5))
+                    print("check(%d,{%s},%d,%d,{%s})" % (case['need'],offers,q['cost'],q['units'],counts),file=checks)
             (stage/'test.lua').write_text('''
 local AO={}
 assert(loadfile("Adapter.lua"))("AzerothOperator",AO)
@@ -80,6 +93,17 @@ assert(#e==2 and e[1].goal==6 and e[2].goal==12 and e[1].count==2)
 local list=assert(AO.ParseRouteBook(quests:read("*l")))[1]
 assert(list.checklist and not list.map and #list.checks==3)
 assert(list.checks[1].id==2318 and list.checks[1].count==100)
+InCombatLockdown=function() return false end
+AO.CarriedCounts=function() return {} end
+function check(need,offers,cost,units,counts)
+    AO.collectors={merchant_stock=function() return offers end}
+    local report=AO.ShopChecklist({{id=1,count=need}})
+    local q=assert(report.lines[1])
+    assert(q.cost==cost and report.cost==cost and q.units==units)
+    for slot,n in ipairs(counts) do assert((q.slots[slot] or 0)==n) end
+end
+assert(loadfile("prices.lua"))()
+assert(#AO.ShopChecklist({{id=1,count=1001}}).lines==0)
 ''',encoding='ascii')
             result = subprocess.run([str(lua),'test.lua'],cwd=stage,timeout=10,
                                     env={'SystemRoot':os.environ['SystemRoot']},capture_output=True)

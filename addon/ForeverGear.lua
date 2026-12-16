@@ -229,7 +229,7 @@ function AO.RewardSnapshot(snapshot,json,hex)
 end
 
 -- Read only carried stacks. Do not request item links or scan equipped gear.
-local function recipeStock()
+function AO.CarriedCounts()
     local function public(value)
         assert(not issecretvalue or not issecretvalue(value))
         return value
@@ -281,8 +281,8 @@ local function recipeHelp(panel,button,y)
         for _,c in pairs(recipe.crafting_conditions or {}) do
             if not c.met then lines[#lines+1]="Missing: "..plain(c.name,c.kind) end
         end
-        local before=recipeStock()
-        local stock=recipeStock()
+        local before=AO.CarriedCounts()
+        local stock=AO.CarriedCounts()
         local capacity
         for key,amount in pairs(recipe.reagents) do
             local item=tonumber(key)

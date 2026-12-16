@@ -1,6 +1,14 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.84.0-dev · interface 16001
+16 December 2026 · 0.85.0-dev · interface 16001
+
+**Shop list** appears in place of Point when you load a bag checklist.
+Withdraw bank supplies first. Open the merchant goods tab and hover over Shop list.
+Each line gives the shortfall, units to buy, cost and merchant slots. A slot with 2 x 5 means two bundles of five.
+The subtotal covers only the priced items. Check the number of priced items before you buy.
+The add-on compares unlimited coin offers for shortfalls up to 1,000 units per item.
+It minimises cost, then surplus. It excludes limited stock and extra currencies.
+Click for the next page or a fresh quote. Check the merchant before purchase. No button buys anything.
 
 **Watch a shopping list**. Copy the bag checklist from a desktop supply plan.
 In **Azeroth → Route book**, paste the code and select **Load**, then **Watch**.

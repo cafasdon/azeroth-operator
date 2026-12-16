@@ -258,7 +258,58 @@ do
     end
     rejectedEvent=nil
     load:click()
-    assert(not point.enabled and follow.text=="Watch" and list.text:find("3/5  Silk",1,true))
+    assert(point.enabled and point.text=="Shop list" and follow.text=="Watch" and list.text:find("3/5  Silk",1,true))
+    do
+        local savedFrame,savedMerchant=MerchantFrame,C_MerchantFrame
+        local savedNum,savedID=GetMerchantNumItems,GetMerchantItemID
+        local savedFree=C_Container.GetContainerNumFreeSlots
+        C_Container.GetContainerNumFreeSlots=function() return 0 end
+        stacks[0][1].isLocked=false
+        MerchantFrame={IsVisible=function() return true end,selectedTab=1}
+        local prices={{1,7,1,-1},{1,12,2,-1},{2,1,1,1},{2,0,1,-1,true}}
+        GetMerchantNumItems=function() return #prices end
+        GetMerchantItemID=function(i) return prices[i][1] end
+        C_MerchantFrame={GetItemInfo=function(i)
+            local p=prices[i]
+            return {price=p[2],stackCount=p[3],numAvailable=p[4],hasExtendedCost=p[5] or false}
+        end}
+        point.scripts.OnEnter(point)
+        assert(GameTooltip.text:find("0g 0s 12c") and GameTooltip.hint:find("Slot 2: 1 x 2"))
+        assert(GameTooltip.hint:find("Priced 1 of 2") and #sent==4)
+        fire("MERCHANT_UPDATE")
+        assert(not GameTooltip.shown)
+        stacks[0][1].stackCount=2
+        point:click()
+        assert(GameTooltip.text:find("0g 0s 19c") and GameTooltip.hint:find("Slot 1: 1 x 1 / Slot 2: 1 x 2"))
+        stacks[0][1].stackCount=3
+        planInput:SetText("AC1;2;B1:1004+B2:1;END")
+        load:click()
+        point.scripts.OnEnter(point)
+        assert(GameTooltip.hint:find("Above 1,000-unit quote limit: 1",1,true))
+        assert(not GameTooltip.hint:find("No matching") and GameTooltip.text:find("No subtotal"))
+        prices[3][4]=-1
+        point:click()
+        assert(GameTooltip.hint:find("Priced 1 of 2") and GameTooltip.hint:find("Above 1,000"))
+        planInput:SetText("AC1;2;B1:5+B2:1;END")
+        load:click()
+        prices[1][2]=1
+        local read=C_MerchantFrame.GetItemInfo
+        C_MerchantFrame.GetItemInfo=function(i) prices[i][2]=prices[i][2]+1;return read(i) end
+        point:click()
+        assert(GameTooltip.hint:find("Open merchant"))
+        C_MerchantFrame.GetItemInfo=read
+        stacks[0][1].isLocked=true
+        point:click()
+        assert(GameTooltip.hint:find("Open merchant"))
+        stacks[0][1].isLocked=false
+        MerchantFrame.selectedTab=2
+        point:click()
+        assert(GameTooltip.hint:find("Open merchant"))
+        point.scripts.OnLeave(point)
+        MerchantFrame,C_MerchantFrame=savedFrame,savedMerchant
+        GetMerchantNumItems,GetMerchantItemID=savedNum,savedID
+        C_Container.GetContainerNumFreeSlots=savedFree
+    end
     follow:click()
     assert(progress.text:find("2 x Silk",1,true) and #sent==4)
     hide:click()

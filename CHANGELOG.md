@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.85.0-dev compares merchant bundles against live bag checklist shortages and shows slot numbers and a coin subtotal.
+
 - Forever 0.84.0-dev watches the material checklist from Craft, quest and gear supply plans, including items without map points.
 
 - Forever 0.83.0-dev adds Recipe help for batches of 1, 5, 10 and 20 crafts. Craft prioritises the open recipe in the save.
