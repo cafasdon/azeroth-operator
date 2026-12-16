@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.90.0-dev · interface 16001
+16 December 2026 · 0.91.0-dev · interface 16001
 
 **Try next spot** appears in **Route book** while Follow has another
 location for the same identifiable quest objective. Click it outside combat
@@ -251,6 +251,14 @@ a saved export, while the addon checks the current bags directly.
 3. Select **Match plan**. Compare the item, bag position and destination with the desktop list.
 4. Select **Equip item** once. Wait for the add-on to confirm the change.
 5. Review the next item and destination before each click. If a match fails, refresh the save and recalculate.
+
+From 0.91.0-dev, **Match plan** checks every remaining step before it enables
+**Equip item**. Hover over **Match plan** after a successful check to see the
+order, bag positions and destinations. The counter includes the next swap.
+The add-on projects the equipment after each swap and checks the remaining
+items again on every click. A mismatch or unconfirmed binding at a later
+step stops the current request. Step numbers start at the first remaining item.
+This cannot predict every game restriction or undo a completed swap.
 
 Version 0.80.0-dev checks a pending plan swap every half second for up to three seconds.
 It never repeats the equip request. After confirmation, the menu waits half a second and checks the next item.

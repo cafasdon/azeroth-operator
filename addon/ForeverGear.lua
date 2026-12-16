@@ -51,14 +51,17 @@ local function completeBags(bags)
 end
 
 -- A pasted plan only filters local candidates. Never accept item IDs, slots or actions from it.
-local function mark(text)
-    local a,b=17,31
+local function fold(text,a,b)
     for i=1,#text do
         local n=text:byte(i)
         a=(a*257+n)%2147483647
         b=(b*263+n)%2147483629
     end
-    return ("%08x%08x"):format(a,b)
+    return a,b
+end
+
+local function mark(text,a,b)
+    return ("%08x%08x"):format(fold(text,a or 17,b or 31))
 end
 
 local function instance(item)
@@ -75,7 +78,40 @@ local function context(worn,level)
         assert(C_Item.DoesItemExist(location)==(item~=nil))
         keys[#keys+1]=item and instance(item) or "-"
     end
-    return table.concat(keys,"/")
+    return keys
+end
+
+local eligible
+-- Each desktop checksum includes the gear expected after all preceding swaps.
+-- Project only distinct slots and copies. Native checks use the live, unchanged
+-- destination for each slot, and run again on every click.
+local function matchPlan(rows,keys,body)
+    local slots,copies,preview={},{},{}
+    local first
+    for part in body:gmatch("[^%-]+") do
+        local step=#preview+1
+        local a,b=fold(table.concat(keys,"/").."/",17,31)
+        local op
+        for _,row in ipairs(rows) do
+            if mark(table.concat({row.slot,row.bag,row.pos,row.copy},"/"),a,b)==part then
+                if op then return {},0,"Ambiguous plan at step "..step..". Compare again." end
+                op=row
+            end
+        end
+        if not op or slots[op.slot] or copies[op.copy] then
+            return {},0,"No exact match at step "..step..". Refresh the desk and compare again."
+        end
+        local reason=eligible(op)
+        if reason then return {},0,"Step "..step.." ("..names[op.slot].."): "..reason end
+        slots[op.slot],copies[op.copy]=true,true
+        keys[op.slot+1]=op.copy
+        first=first or op
+        local title=(op.item.link:match("%[(.-)%]") or ("#"..op.item.item_id)):gsub("[|%c]"," ")
+        preview[step]=("%d. %s - %s (bag %d, slot %d)"):format(step,names[op.slot],title,op.bag,op.pos)
+    end
+    if not first then return {},0,"Copy the plan again." end
+    first.preview=preview
+    return {first},0
 end
 
 local function scan(goal,code)
@@ -103,18 +139,22 @@ local function scan(goal,code)
                     if hands or not before then
                         skipped=skipped+1
                     elseif (not code and points>before or code and slot<=15
-                            and item.guid and item.link and mark(table.concat({prefix,slot,bag,pos,instance(item)},"/"))==code)
+                            and item.guid and item.link)
                             and not (old and old.item_id==item.item_id) then
                         local paired=({[11]="12",[12]="11",[13]="14",[14]="13"})[slot]
                         if not paired or not worn[paired] or worn[paired].item_id~=item.item_id then
                             list[#list+1]={who=who,level=level,goal=goal,bag=tonumber(bag),pos=tonumber(pos),slot=slot,
                                 item=item,old=old,main=slot==17 and worn["16"] or nil,before=before,points=points,gain=points-before,
-                                code=code,single=complete and counts[item.item_id]==1}
+                                code=code,copy=code and instance(item),single=complete and counts[item.item_id]==1}
                         end
                     end
                 end
             elseif not kind or targets[kind] then skipped=skipped+1 end
         end
+    end
+    if code then
+        assert(identity()==who)
+        return matchPlan(list,prefix,code)
     end
     table.sort(list,function(a,b)
         if a.gain~=b.gain then return a.gain>b.gain end
@@ -140,7 +180,7 @@ local function otherHand(op)
         and GetInventoryItemLink("player",slot)==op.main.link
 end
 
-local function eligible(op)
+eligible=function(op)
     local i,old=op.item,op.old
     if not op.single or not i.guid or (old and not old.guid) then return "Check duplicate or unidentified item manually." end
     if not C_Item.EquipItemByName or not C_Item.IsBound or not C_Item.GetItemCount or not C_Item.DoesItemExist then return "Native equip checks unavailable." end
@@ -336,7 +376,7 @@ end
 function AO.GearPanel(panel,button,label,feedback)
     local goal,index,review,pending,serial=1,0,nil,nil,0
     local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
-    local apply,cycle,nextItem,input
+    local apply,cycle,nextItem,input,refreshPreview
     local previousOrder,position
     local generation,follow=0,nil
     local function reset()
@@ -346,6 +386,7 @@ function AO.GearPanel(panel,button,label,feedback)
         index=0
         apply:SetEnabled(false)
         nextItem:SetEnabled(false)
+        if refreshPreview then pcall(refreshPreview) end
         description:SetText(pending and "Scan to verify the last change. Do not repeat it."
             or "Scan bags for upgrades. Scores exclude effects and sets.")
     end
@@ -368,7 +409,8 @@ function AO.GearPanel(panel,button,label,feedback)
         end
         local requested=advance and index+1 or 1
         reset()
-        local rows,skipped=scan(goal,code)
+        local rows,skipped,reason=scan(goal,code)
+        if reason then return reason end
         if code and #rows~=1 then return "No exact match. Refresh the desk and compare again." end
         if #rows==0 then return "No scored upgrade. Skipped checks: "..skipped.."." end
         index=(requested-1)%#rows+1
@@ -380,16 +422,20 @@ function AO.GearPanel(panel,button,label,feedback)
         end
         if code then
             op.plan=input:GetText()
-            description:SetText(("Plan match: %s  #%d\n%s > %s\nBag %d, slot %d"):format(
-                names[op.slot],op.item.item_id,title(op.old):sub(1,17),title(op.item):sub(1,20),op.bag,op.pos))
+            description:SetText(("Plan match: %s  #%d\n%s > %s\nBag %d, slot %d  /  %d left"):format(
+                names[op.slot],op.item.item_id,title(op.old):sub(1,17),title(op.item):sub(1,20),op.bag,op.pos,#op.preview))
         else
             description:SetText(("%d/%d  %s   +%.2f pts\n%s  >  %s\nBag %d, slot %d   /   Base stats only"):format(
             index,#rows,names[op.slot],op.gain,title(op.old),title(op.item),op.bag,op.pos))
         end
-        local reason=eligible(op)
+        reason=eligible(op)
         if reason then return reason end
         review=op
         apply:SetEnabled(true)
+        if code then
+            pcall(refreshPreview)
+            return "Plan checked. Hover Match plan for the order. Review training and effects."
+        end
         return "Review the item and slot. Training and effects are unchecked."
     end
     -- A timer can only check the previous request or preview one more item.
@@ -409,7 +455,7 @@ function AO.GearPanel(panel,button,label,feedback)
                 if pending and tries>1 and follow(op,tries-1) then return end
                 feedback:SetText(result)
             elseif not pending and identity()==op.who and UnitLevel("player")==op.level then
-                feedback:SetText(inspect(false,text:sub(5,20)))
+                feedback:SetText(inspect(false,text:sub(5)))
             else
                 feedback:SetText("Player changed. Refresh the desk and compare again.")
             end
@@ -426,7 +472,8 @@ function AO.GearPanel(panel,button,label,feedback)
         reset()
         if not op or pending then return "Scan bags before you equip." end
         if op.plan and input:GetText()~=op.plan then return "Match the plan again." end
-        local rows=scan(goal,op.code)
+        local rows,_,reason=scan(goal,op.code)
+        if reason then return reason end
         local valid=false
         for _,r in ipairs(rows) do
             if op.who==r.who and op.level==r.level and op.goal==goal and op.bag==r.bag and op.pos==r.pos and op.slot==r.slot
@@ -503,7 +550,7 @@ function AO.GearPanel(panel,button,label,feedback)
         input:SetMaxLetters(256)
         input:SetScript("OnTextChanged",reset)
         input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-        local match=button(panel,y,"Match plan","Paste the desk gear plan in the box on the left. Review one item at a time. Each confirmed swap previews the next item.",function()
+        local match=button(panel,y,"Match plan","Check all remaining gear swaps.",function()
             input:ClearFocus()
             if pending then return inspect(false) end
             reset()
@@ -513,8 +560,24 @@ function AO.GearPanel(panel,button,label,feedback)
             for part in (body.."-"):gmatch("([^%-]*)%-") do
                 if #part~=16 then return "Invalid plan. Copy it again." end
             end
-            return inspect(false,body:sub(1,16))
+            return inspect(false,body)
         end)
+        local function showPreview(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            GameTooltip:SetText("Match plan",1,0.82,0)
+            if review and review.preview and not InCombatLockdown() then
+                GameTooltip:AddLine("Last check only. Equip item requests one change.",1,0.82,0,true)
+                GameTooltip:AddLine(table.concat(review.preview,"\n"),1,1,1,true)
+            else
+                GameTooltip:AddLine("Paste the desk code on the left. Check every remaining swap before you equip.",1,1,1,true)
+            end
+            GameTooltip:Show()
+        end
+        match:SetScript("OnEnter",showPreview)
+        refreshPreview=function()
+            if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(match) then showPreview(match) end
+        end
         match:SetSize(142,28)
         match:ClearAllPoints()
         match:SetPoint("TOP",74,y)

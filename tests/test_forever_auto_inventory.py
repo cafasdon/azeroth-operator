@@ -23,7 +23,7 @@ class InventoryRefresh(unittest.TestCase):
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(), pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            for name, data in render_entries('forever','live',16001,'0.90.0-dev').items():
+            for name, data in render_entries('forever','live',16001,'0.91.0-dev').items():
                 (stage/name).write_bytes(data)
             toc=(stage/'AzerothOperator.toc').read_text()
             self.assertIn('## SavedVariablesPerCharacter: AzerothOperatorAutoStart\n',toc)

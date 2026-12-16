@@ -200,7 +200,28 @@ do
     for _,bad in ipairs({"",arg[1].."-",arg[1].."X","AZ1-1234",arg[1]:rep(6)}) do
         planInput:SetText(bad);match:click();assert(not apply.enabled)
     end
+    -- A valid first step must not authorise a broken tail.
+    planInput:SetText(arg[1]:sub(1,21).."0000000000000000")
+    match:click()
+    assert(not apply.enabled and swaps==0 and labels[3].text:find("step 2",1,true),labels[3].text)
     planInput:SetText(arg[1])
+    local originalBound=C_Item.IsBound
+    C_Item.IsBound=function(loc) return loc~="bag0/2" end
+    match:click()
+    assert(not apply.enabled and swaps==0 and labels[3].text:find("Step 2 (Head)",1,true),labels[3].text)
+    C_Item.IsBound=originalBound
+    GameTooltip.IsOwned=function(self,button) return self.shown and button==match end
+    match.scripts.OnEnter(match)
+    assert(GameTooltip.hint:find("Paste",1,true))
+    match:click()
+    assert(GameTooltip.hint:find("1. Feet",1,true) and GameTooltip.hint:find("2. Head",1,true))
+    match.scripts.OnLeave(match)
+    GameTooltip.IsOwned=nil
+    assert(labels[5].text:find("2 left",1,true))
+    C_Item.IsBound=function(loc) return loc~="bag0/2" end
+    apply:click()
+    assert(not apply.enabled and swaps==0 and labels[3].text:find("Step 2",1,true))
+    C_Item.IsBound=originalBound
     -- The same copies in different bag slots must not match the saved plan.
     local info,guid=C_Container.GetContainerItemInfo,C_Item.GetItemGUID
     C_Container.GetContainerItemInfo=function(bag,pos)
@@ -273,6 +294,15 @@ do
     planInput:SetText(arg[2].."-0123456789abcdef")
     match:click();assert(not apply.enabled)
     planInput:SetText(arg[2])
+    match:click()
+    match.scripts.OnEnter(match)
+    assert(GameTooltip.hint:find("14. Back",1,true))
+    match.scripts.OnLeave(match)
+    local guidBefore=C_Item.GetItemGUID
+    C_Item.GetItemGUID=function(loc) return loc=="bag0/14" and "changed" or guidBefore(loc) end
+    apply:click()
+    assert(calls==0 and not apply.enabled and labels[3].text:find("step 14",1,true),labels[3].text)
+    C_Item.GetItemGUID=guidBefore
     match:click()
     for i=1,14 do
         if i==3 then

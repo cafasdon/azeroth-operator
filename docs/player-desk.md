@@ -313,7 +313,9 @@ cannot hide a carried alternative. If the preview needs manual changes,
 choose **Show bag plan** for the available alternative.
 
 **Copy gear plan** sends nothing on its own. Paste into the add-on and
-[match one item at a time](forever-auto-inventory.md#match-a-gear-plan).
+[check the plan before you equip](forever-auto-inventory.md#match-a-gear-plan).
+With Forever 0.91 or later, hover over **Match plan** after a successful check
+to review every remaining item. Each equip still needs a separate click.
 The desktop can prepare codes for head, neck, shoulders, chest, waist,
 legs, feet, wrists, hands, back and, with add-on 0.73 or later, both ring
 and both trinket slots. The add-on checks binding and the

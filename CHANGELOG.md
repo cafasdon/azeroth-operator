@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.91.0-dev checks every remaining gear swap before each equip request. Hover over Match plan after a successful check to see the order and bag positions.
+
 - Today can start a spell outfit search with recorded fights, power, cast pace and eligible accuracy data. Bags only excludes catalogue targets and stays active during talent comparisons.
 
 - Sim can use recorded critical hit rates for direct hits and periodic ticks separately. Spell accuracy shows sample counts and keeps manual values for effects with insufficient data.
