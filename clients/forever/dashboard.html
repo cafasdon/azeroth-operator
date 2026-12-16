@@ -6564,6 +6564,7 @@ function craftStatus(){
  ${s.paused.map(([id,,count,mode])=>`<div class="pair">Recipe #${id} · ${mode?'Bag target':'Crafts'} × ${count} ${btn('Remove','craftForget'+id)}</div>`).join('')}`:''}</article>`
 }
 function workshop(){
+ if(atlasFocus?.craft){atlasFocus='';atlasOffset=0}
  syncCraftPlan();
  // Order buttons scroll to their own sections after render. Show failed saves last.
  const warning=craftSave.conflict||craftSave.error;
@@ -6607,6 +6608,7 @@ function workshop(){
  ${[...sourceParts].filter(id=>stock.has(id)).map(id=>`<p>${esc(stock.get(id).name)} · source separately ${btn('Make this part','sourcePart'+id)}</p>`).join('')}
  ${overflow?'Batch too large. Direct materials shown.':steps.length?`<ol>${steps.map(s=>partStep(s,stock)).join('')}</ol>`:'No extra crafts available.'}</div>`:''}
  <h3>Materials to gather or use</h3>
+ ${missing&&!overflow&&!vendorsOnly?craftTripPanel(stock):''}
  ${missing?`<p>${btn('Open supply route','supplyOpen')} ${btn('Copy missing materials','copySupplies')}</p><textarea id="supplies" aria-label="Missing materials" readonly rows="3">${esc(missing)}</textarea><small role="status"></small>`:''}
  <div class="grid">${[...stock.values()].filter(m=>!m.made).map(m=>material(m,m.total)).join('')||'No fixed materials recorded.'}</div>${btn('Clear list','clearlist')}`:''}</section>
  ${basket.size?supplyPanel(stock,c.shops):''}
@@ -7031,13 +7033,69 @@ function atlasWalk(places,origin){
  atlasPaths.set(places,{x:origin?.[0],y:origin?.[1],path});
  return path
 }
-function atlasMaterials(zone,stock,done,avoid){
+function atlasNeeds(stock,done){
  const needs=new Map();
  for(const m of stock.values()){
   if(m.have==null||done.has(m.id)||m.sourceKinds)continue;
   const n=m.total-m.have-m.made;
   if(n>0)needs.set('i'+m.id,n+' × '+m.name)
  }
+ return needs
+}
+function craftTrips(zones,stock,done,avoid,here){
+ const needs=atlasNeeds(stock,done);
+ const areas=[];
+ for(const zone of zones){
+  const sources=new Map(),items=new Set(),spots=new Set();
+  for(const p of zone.points){
+   if(!p.kinds.includes('Gathering')||avoid.has(p.key))continue;
+   const matches=p.targets.filter(t=>t.kind==='Gathering'&&needs.has(t.key)).map(t=>t.key);
+   if(!matches.length)continue;
+   sources.set(p.key,matches);
+   for(const key of matches)items.add(key);
+   for(const [x,y] of p.places)spots.add(x+'/'+y)
+  }
+  if(items.size)areas.push({zone,sources,items,spots:spots.size})
+ }
+ const rank=(a,b)=>b.items.size-a.items.size||Number(b.zone.id===here)-Number(a.zone.id===here)||
+  b.spots-a.spots||a.zone.name.localeCompare(b.zone.name);
+ areas.sort(rank);
+ const left=new Set(needs.keys()),trips=[];
+ while(left.size){
+  let best;
+  for(const area of areas){
+   const items=new Set([...area.items].filter(k=>left.has(k)));
+   if(!items.size)continue;
+   const keys=new Set([...area.sources].filter(([,matches])=>matches.some(k=>items.has(k))).map(([key])=>key));
+   const spots=new Set();
+   for(const p of area.zone.points)if(keys.has(p.key))for(const [x,y] of p.places)spots.add(x+'/'+y);
+   const candidate={zone:area.zone,items,keys,spots:spots.size};
+   if(!best||rank(candidate,best)<0)best=candidate
+  }
+  if(!best)break;
+  trips.push(best);
+  for(const k of best.items)left.delete(k)
+ }
+ return {needs,trips,left,areas:areas.map(a=>({...a,keys:new Set(a.sources.keys())}))}
+}
+function craftTripPanel(stock){
+ atlasZones??=atlasIndex(library);
+ const {needs,trips,left,areas}=craftTrips(atlasZones,stock,collectedSupplies,avoidSources,library.here);
+ if(!trips.length)return '';
+ const names=items=>[...items].map(k=>esc(needs.get(k))).join(' · ');
+ function row({zone,items,spots},i,mode){
+  return `<article><div class="pair"><b>${mode==='trip'?i+1+'. ':''}${esc(zone.name)}${zone.id===library.here?' · saved zone':''}</b>
+  ${btn('Plan '+spots+(spots===1?' stop':' stops'),mode+'Gather'+zone.id,'go')}</div>
+  <p>${names(items)}</p>${bar(100*items.size/needs.size,'var(--mint)')}</article>`
+ }
+ return `<article id="craftTrips"><h3>Gather by area · ${needs.size-left.size} of ${needs.size} missing materials</h3>
+ <small>Each trip targets the most remaining materials. Ties favour your saved area, then more spots. Includes containers. Check access, skill and drop chances.</small>
+ ${trips.map((a,i)=>row(a,i,'trip')).join('')}
+ ${left.size?'<p>Check other sources · '+names(left)+'</p>':''}
+ <details><summary>Compare all ${areas.length} areas</summary>${areas.map((a,i)=>row(a,i,'area')).join('')}</details></article>`
+}
+function atlasMaterials(zone,stock,done,avoid){
+ const needs=atlasNeeds(stock,done);
  return zone.points.filter(p=>p.kinds.includes('Gathering')).map(p=>{
   const items=new Set(p.targets.filter(t=>t.kind==='Gathering'&&needs.has(t.key)).map(t=>needs.get(t.key)));
   return {p,items:[...items],suggest:items.size>0&&!avoid.has(p.key)}
@@ -7067,7 +7125,7 @@ function atlasGather(zone){
  const plan=currentMaterials();
  const rows=atlasMaterials(zone,plan.overflow?new Map():plan.stock,collectedSupplies,avoidSources);
  if(!rows.length)return '';
- const chosen=atlasChoices.get(zone.id)||new Set();
+ const chosen=atlasFocus?.craft?atlasFocus.keys:atlasChoices.get(zone.id)||new Set();
  return `<details id="atlasGather"><summary>Gather together · ${chosen.size} selected</summary>
  <p>Select herbs, deposits or containers in ${esc(zone.name)}. Shared coordinates count once. Check your profession skill and access in game.</p>
  <div class="tools">
@@ -7108,6 +7166,7 @@ function atlasPage(zone){
  <rect width="100" height="100" fill="#142439" stroke="#84633e"/>
  ${points.map(p=>`<g transform="translate(${p.x_percent} ${p.y_percent})"><circle r="4" fill="#f7ce86"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${p.number}</text></g>`).join('')}</svg></div>`;
  return `${atlasFocus?.route?'<h3>Gathering route · '+esc(zone.name)+' · '+atlasFocus.count+' sources</h3>':''}<div class="pair"><span>${total?atlasOffset+1+'–'+(atlasOffset+points.length)+' of '+total:'No matching places'} · ${atlasFocus?(total<=10?'Shortest route':'Continuous route')+' · map distance only':origin?'nearest saved position first':'alphabetical'}</span>
+ ${atlasFocus?.craft?'<span>'+esc([...atlasFocus.materials.values()].join(' · '))+'</span>'+btn('Back to craft list','craftTripsBack'):''}
  ${atlasFocus?'<button type="button" data-atlas-focus="">Back to places</button>':''}
  <div>${atlasOffset?`<button type="button" data-atlas-step="-${size}">Previous</button>`:''}
  ${atlasOffset+size<total?`<button type="button" data-atlas-step="${size}">Next</button>`:''}</div></div>
@@ -7123,6 +7182,12 @@ function atlasPage(zone){
  ${p.key?btn('Copy pin','vendorAtlas'+p.number):routeBook([p])}</div>`).join('')}</div>`:''}`
 }
 function fieldAtlas(){
+ if(atlasFocus?.craft){
+  const {stock,overflow}=currentMaterials();
+  const needs=atlasNeeds(stock,collectedSupplies);
+  if(overflow||vendorsOnly||[...atlasFocus.materials].some(([k,m])=>needs.get(k)!==m)||
+     [...atlasFocus.keys].some(k=>avoidSources.has(k))){atlasFocus='';atlasOffset=0}
+ }
  atlasZones??=atlasIndex(library);
  if(!atlasZones.length)return '';
  const zone=atlasZones.find(z=>z.id===atlasMap)||atlasZones[0];
@@ -7454,7 +7519,9 @@ document.addEventListener('toggle',e=>{
 },true);
 document.addEventListener('input',e=>{
  if(!['atlasMap','atlasKind','atlasQuery'].includes(e.target.id))return;
+ const wasCraft=atlasFocus?.craft;
  atlasOffset=0;atlasOpen=true;atlasFocus='';
+ if(wasCraft)$('atlasGather').outerHTML=atlasGather(atlasZones.find(z=>z.id===atlasMap));
  if(e.target.id==='atlasMap'){
   atlasMap=+e.target.value;atlasQuery='';atlasKind='';
   $('fieldAtlas').outerHTML=fieldAtlas();$('atlasMap').focus({preventScroll:true});return
@@ -7500,7 +7567,9 @@ document.addEventListener('click',e=>{
   atlasOffset=0
  }else if(step.hasAttribute('data-atlas-focus')){
   if(!atlasFocus)atlasReturnOffset=atlasOffset;
-  atlasFocus=step.dataset.atlasFocus;atlasOffset=atlasFocus?0:atlasReturnOffset
+  const wasCraft=atlasFocus?.craft;
+  atlasFocus=step.dataset.atlasFocus;atlasOffset=atlasFocus?0:atlasReturnOffset;
+  if(wasCraft)$('atlasGather').outerHTML=atlasGather(atlasZones.find(z=>z.id===atlasMap))
  }else atlasOffset+=Number(step.dataset.atlasStep);
  $('atlasPage').innerHTML=atlasPage(atlasZones.find(z=>z.id===atlasMap))
 });
@@ -7708,6 +7777,21 @@ document.addEventListener('click',e=>{
   area.nextElementSibling.textContent='Press Ctrl+C to copy';
   navigator.clipboard?.writeText(area.value).then(()=>area.nextElementSibling.textContent='Copied').catch(()=>{});
   return
+ }
+ if(act==='craftTripsBack'){
+  tab=6;render();($('craftTrips')||$('craftList')||$('view')).scrollIntoView();return
+ }
+ if(act.startsWith('tripGather')||act.startsWith('areaGather')){
+  const {stock,overflow}=currentMaterials();
+  if(overflow||vendorsOnly)return;
+  const {trips,areas,needs}=craftTrips(atlasZones,stock,collectedSupplies,avoidSources,library.here);
+  const choice=(act.startsWith('tripGather')?trips:areas).find(a=>a.zone.id===n);
+  if(!choice){render();return}
+  const {zone,keys}=choice;
+  atlasMap=n;atlasOffset=atlasReturnOffset=0;atlasQuery=atlasKind='';atlasOpen=true;
+  atlasFocus={route:atlasCombined(zone,keys,n===library.here?library.origin:null),map:n,count:keys.size,craft:true,keys,
+   materials:new Map([...choice.items].map(k=>[k,needs.get(k)]))};
+  tab=7;render();$('atlasPage').scrollIntoView({block:'start'});return
  }
  if(act==='questRouteOpen'){$('questRun').scrollIntoView();return}
  if(act==='questRouteCraft'||act==='supplyMode'||act==='supplyReset'||act.startsWith('gotSupply')||act.startsWith('avoidSupply')){

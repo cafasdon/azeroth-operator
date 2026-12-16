@@ -111,6 +111,24 @@ class GuideTests(unittest.TestCase):
         })()""",dict(records=records,here=1))
         self.assertEqual(result,[['n8'],['o7'],[],[],[],['n8'],[],['n8'],[[1,1],[1,1],[2,2]],[],['n8','o7'],[],'Vendors · Ore'])
 
+    def test_craft_trips_rank_coverage_then_home_and_deduplicate(self):
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const stock=new Map([1,2,3,4,5,6].map(id=>[id,{id,name:'Item '+id,
+                total:5,have:id===6?null:1,made:1}]));
+            const p=(key,x,...ids)=>({key,kinds:['Gathering'],places:[[x,10]],
+              targets:ids.map(id=>({kind:'Gathering',key:'i'+id}))});
+            const zones=[
+                {id:1,name:'Home',points:[p('a',1,1),p('b',2,3),p('c',3,4,5,6)]},
+                {id:2,name:'Coast',points:[p('d',1,1,2),p('e',1,2),p('f',2,4)]},
+                {id:3,name:'East',points:[p('g',1,2,3),p('h',2,3),p('i',3,3)]}];
+            const run=avoid=>craftTrips(zones,stock,new Set([5]),avoid,1);
+            const {trips,left,areas,needs}=run(new Set(['c','f']));
+            return [trips.map(t=>[t.zone.id,[...t.items],[...t.keys],t.spots]),
+              [...left],areas.map(a=>a.zone.id),needs.get('i1'),run(new Set()).trips[0].zone.id]
+        })()""",{})
+        self.assertEqual(result,[[[1,['i1','i3'],['a','b'],2],[2,['i2'],['d','e'],1]],
+                                 ['i4'],[1,3,2],'3 × Item 1',1])
+
     def test_mixed_atlas_materials_and_shared_stops(self):
         result=js('atlasIndex','atlasPage',"""(()=>{
             const stock=new Map([[1,{id:1,name:'Ore',total:8,have:3,made:1}],

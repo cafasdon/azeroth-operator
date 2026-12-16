@@ -79,6 +79,18 @@ Pin numbers restart at one for each part. **Guide** retains the selected spot. C
 page to Route book for matching pin numbers. These are possible locations,
 not live sightings.
 
+In **Craft → Shopping list → Gather by area**, compare possible gathering
+trips for the current list. The desk picks the area with the most distinct
+missing materials, then repeats for the remaining materials. Ties favour
+the saved area, then more distinct coordinates and finally the area name.
+The count measures possible sources, not yield or travel time. The panel
+stays hidden in vendor-only mode or when no eligible locations remain.
+
+Select **Plan** to open a temporary trip in the atlas. Use **Gather together**
+to adjust the sources. Edits replace the manual selection for this area.
+**Back to craft list** closes the temporary trip. **Compare all areas**
+includes alternatives for materials already on another trip.
+
 Open **Gather together** to combine herbs, deposits and containers in one
 area. Tick the sources or use **Select craft shortages** to replace the
 selection with possible sources for missing materials. This uses the craft
