@@ -2051,6 +2051,9 @@ function questStock(q,id,inv,recipes){
   counters.length===1&&counter.finished===false&&target.remaining>0&&counter.required-counter.fulfilled===target.remaining;
  const mismatch=!!exact&&carried!=null&&carried!==counter.fulfilled;
  const need=exact&&!mismatch&&carried!=null?target.remaining:null;
+ return {bags,carried,banks,mismatch,need,...questAllocation(id,need,banks,recipes)}
+}
+function questAllocation(id,need,banks,recipes){
  let left=need;
  for(const row of banks){
   if(left&&row.kind==='character_bank'){
@@ -2065,7 +2068,58 @@ function questStock(q,id,inv,recipes){
   const afterBank=left<need?Math.ceil(left/r.yield_min):count;
   plans.push({r,count,afterBank})
  }
- return {bags,carried,banks,mismatch,need,left,plans}
+ return {left,plans}
+}
+function questBatch(quests,inv,recipes,skip,reuse,bank,components=[]){
+ const groups=new Map(),eligible=[],uncertain=[];
+ for(const q of quests){
+  if(q.failed||!q.progress.some(o=>o.kind==='item'&&!o.finished))continue;
+  const targets=q.targets.filter(t=>t.kind==='item');
+  const id=targets.length===1?targets[0].ids[0]:null;
+  const stock=id&&questStock(q,id,inv,[]);
+  if(!stock?.need){uncertain.push(q);continue}
+  eligible.push(q);
+  if(skip.has(q.id))continue;
+  const item=groups.get(id)||{id,name:targets[0].name,carried:stock.carried,required:0,quests:[],banks:[]};
+  item.quests.push(q);
+  const required=stock.need+stock.carried;
+  item.required=reuse.has(id)?Math.max(item.required,required):item.required+required;
+  groups.set(id,item)
+ }
+ // Craft has its own stock ledger. Never give it a recipe that could
+ // spend items already counted here, including through learned parts.
+ const dependencies=new Map();
+ for(const r of [...recipes,...components]){
+  if(!r.output_item_id||r.learned!==true)continue;
+  const inputs=dependencies.get(r.output_item_id)||new Set();
+  for(const m of r.materials||[])inputs.add(m.id);
+  dependencies.set(r.output_item_id,inputs)
+ }
+ function conflicts(id){
+  const pending=new Set(dependencies.get(id));
+  for(const input of pending){
+   if(groups.has(input))return true;
+   for(const other of dependencies.get(input)||[])pending.add(other)
+  }
+  return false
+ }
+ const orders=[],lines=[];
+ for(const item of groups.values()){
+  const {id,name,required,carried}=item;
+  if(bank)item.banks=(inv.character_bank||[]).filter(x=>x.id===id).map(x=>({...x,kind:'character_bank'}));
+  const {left,plans}=questAllocation(id,required-carried,item.banks,recipes);
+  item.left=left;
+  for(const row of item.banks)if(row.take)lines.push('Withdraw '+row.take+' × '+name+' (#'+id+') · '+bankLocation(row));
+  if(!left)continue;
+  const plan=plans.length===1&&!plans[0].r.ambiguous_output?plans[0]:null;
+  item.conflict=!!plan&&conflicts(id);
+  if(plan&&!item.conflict){
+   item.order={recipe:plan.r,count:plan.afterBank};
+   orders.push(item.order);
+   lines.push('Craft '+plan.afterBank+' × '+plan.r.name+' (#'+plan.r.id+') for '+left+' × '+name+' (#'+id+')')
+  }else lines.push('Collect '+left+' × '+name+' (#'+id+')')
+ }
+ return {items:[...groups.values()],orders,lines,eligible,uncertain}
 }
 function questItemPanel(q,id){
  const {bags,carried,banks,mismatch,need,left,plans}=questStock(q,id,inventory,data.crafts.recipes);
@@ -2119,6 +2173,36 @@ function questSearch(q,trip){
  <p class="gold">${prof.bag_capacity?.free_slots===0&&q.targets.some(t=>t.kind==='item'&&t.state==='open')?'Free a bag slot before you loot.':stops.length?'Check the target in your log. If the first location is empty, try another marked spot where available.':'Check the objective text and any required quest item before you travel.'}</p>`:''}
  ${stops.join('')}</article>`
 }
+const skippedQuests=new Set(),reusableItems=new Set();
+let questBank=false;
+function currentQuestBatch(){
+ return questBatch(data.quests,inventory,data.crafts.recipes,skippedQuests,reusableItems,questBank,data.crafts.components)
+}
+function questList(){
+ const {items,orders,lines,eligible,uncertain}=currentQuestBatch();
+ if(!eligible.length&&!uncertain.length)return '';
+ const selected=eligible.filter(q=>!skippedQuests.has(q.id)).length;
+ return `<details id="questList"><summary>Quest shopping list · ${selected} ${selected===1?'quest':'quests'} · ${items.length} ${items.length===1?'item':'items'}</summary>
+ <p>Each hand-in spends its items unless you mark an item reusable. Bags count once. Check other uses, including ready quests and crafting ingredients.</p>
+ <div class="tools">${inventory.character_bank?btn(questBank?'Use bags only':'Include character bank','questBank'):tag('Character bank not captured')}
+ ${skippedQuests.size?btn('Include all quests','questAll'):''}</div>
+ ${eligible.length?`<details><summary>Choose quests · ${selected} / ${eligible.length}</summary>
+ ${eligible.map(q=>`<div class="pair">${esc(q.title)} ${btn(skippedQuests.has(q.id)?'Include':'Exclude','questSkip'+q.id)}</div>`).join('')}</details>`:''}
+ ${uncertain.length?`<p>Check these counters in game. No quantities included.</p>
+ ${uncertain.map(q=>btn(q.title,'helpQuest'+q.id)).join(' ')}`:''}
+ <div class="grid">${items.map(m=>`<article><div class="pair"><b>${esc(m.name)}</b>${tag(m.left?m.left+' to source':'Covered after withdrawal')}</div>
+ <p>${m.carried} in bags · ${m.required} needed</p>${bar(100*m.carried/m.required,'var(--sky)')}
+ ${m.banks.filter(r=>r.take).map(r=>`<p>Withdraw ${r.take} · ${bankLocation(r)}</p>`).join('')}
+ ${m.quests.length>1?`<p>${reusableItems.has(m.id)?'Reusable · largest requirement':'Consumed · combined requirements'}</p>
+ ${btn(reusableItems.has(m.id)?'Count each hand-in':'Treat as reusable','questReuse'+m.id)}`:''}
+ ${m.conflict?'<p class="gold">A recipe or component can spend another quest supply. Collect this item separately or review the ingredients first.</p>':''}
+ ${m.order?`<p class="gold">${m.order.count} crafts · ${esc(m.order.recipe.name)} · minimum yield ${m.order.recipe.yield_min}</p>`:''}
+ <div class="tools">${m.quests.map(q=>btn(q.title,'helpQuest'+q.id)).join(' ')} ${lookup('i'+m.id,'Sources')}</div></article>`).join('')}</div>
+ ${lines.length?`<p>Check quest credit before you withdraw or craft. Account bank stock is excluded.</p>
+ ${btn('Copy quest list','questCopy')}<textarea id="questShopping" readonly rows="4" aria-label="Quest shopping list">${esc(lines.join('\n'))}</textarea><small role="status"></small>`:''}
+ ${orders.length?`<p>Only unambiguous learned recipes with a known minimum yield enter Craft. Check materials and cooldowns there. Existing larger orders stay in place.</p>
+ ${btn('Plan materials · '+orders.length+(orders.length===1?' recipe':' recipes'),'questBatch','go')}`:''}</details>`
+}
 function journal(){
  if(R.status==='no_quest_observation')return '<section><h2>Quest help</h2><p>This save has no quest log. Capture the character again to check progress.</p></section>';
  const rows=data.quests;
@@ -2128,6 +2212,7 @@ function journal(){
  return `<section><div class="pair"><h2>Quest help</h2>${btn('Ready · '+R.ready_count,'tab2')}</div>
  <p>Choose an unfinished quest or follow the objective trail. The trail skips ambiguous counters, failed quests and targets without pins.</p>
  <small>QuestieDB reference points show where to look. Spawns, drops and access can vary.</small>
+ ${questList()}
  ${separate?`<article><h3>Saved quest #${capture.id}</h3><p>No matching Guide entry.</p>${capture.groups.length?btn('Compare quest choices in Sim','rewardSim','go'):'No supported gear choices.'}</article>`:''}
  ${rows.some(q=>data.unchangedQuests?.[q.id])?`<details><summary>Unchanged counters · ${rows.filter(q=>data.unchangedQuests?.[q.id]).length}</summary>
  <div class="tools">${rows.filter(q=>data.unchangedQuests?.[q.id]).map(q=>btn(q.title,'helpQuest'+q.id)).join('')}</div></details>`:''}
@@ -2826,8 +2911,8 @@ document.addEventListener('click',e=>{
   if(useBanks.has(kind))useBanks.delete(kind);else useBanks.add(kind);
   resetSupplies();render();return
  }
- if(act==='bankCopy'||act==='copySupplies'||act==='supplyPins'||act==='huntPins'){
-  const area=$(act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':act);
+ if(act==='questCopy'||act==='bankCopy'||act==='copySupplies'||act==='supplyPins'||act==='huntPins'){
+  const area=$(act==='questCopy'?'questShopping':act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':act);
   area.select();
   area.nextElementSibling.textContent='Press Ctrl+C to copy';
   navigator.clipboard?.writeText(area.value).then(()=>area.nextElementSibling.textContent='Copied').catch(()=>{});
@@ -2844,6 +2929,26 @@ document.addEventListener('click',e=>{
   tab=3;render();
   const form=$('spellForm');form.elements.namedItem('pool').value='craft';form.requestSubmit();
   $('spellResult').scrollIntoView();return
+ }
+ if(act==='questBank'||act==='questAll'||act.startsWith('questSkip')||act.startsWith('questReuse')){
+  if(act==='questBank')questBank=!questBank;
+  else if(act==='questAll')skippedQuests.clear();
+  else{
+   const set=act.startsWith('questSkip')?skippedQuests:reusableItems;
+   if(!set.delete(n))set.add(n)
+  }
+  const choosing=$('questList').querySelector('details')?.open;
+  $('questList').outerHTML=questList();$('questList').open=true;
+  if(choosing)$('questList').querySelector('details').open=true;
+  return
+ }
+ if(act==='questBatch'){
+  const {orders}=currentQuestBatch();
+  if(!orders.length)return;
+  for(const {recipe,count} of orders){
+   if(count>(basket.get(recipe.id)||0)){basket.set(recipe.id,count);resetSupplies()}
+  }
+  tab=6;render();$('recipe').value=orders[0].recipe.id;$('craftList').scrollIntoView({block:'center'});return
  }
  if(act.startsWith('questCraft')){
   const [quest,item,recipe,after]=act.slice('questCraft'.length).split('_').map(Number);

@@ -227,6 +227,53 @@ class QuestStockTests(unittest.TestCase):
         return js('questStock','questItemPanel','questStock(d.q,43,d.inv,d.recipes)',
                   dict(q=self.q,inv=self.inv,recipes=self.recipes))
 
+    def batch(self,skip=(),reuse=(),bank=True):
+        first=dict(self.q,id=1)
+        second=dict(self.q,id=2,progress=[dict(self.q['progress'][0],required=8)],
+                    targets=[dict(self.q['targets'][0],remaining=5)])
+        return js(
+            'questStock','questItemPanel',"""(()=>{
+                globalThis.bankLocation=r=>'Bank slot '+r.slot;
+                return questBatch(d.q,d.inv,d.recipes,new Set(d.skip),new Set(d.reuse),d.bank)
+            })()""",dict(q=[first,second],inv=self.inv,recipes=self.recipes,skip=skip,reuse=reuse,bank=bank))
+
+    def test_consumed_items_reserve_each_stack_once(self):
+        result=self.batch()
+        item,=result['items']
+        self.assertEqual((item['required'],item['carried'],item['left']),(18,3,12))
+        self.assertEqual([x['take'] for x in item['banks']],[2,1])
+        self.assertEqual(result['orders'][0]['count'],6)
+        self.assertEqual(self.batch(bank=False)['orders'][0]['count'],8)
+        self.assertEqual(self.batch(reuse=[43])['orders'][0]['count'],2)
+        self.assertEqual(self.batch(skip=[1])['orders'][0]['count'],1)
+        self.assertFalse(self.batch(skip=[1,2])['lines'])
+
+    def test_excludes_direct_and_nested_quest_ingredient_conflicts(self):
+        cloth=dict(self.q,id=1)
+        bandage=dict(self.q,id=2,progress=[dict(kind='item',finished=False,required=1,fulfilled=0)],
+                     targets=[dict(kind='item',ids=[44],state='open',remaining=1,name='Bandage')])
+        for ingredient in (43,45):
+            recipes=[dict(id=55,output_item_id=44,learned=True,yield_min=1,materials=[dict(id=ingredient)])]
+            parts=[dict(id=56,output_item_id=45,learned=True,yield_min=1,materials=[dict(id=43)])]
+            result=js('questStock','questItemPanel',"""(()=>{
+                globalThis.bankLocation=()=> 'bank';
+                return questBatch(d.q,d.inv,d.r,new Set(),new Set(),true,d.parts)
+            })()""",dict(q=[cloth,bandage],inv=self.inv,r=recipes,parts=parts))
+            self.assertFalse(result['orders'])
+            self.assertTrue(result['items'][1]['conflict'])
+            self.assertIn('Collect 1 × Bandage (#44)',result['lines'])
+
+    def test_batch_hides_unsafe_orders(self):
+        self.recipes[0]['ambiguous_output']=True
+        self.assertFalse(self.batch()['orders'])
+        self.inv['character_bank'][0]['count']=20
+        self.assertEqual(self.batch()['items'][0]['banks'][0]['take'],15)
+        self.assertEqual(len(self.batch()['lines']),1)
+        self.inv['bags']=[]
+        result=self.batch()
+        self.assertEqual(len(result['uncertain']),2)
+        self.assertFalse(result['items'])
+
     def test_remaining_is_already_net_of_bags(self):
         result=self.stock()
         self.assertEqual((result['carried'],result['need'],result['left']),(3,7,4))

@@ -1,5 +1,7 @@
 # Changelog
 
+- The quest shopping list combines selected hand-ins, counts shared stacks once and sends eligible batches to Craft. Players can mark reusable items and include character bank withdrawals.
+
 - Quest help locates item stacks in bags and banks. For matched counters and learned recipes, it can plan materials for the shortfall before or after a character bank withdrawal.
 
 - Quests highlights unchanged objective counters across distinct saves and opens the matching search stops directly, including alternative TomTom pins.

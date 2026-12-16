@@ -242,6 +242,29 @@ the game accepts banked or crafted items. The buttons keep any larger
 order for that recipe. They do not combine demand from separate quests
 or move items in game.
 
+### Combine quest supplies
+
+In **Quests → Quest shopping list**, open **Choose quests** to exclude
+quests you want to leave for later. Only open, matched quests with a
+single item counter that agrees with saved bag stock enter the sums.
+Other unfinished item counters have links for manual checks. The list
+does not reserve stock for ready quests, excluded quests or ingredients.
+
+For each item, the list adds the full hand-in amounts and subtracts
+the carried quantity once. For example, two requests for ten and eight
+with three in bags need fifteen more. If the same items can serve both
+quests, select **Treat as reusable** to use the larger requirement.
+This example then needs seven more. Check the hand-in rules in game.
+
+Select **Include character bank** for optional withdrawals in saved
+container order. The desk excludes shared bank items. **Copy quest list**
+gives quantities to withdraw, craft and collect. **Plan materials**
+takes unambiguous learned recipes with a minimum yield into Craft.
+Recipes that could spend another selected quest item, directly or through
+a known component, stay on the collection list. Craft keeps larger
+existing orders. Review those orders if you change
+your quest selection. The quest controls reset when the page reloads.
+
 ### Check progress and search spots
 
 Select **View stop** inside a quest to open its location directly. If
