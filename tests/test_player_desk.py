@@ -602,9 +602,10 @@ class TrackedItemsTests(unittest.TestCase):
 class PlayerDeskTests(unittest.TestCase):
     def test_reference_change_invalidates_report(self):
         with patch('tools.forever_world.check_cache',side_effect=[True,ValueError(),True]), \
-                patch.object(desk.companion_routes,'_areas',side_effect=[{}, {}, OSError()]):
+                patch.object(desk.companion_routes,'_areas',side_effect=[{}, {}, OSError()]), \
+                patch.object(desk.companion_routes,'_dungeon_table',side_effect=['', OSError(), '']):
             self.assertEqual([desk.reference_state(Path('addons')) for _ in range(3)],
-                             [bytes([1,1,1,1,1]),bytes([1,1,1,0,1]),bytes([1,1,1,1,0])])
+                             [bytes([1,1,1,1,1,1]),bytes([1,1,1,0,1,0]),bytes([1,1,1,1,0,1])])
 
     def test_talent_references_invalidate_report(self):
         with patch('tools.forever_talent_identity.talent_map',side_effect=[OSError(),{}]), \

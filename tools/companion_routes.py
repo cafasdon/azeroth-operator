@@ -13,6 +13,45 @@ MAP_SHA = '4964def0918a8cddef6c5f8292526a076b2afe73ea58f178f68a78e35bec39e3'
 MAX_QUESTS = 32
 
 
+# QuestieDB Forever uses the Era entrance table before expansion overrides.
+DUNGEON_SHA = 'e2291c9f55d366957ca47cc4e7e744a7d1ab84ce421bc116417848b14039b5c9'
+# Classic dungeon and raid area IDs from the pinned world zone enumeration.
+INSTANCE_AREAS = {209,491,717,718,719,721,722,796,1176,1337,1477,1581,1583,1584,
+                  1977,2017,2057,2100,2159,2437,2557,2677,2717,3428,3429,3456}
+
+
+def _dungeon_table(addons):
+    data = bounded_read(addons/'QuestieDB/support/Forever/Zones/dungeons.lua', 64 * 1024)
+    if digest(data) != DUNGEON_SHA:
+        raise ValueError('Unexpected dungeon map')
+    return data.decode().split('local dungeons = {', 1)[1].split('\n}', 1)[0]
+
+
+def dungeon_entrances(addons, areas):
+    """Read fixed outdoor approaches only. Never execute the add-on Lua."""
+    try:
+        table = _dungeon_table(addons)
+    except (OSError, ValueError):
+        return {}
+    result = {}
+    for row in table.splitlines():
+        match = re.match(r'\s*\[(\d+)\] = \{"([^"]+)",(?:nil|\{[\d, ]*\}),\d+,\{(.+)\}\},', row)
+        if not match or int(match[1]) not in INSTANCE_AREAS:
+            continue
+        area, name, points = match.groups()
+        for index, (parent, x, y) in enumerate(re.findall(r'\{(\d+),\s*([\d.]+),\s*([\d.]+)\}', points)):
+            if int(parent) not in areas:
+                continue
+            map_id, zone = areas[int(parent)]
+            x, y = float(x), float(y)
+            if not (0 < x < 100 and 0 < y < 100):
+                continue
+            point = dict(label=name, ui_map_id=map_id, x_percent=x, y_percent=y)
+            command = prepare_route('Entrance', [point])['manual_import_text']
+            result[f'd{area}_{index}'] = dict(area=int(area), name=name, spot=[zone,map_id,x,y,command])
+    return result
+
+
 def _areas(path):
     data = bounded_read(path, 64 * 1024)
     if digest(data) != MAP_SHA:

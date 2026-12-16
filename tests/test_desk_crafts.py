@@ -258,6 +258,35 @@ class SupplyRouteTests(unittest.TestCase):
         })()""",{})
         self.assertEqual(result,[['Tailoring',[[1,[17]]]],['Saved recipes',[[4,[33]]]]])
 
+    def test_mapped_source_uses_entrance_index_only_for_approaches(self):
+        result=js('mappedSource','trailCraftGroups',"""(()=>{
+          globalThis.esc=String;globalThis.fmt=String;globalThis.btn=(text,act)=>act;
+          const lead={spot:['Forest',1,10,15],name:'Entrance',items:[{method:'Inside'}]};
+          return [mappedSource({...lead,key:'d209_0',entrance:true}),mappedSource({...lead,key:'n15'})]
+        })()""",{})
+        self.assertIn('vendorGated209_0',result[0])
+        self.assertIn('vendorRefn15',result[1])
+
+    def test_entrances_group_verified_drops_and_keep_direct_stops_first(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const guide={records:{n1:{name:'Direct',spot:['Town',1,3,4,'pin']}},
+            entrances:{d209_0:{area:209,name:'Keep',spot:['Forest',1421,44.8,67.8,'pin']}}};
+          const items=[1,2,3,4,5,6,7].map(id=>{
+            guide.records['i'+id]={name:'Item '+id,links:id===3?{'Loot from':['n1']}:{}};
+            return {id,name:id===4?'Mismatch':'Item '+id,sourceKinds:[id===5?'crafted':'drop'],
+             sources:[{kind:'drop',zone:id===6?'Wrong':'Keep',npc:'Boss',detail:{zoneId:id===7?19:209}}]}
+          });
+          const run=(skip=[],vendors=false)=>itemRoute(items,guide,22,new Set(skip),vendors,true);
+          const route=run();
+          return [route.steps.map(s=>[s.key,s.items.map(x=>x.id)]),route.unmapped.length,
+            routeBookCode(route.steps,'hunt'),run(['d209_0']).steps.length,run([],true).steps.length,
+            run(['n1']).steps[0].items.length]
+        })()""",{})
+        self.assertEqual(result[0],[['d209_0',[1,2]],['n1',[3]]])
+        self.assertEqual(result[1],4)
+        self.assertIn('AR3;2;1421,4480,6780,H1:1+H2:1,Entrance Keep',result[2])
+        self.assertEqual(result[3:],[1,0,3])
+
     def test_hunt_respects_source_choices_for_each_item(self):
         result=js('supplyRoute','supplyPanel',"""(()=>{
           const items=['drop','soldBy','crafted','quest'].map((kind,i)=>({id:i+1,sourceKinds:[kind]}));

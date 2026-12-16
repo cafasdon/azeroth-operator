@@ -25,6 +25,24 @@ def records():
 
 
 class RouteTests(unittest.TestCase):
+    def test_only_pinned_classic_entrances_on_known_outdoor_maps(self):
+        raw=b'''local dungeons = {
+    [209] = {"Shadowfang Keep",{10014,10015},130,{{130, 44.8, 67.8}}},
+    [1337] = {"Uldaman",nil,3,{{3, 44.6, 12.1},{3, 65.2, 43.5}}},
+    [206] = {"Other",nil,130,{{130, 10, 20}}},
+    [717] = {"Unmapped",nil,1519,{{1519, 55, 67}}},
+    [718] = {"Bad",nil,3,{{3, 120, 12}}},
+}
+dungeons[209][4] = {{130, 1, 2}}'''
+        areas={130:(1421,'Silverpine Forest'),3:(1418,'Badlands')}
+        with patch.object(planner,'bounded_read',return_value=raw):
+            self.assertEqual(planner.dungeon_entrances(Path('addons'),areas),{})
+            with patch.object(planner,'DUNGEON_SHA',planner.digest(raw)):
+                points=planner.dungeon_entrances(Path('addons'),areas)
+        self.assertEqual(set(points),{'d209_0','d1337_0','d1337_1'})
+        self.assertEqual(points['d209_0']['spot'][:4],['Silverpine Forest',1421,44.8,67.8])
+        self.assertIn('/tway #1421',points['d209_0']['spot'][4])
+
     def test_item_source_requires_matching_names_links_and_uniquely_mapped_contact(self):
         source=dict(kind='soldBy',npc='Person 20',detail=dict(npcId=20,zoneId=1))
         view=dict(slots=[dict(choices=[dict(item_id=4,name='Boots',sources=[source])])])

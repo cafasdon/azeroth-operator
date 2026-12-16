@@ -296,6 +296,8 @@ function mappedLead(item){
 function mappedSource(lead){
  if(!lead)return '';
  const [zone,,x,y]=lead.spot;
+ if(lead.entrance)return `<p class="gold">${esc(lead.name)} · ${esc(zone)} ${fmt(x)}, ${fmt(y)} · Outdoor approach only</p>
+ ${btn('Copy entrance','vendorGate'+lead.key)}`;
  return `<p class="gold">Guide lead · ${lead.items[0].method} ${esc(lead.name)} · ${esc(zone)} ${fmt(x)}, ${fmt(y)}</p>
  ${btn('Copy TomTom pin','vendorRef'+lead.key)}`
 }
@@ -415,10 +417,11 @@ function trackedRoute(items,hunt=null){
  ${allowShop||allowLoot?`<div class="tools">${hunt?btn(hunt.nearby?'Use upgrade order':'Prefer nearby sources','huntOrder'):''}
  ${allowShop&&allowLoot?btn(vendors?filtered?'Include loot':'Include loot and gathering':'Vendors only','huntMode'):''}
  ${btn('Reset stops','huntReset')}</div>`:''}
- ${steps.map(({key,name,spot,items},i)=>`<div class="point"><span class="pin">${i+1}</span><div>
+ ${steps.some(s=>s.entrance)?'<p class="gold">Entrance pins lead to the outdoor approach. Check group, faction access and lockouts before travel. Follow waits for all listed items. Use Next → Point to skip a stop after a run.</p>':''}
+ ${steps.map(({key,name,spot,items,entrance},i)=>`<div class="point"><span class="pin">${i+1}</span><div>
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
- ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>${controls(m.id)}`).join('')}
- <div class="row">${btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
+ ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}${m.lead?' · '+esc(m.lead):''}</p>${controls(m.id)}`).join('')}
+ <div class="row">${entrance?btn('Copy entrance','vendorGate'+key):btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${entrance?'':lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
  ${routeBook(steps,'hunt')}
  ${lines&&!hunt?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
  <textarea id="huntPins" aria-label="Item hunt waypoints" readonly rows="3">${esc(lines)}</textarea><small role="status"></small>`:''}
@@ -437,7 +440,8 @@ function targetPanel(){
   choices.push({item_id:item.id,name:item.name,sources:item.sources,level:item.level});
  const missing=trackedIds.filter(id=>!targetStatus(id,inventory).found).map(id=>{
   const entry=choices.find(c=>c.item_id===id);
-  return {id,name:entry?.name||eligible.find(x=>x.id===id)?.name,level:entry?.level}
+  const candidate=entry||eligible.find(x=>x.id===id);
+  return {id,name:candidate?.name,level:candidate?.level,sources:candidate?.sources}
  });
  return `<section id="tracked"><div class="pair"><h2>Tracked items</h2>${tag(targetSummary())}</div>
  <p>${canSave?'This browser remembers item IDs for this character.':'Browser storage unavailable. These targets last for this tab only.'} Reload after a new export. Matches use item IDs only. Check variants, quantities and eligibility in game. Shared items do not count as owned.</p>
@@ -605,7 +609,7 @@ function ownedPanel(){
 function gear(v){
  const owned=data.views[preset].owned, rows=v.slots||[];
  const list=rows.filter(r=>!slot||slot===r.slot).map(r=>{
- const choices=r.choices.map(x=>({...x,lead:mappedLead({id:x.item_id,name:x.name,level:x.level})})).filter(x=>
+ const choices=r.choices.map(x=>({...x,lead:mappedLead({id:x.item_id,name:x.name,level:x.level,sources:x.sources})})).filter(x=>
   (method==='mapped'?x.lead:!method||x.sources.some(s=>s.kind===method))&&
   (!query||[x.name,x.item_id,...x.sources.map(src),x.lead?.name,x.lead?.spot[0]].join(' ').toLowerCase().includes(query)));
  if((method||query)&&!choices.length)return '';
@@ -3912,7 +3916,7 @@ function runSpells(form){
  ${absencePanel(priority,f,t,leaders)}
  ${phasePanel(priority,f,t,leaders)}
  ${movementPanel(priority,f,t,leaders)}
- ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
+ ${mapped?'<p>Only catalogue targets with a mapped vendor, gathering point, loot lead or instance entrance for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}
  ${jewellery?`<p class="gold">Level ${L} · ${new Set(jewellery.flatMap(g=>g.options.map(x=>x.id))).size} catalogue items with sources · each placement tested separately. Check availability and saved bag copies before travel. Only supported caster stats and selected trinket effects count.</p>`:''}
  ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus selected trinket effects. Procs and set effects are excluded.</p>`:''}
  ${talentAdvice(trial)}
@@ -5023,6 +5027,14 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
     if(!items.has(m.id))items.set(m.id,{...item,method})
    }
   }
+  // A catalogue instance can give an outdoor entrance when no direct stop qualifies.
+  if(!eligible&&!vendorsOnly)for(const gate of m.entrances||[]){
+   const {key,name,spot,lead}=gate;
+   if(skip.has(key)){avoided=true;continue}
+   eligible=true;
+   if(!candidates.has(key))candidates.set(key,{key,name:'Entrance · '+name,spot,entrance:true,items:new Map()});
+   candidates.get(key).items.set(m.id,{...item,method:'Inside',lead})
+  }
   if(!eligible)item.reason=avoided?'Stop avoided · reset the route to restore it':
    vendorsOnly?(m.sourceKinds?'No mapped vendor · check selected sources':'No mapped vendor · include gathering and loot'):
    Number.isFinite(minLevel)?'Lowest mapped loot source is level '+minLevel+' · check other sources':
@@ -5063,7 +5075,16 @@ function itemRoute(items,guide,level,skip=new Set(),vendors=false,inOrder=false)
   const reason=!record?'No Guide record':item.name&&record.name!==item.name?'Guide name differs':
    record.level>level?'Guide level '+record.level:item.level>level?'Catalogue level '+item.level:'';
   if(reason){blocked.push({...item,reason});continue}
-  stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0,sourceKinds:item.sourceKinds})
+  const entrances=[];
+  if(item.name&&(!item.sourceKinds||item.sourceKinds.includes('drop'))){
+   for(const [key,gate] of Object.entries(guide.entrances||{})){
+    const drops=(item.sources||[]).filter(s=>s.kind==='drop'&&s.detail?.zoneId===gate.area&&s.zone===gate.name);
+    if(!drops.length)continue;
+    const lead=[...new Set(drops.map(s=>s.npc||s.detail.otherName).filter(Boolean))].join(' / ');
+    entrances.push({key,...gate,lead})
+   }
+  }
+  stock.set(item.id,{id:item.id,name:record.name,total:1,have:0,made:0,sourceKinds:item.sourceKinds,entrances})
  }
  const priority=inOrder?new Map(items.map((m,i)=>[m.id,i])):null;
  const route=supplyRoute(stock,guide,level,skip,new Set(),vendors,{},priority);
@@ -6268,7 +6289,7 @@ function armouryPanel(){
  <p>${changes===null?'Missing equipped stats.':changes.map(([k,n])=>`<span class="tag ${n>0?'mint':'neg'}">${esc(stat(k))} ${signed(n)}</span>`).join(' ')||'No reported stat changes.'}</p>
  <small>Reported stats only. Check usability in game. Points do not predict DPS.${c.effects_unscored?' Effects or set bonuses excluded.':''}</small>
  <p class="gold">${c.sources.map(s=>esc(src(s))).join(' / ')||'Source unknown'}</p>
- ${mappedSource(mappedLead({id:c.item_id,name:c.name,level:c.level}))}
+ ${mappedSource(mappedLead({id:c.item_id,name:c.name,level:c.level,sources:c.sources}))}
  ${data.lab?.spells?.length&&armTargets(data.lab,data.views,L).some(x=>x.slot===armSlot&&x.id===c.item_id)?btn('Simulate swap','armSim','go'):'<small>Spell simulation unavailable for this swap.</small>'}
  ${targetButton(c.item_id)} ${pinButtons(c)} ${recipeActions(c.item_id)} ${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id,'Item guide'):''}`:
  `<p>${active.known?'No other items in this shortlist.':'No comparison for this slot.'}</p>`}
@@ -6648,6 +6669,7 @@ document.addEventListener('click',e=>{
  if(act.startsWith('compare')){slot=n;method=query='';render();$('choices').scrollIntoView();return}
  if(act.startsWith('vendor')){
   const pin=act.startsWith('vendorShop')?{command:data.crafts.shopPins[n].spot[4]}:
+   act.startsWith('vendorGate')?{command:library.entrances[act.slice(10)].spot[4]}:
    act.startsWith('vendorRef')?{command:book[act.slice(9)].spot[4]}:data.pins[act.slice(6)];
   let feedback=e.target.nextElementSibling;
   if(!feedback||!feedback.matches('textarea')){

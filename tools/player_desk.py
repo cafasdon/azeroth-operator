@@ -242,7 +242,9 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         lab['bags']=spell_gear.bag_choices(snapshot,raw,lab['trinkets'])
         if lab['bags']['options']:
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
-    return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=desk_library.build(snapshot,world,areas,continents),quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+    library=desk_library.build(snapshot,world,areas,continents)
+    library['entrances']=companion_routes.dungeon_entrances(source.export.parents[4]/'Interface/AddOns',areas)
+    return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=library,quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level,ownedReview=owned_review(raw,views,swaps,snapshot))
 
@@ -408,7 +410,8 @@ def reference_state(addons):
     from tools.forever_world import check_cache
     from tools import talent_builds, forever_talent_identity
     checks = (talent_labels,talent_builds.rules,forever_talent_identity.talent_map,lambda: check_cache(LOCAL/'world-reference/forever-world.jsonl'),
-              lambda: companion_routes._areas(addons/'QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua'))
+              lambda: companion_routes._areas(addons/'QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua'),
+              lambda: companion_routes._dungeon_table(addons))
     state = bytearray()
     for check in checks:
         try:

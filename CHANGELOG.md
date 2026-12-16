@@ -1,5 +1,7 @@
 # Changelog
 
+- Gear hunts group dungeon drops at mapped outdoor entrances when direct stops are unavailable. Copy an entrance to TomTom or send the full hunt to Route book.
+
 - Today and Sim share outfit filters. The browser remembers activities, the known-source setting and skipped items per character across inventory refreshes.
 
 - Best spell outfit can restrict new items by activity. Gear trails keep the selected source types for direct item stops and craft suggestions.

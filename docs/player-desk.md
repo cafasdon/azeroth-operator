@@ -474,12 +474,12 @@ copies appear as shared leads. Withdraw gear and refresh the inventory
 to compare its actual stats in the bag search. No equipment changes
 or simulated DPS values carry over from a previous export.
 
-**Item hunt** in Routes groups missing targets by direct Guide source.
+**Item hunt** in Routes groups missing targets by direct Guide source or instance entrance.
 It uses the exact item ID and checks the name when a catalogue match
 exists. It skips known item level requirements above the saved character
 level. It also skips known friendly loot sources and enemies with a
 minimum level above yours. It can include unknown levels. A waypoint
-marks a possible vendor, gathering point or drop, with no promise of
+marks a possible vendor, gathering point, drop or outdoor entrance, with no promise of
 stock, drop chance, instance access or a safe journey.
 
 The route favours the saved map, then the same continent. It can combine
@@ -491,7 +491,7 @@ TomTom Paste. Check **No selected stop** for unresolved targets.
 
 Use **Mapped Guide leads** in Gear to filter the shortlist. In Sim,
 **One mapped item + bags** compares each selected catalogue item with a
-direct Guide waypoint against the best compatible bag swaps. This uses
+direct Guide waypoint or entrance against the best compatible bag swaps. This uses
 the saved level and ignores the separate route filters. The standard
 one-item search still includes hypothetical gear without a waypoint.
 Use **Track item** on a result to add it to the hunt. A missing catalogue
@@ -1384,6 +1384,15 @@ found in saved personal stock. Check shared bank stock and exact variants.
 The first mapped upgrade takes priority. A stop can cover later pieces too.
 Choose **Prefer nearby sources** to favour the current map. Vendor and
 stop filters apply only to this trip. The saved item hunt stays separate.
+
+For dungeon and raid drops without a direct stop, the hunt checks the
+catalogue zone ID and name against the pinned QuestieDB Forever entrance
+table. The item ID, name and level must pass the Guide checks. **Copy
+entrance** points to the outdoor approach. Check faction access, group
+requirements and lockouts. A pin does not locate the boss inside.
+The hunt groups drops at one entrance. **Avoid this stop** can reveal an
+alternate entrance. **Vendors only** omits entrances. The add-on waits for
+every listed item. Use **Next → Point** to move on after an incomplete run.
 
 Use **Copy hunt route** for the mapped pieces. Paste into **Route book**
 and choose **Load → Follow**. After you change effort or mark a piece
