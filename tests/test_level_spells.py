@@ -285,10 +285,21 @@ class WideSearchTests(unittest.TestCase):
               oneUpgrade(d,f,t,bags,targets,owned,mode==='pairs');
             const {trials}=wideSearch(d,f,t,bags,targets,mode);
             let n;do{n=trials.next()}while(!n.done);
-            return [summary(quick),summary(n.value.report),summary(owned),summary(n.value.owned)]
+            function joint(report,carried,stream){
+              const {state,trials}=jointSearch(d,f,t,report,carried,stream);
+              for(const _ of trials){}
+              return ['best','owned','equipped'].map(k=>{
+                const r=state[k];
+                return [r.dps,r.order.map(x=>x.id),ids(r.row)]
+              })
+            }
+            const full=n.value;
+            return [summary(quick),summary(full.report),summary(owned),summary(full.owned),
+              joint(quick,owned),joint(full.report,full.owned,(order,t)=>wideSearch(order,f,t,bags,targets,mode))]
           })
-        })()""",level_spells.profile(save(915))['spells'])
-        for quick,wide,owned,carried in result:
+        })()""",level_spells.profile(save(915,8045))['spells'])
+        for quick,wide,owned,carried,small,stream in result:
+            self.assertEqual(small,stream)
             self.assertEqual(quick,wide)
             self.assertEqual(owned,carried)
 
@@ -377,16 +388,17 @@ class JointSearchTests(unittest.TestCase):
           const options=[{ranks:{'Ancestral Knowledge':1,Concussion:1}}];
           const evaluate=build=>compareSpells(d.s,d.f,build,[[d.bag]]);
           const owned=evaluate(t);
-          function run(fail){
+          function run(fail,stream){
             const {state,trials}=jointBuildSearch(d.s,d.f,t,owned,owned,options,d.rules,build=>{
               const rows=evaluate(build);
               return fail?null:{owned:rows,report:rows}
-            });
+            },stream?(order,build)=>wideSearch(order,d.f,build,[d.bag],[],'bags'):null);
             for(const _ of trials){}
             return [state.best.index,state.equipped.index,state.best.dps,state.error]
           }
-          return [run(false),run(true)]
+          return [run(false),run(true),run(true,true)]
         })()""",payload)
+        self.assertEqual(result[0],result[2])
         self.assertEqual(result[0][:2],[-1,-1])
         self.assertAlmostEqual(result[0][2],74/3)
         self.assertIn('limit',result[1][3])

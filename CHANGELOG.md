@@ -1,5 +1,7 @@
 # Changelog
 
+- Full gear searches can now compare spell priorities and one-point talent changes across every eligible set. Select a winner to refresh the gear plan.
+
 - Sim can finish large gear comparisons in batches with fixed talents and spell priority. Full search checks eligible sets beyond the quick limit and supports cancellation.
 
 - Sim lets players lock equipment slots, skip individual bag copies and preview the search size before a gear comparison.

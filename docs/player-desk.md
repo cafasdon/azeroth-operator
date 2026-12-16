@@ -769,8 +769,12 @@ checks combinations in batches with the selected talents, spell priority
 and encounter settings. The search keeps the equipped baseline, best bag
 set, duration winners and top alternatives. For individual targets it
 keeps each target’s best compatible set. The pair board shows the five
-best distinct pairs. Spell order and talent optimisation together still
-need a smaller pool.
+best distinct pairs. After the full comparison, select **Search gear and spells** to
+try every supported priority across the same sets. Include one-point
+talent changes to compare each build. Sim checks mana again for each
+build. It reuses results for equivalent stats and active effects within
+a limited cache. The bar tracks sets per build. Select a winning priority
+to refresh the comparison and the bag plan.
 
 The bar tracks the current stage. The count covers all stages so far.
 Large inventories can take a long time. Keep the Sim tab open. **Stop

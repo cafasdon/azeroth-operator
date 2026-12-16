@@ -1046,7 +1046,7 @@ function wideSearch(priority,f,t,bags,gear,mode){
      if(!winner||order(row,winner)<0)winner=row
     }else top(report.rows,row,3)
    }
-   yield
+   yield row
   }
   yield* visit(0,{items:[],count:1,mana:0,power:0,mp5:0,intellect:0});
   return winner
@@ -1216,32 +1216,50 @@ function keepProfiles(profiles,rows){
   if(!old||swapOrder(row.set.items,old.set.items)<0)profiles.set(key,row)
  }
 }
-function jointSearch(spells,f,t,report,owned){
+function jointSearch(spells,f,t,report,owned,widePool=null){
  // A fixed-order loser can still win with another spell rank or priority.
+ const orders=[...spellOrders(spells)],stream=widePool?.(orders[0],t);
  const profiles=new Map();
- keepProfiles(profiles,[owned.current,...owned.rows]);
- keepProfiles(profiles,report.profiles?.values()||report.rows);
- const orders=[...spellOrders(spells)];
- const state={profiles:profiles.size,orders:orders.length,total:profiles.size*orders.length,done:0};
+ if(!stream){
+  keepProfiles(profiles,[owned.current,...owned.rows]);
+  keepProfiles(profiles,report.profiles?.values()||report.rows)
+ }
+ const state={profiles:profiles.size,orders:orders.length,done:0,
+  total:stream?report.count+report.skipped:profiles.size*orders.length};
  const better=(a,b)=>!b||a.dps>b.dps||a.dps===b.dps&&
   (swapOrder(a.row.set.items,b.row.set.items)||a.order.length-b.order.length)<0;
  function* trials(){
-  for(const row of profiles.values()){
-   const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
-   const ownedOnly=row.set.items.every(i=>i.bag!=null);
-   for(const order of orders){
-    const result={row,order,dps:fightScore(order,fight,t).dps};
-    if(better(result,state.best))state.best=result;
-    if(ownedOnly&&better(result,state.owned))state.owned=result;
-    if(!row.set.items.length&&better(result,state.equipped))state.equipped=result;
-    state.done++;
-    yield
+  // Cache only the priority. Equal stats can belong to different bag copies or targets.
+  const cache=new Map();
+  for(const row of stream?stream.trials:profiles.values()){
+   if(stream)state.scanned=stream.state.checked;
+   if(!row){yield;continue}
+   const key=[row.mana,row.power,row.mp5,row.trinketActive].join('/');
+   let pick=cache.get(key);
+   if(!pick){
+    const fight={...f,mana:row.mana,power:row.power,mp5:row.mp5,trinketActive:row.trinketActive};
+    for(const order of orders){
+     const dps=stream&&order===orders[0]?row.dps:fightScore(order,fight,t).dps;
+     if(!pick||dps>pick.dps||dps===pick.dps&&order.length<pick.order.length)pick={order,dps};
+     state.done++;
+     yield
+    }
+    if(stream){
+     if(cache.size>=4096)cache.clear();
+     cache.set(key,pick)
+    }
+   }else yield;
+   const result={row,...pick};
+   if(better(result,state.best))state.best=result;
+   if(row.set.items.every(i=>i.bag!=null)){
+    if(better(result,state.owned))state.owned=result;
+    if(!row.set.items.length&&better(result,state.equipped))state.equipped=result
    }
   }
  }
  return {state,trials:trials()}
 }
-function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild){
+function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild,widePool=null){
  // Reuse gear profiles only while the mana conversion is unchanged.
  const pools=new Map([[t.knowledge,{report,owned}]]);
  const builds=[{t,index:-1},...changes.map((change,index)=>({t:talentEffects(change.ranks,rules),index}))];
@@ -1249,15 +1267,16 @@ function jointBuildSearch(spells,f,t,report,owned,changes,rules,rebuild){
  function* trials(){
   for(const build of builds){
    const key=build.t.knowledge;
-   if(!pools.has(key))pools.set(key,rebuild(build.t));
-   const pool=pools.get(key);
+   if(!widePool&&!pools.has(key))pools.set(key,rebuild(build.t));
+   const pool=widePool?{report,owned}:pools.get(key);
    if(!pool?.owned||!pool.report||!!pool.report.pairLimit!==!!report.pairLimit){
     state.error='The gear search limit differs between builds. Narrow the gear pool and try again.';
     return
    }
-   const run=jointSearch(spells,f,build.t,pool.report,pool.owned);
+   const run=jointSearch(spells,f,build.t,pool.report,pool.owned,widePool);
    state.current=run.state;
-   for(const _ of run.trials){state.done++;yield}
+   const before=state.done;
+   for(const _ of run.trials){state.done=before+run.state.done;yield}
    for(const tier of ['equipped','owned','best']){
     const candidate={...run.state[tier],...build},old=state[tier];
     // Keep tied winners consistent with the visible owned and equipped cards.
@@ -1875,7 +1894,7 @@ function gearChecklist(){
    <p>${btn(checked.has(i)?'Undo collection':'Collected','trailItem'+i,left===i?'go':'')}</p></article>`
  }).join('')}</div></section>`
 }
-function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild){
+function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,widePool=null){
  const panel=box.querySelector('#joint'),start=panel.querySelector('button');
  const output=panel.querySelector('[data-results]');
  const toggle=panel.querySelector('[data-build-search]');
@@ -1885,7 +1904,7 @@ function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild){
   if(running){running=false;start.disabled=true;return}
   const options=toggle?.checked?changes:[];
   if(toggle)toggle.disabled=true;
-  const {state,trials}=jointBuildSearch(lab.spells,f,t,report,owned,options,lab.modifiers,rebuild);
+  const {state,trials}=jointBuildSearch(lab.spells,f,t,report,owned,options,lab.modifiers,rebuild,widePool);
   running=true;start.textContent='Stop search';
   output.innerHTML='<div class="bar"><i></i></div><small></small>';
   const progress=output.querySelector('i'),status=output.querySelector('small');
@@ -1896,9 +1915,9 @@ function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild){
     let complete=false;
     do{complete=trials.next().done}while(!complete&&performance.now()<until);
     if(!complete){
-     const {done,total}=state.current;
-     progress.style.width=100*(state.finished+done/total)/state.builds+'%';
-     status.textContent='Build '+(state.finished+1)+' of '+state.builds+' · '+done.toLocaleString()+' / '+total.toLocaleString()+' trials';
+     const {done,total,scanned}=state.current,completed=scanned??done;
+     progress.style.width=100*(state.finished+completed/total)/state.builds+'%';
+     status.textContent='Build '+(state.finished+1)+' of '+state.builds+' · '+completed.toLocaleString()+' / '+total.toLocaleString()+(widePool?' sets · '+state.done.toLocaleString()+' trials':' trials');
      setTimeout(advance,0);return
     }
    }
@@ -1917,8 +1936,8 @@ function bindJointSearch(box,lab,f,t,report,owned,changes,rebuild){
     <p>${r.row.set.items.map(x=>comparedItem(x)+(x.bag!=null?' · bag '+x.bag+', slot '+x.index:' #'+x.id)).join(' + ')||'Equipped'}</p>
     <p class="gold">${r.order.map(x=>esc(x.name)+' R'+x.rank).join(' → ')}</p>
     ${options.length?`<p class="mint">${r.index<0?'Saved build':esc(changeLabel(changes[r.index]))}</p>`:''}
-    <button type="button" data-build="${options.length?r.index:f.trial}" data-rotation="${r.order.map(x=>x.id).join(',')}">${options.length?'Use build and priority':'Use priority and compare sets'}</button></article>`;
-   output.innerHTML=`<p>${options.length?state.builds+' builds':state.saved.profiles.toLocaleString()+' stat profiles'} × ${state.saved.orders.toLocaleString()} priorities · ${state.done.toLocaleString()} trials</p>
+    <button type="button" ${widePool?"data-repeat-wide":""} data-build="${options.length?r.index:f.trial}" data-rotation="${r.order.map(x=>x.id).join(',')}">${options.length?'Use build and priority':'Use priority and compare sets'}</button></article>`;
+   output.innerHTML=`<p>${options.length?state.builds+' builds':widePool?state.saved.scanned.toLocaleString()+' sets checked':state.saved.profiles.toLocaleString()+' stat profiles'} × ${state.saved.orders.toLocaleString()} priorities · ${state.done.toLocaleString()} trials</p>
     ${options.length?`<p>Best with saved talents · ${fmt(state.saved.best.dps)} DPS. Best with all tested builds · ${fmt(best.dps)} DPS (${difference(best.dps-state.saved.best.dps)}).</p>
     ${bar(best.dps?100*state.saved.best.dps/best.dps:0,'#66a9de')}${bar(best.dps?100:0,'#eab643')}
     <small>Blue · saved talents. Gold · best tested build. Both optimise gear and priority. Check omitted effects before a respec.</small>`:''}
@@ -2066,11 +2085,12 @@ function runSpells(form){
  const evaluatePool=(t,owned)=>jewellery||rewards?oneUpgrade(priority,f,t,bags,jewellery||rewards.groups,owned,!!jewellery):pool==='bags'?owned:pool==='craft'?oneUpgrade(priority,f,t,bags,lab.crafted,owned):
   (pool==='single'||mapped)?oneUpgrade(priority,f,t,bags,mapped||selected,owned):compareSpells(priority,f,t,poolGroups(bags,watched||selected));
  const report=owned&&evaluatePool(t,owned);
- const startWide=()=>{
+ const widePool=(order,talents)=>{
   const mode=jewellery?'pairs':pool==='bags'?'bags':watched||pool==='all'?'all':'single';
   const gear=jewellery||rewards?.groups||watched||mapped||(pool==='craft'?lab.crafted:selected);
-  runWide(box,wideSearch(priority,f,t,bags,gear,mode),present)
+  return wideSearch(order,f,talents,bags,gear,mode)
  };
+ const startWide=()=>runWide(box,widePool(priority,t),present);
  const rebuild=talents=>{
   const owned=compareSpells(priority,f,talents,poolGroups(bags,[]));
   return {owned,report:owned&&evaluatePool(talents,owned)}
@@ -2110,11 +2130,12 @@ function runSpells(form){
  ${jewellery?`<p class="gold">Level ${L} · ${new Set(jewellery.flatMap(g=>g.options.map(x=>x.id))).size} catalogue items with sources · each placement tested separately. Check availability and saved bag copies before travel. Only supported caster stats and selected trinket effects count.</p>`:''}
  ${rewards?`<p class="gold">Quest #${rewards.id} · ${new Set(rewards.groups.map(g=>g.options[0].choice)).size} of ${rewards.count} item choices · ${rewards.groups.length} slot comparisons. Each test uses one reward and compatible bag slots. Check class, armour and unique restrictions in game. Base stats plus selected trinket effects. Procs and set effects are excluded.</p>`:''}
  ${talentAdvice(trial)}
- ${wide?`<p class="gold">Full gear search complete · fixed talents and spell priority. Narrow the selection for a joint search across spell orders.</p>`:`<section id="joint"><h3>Optimise gear and spells together</h3>
+ ${wide?`<p class="gold">Full gear search complete. Testing all spell priorities can take much longer. Choose a priority below to refresh the gear plan.</p>`:''}
+ <section id="joint"><h3>Optimise gear and spells together</h3>
  <p>Test every valid stat profile in this comparison with every order of up to three different supported spells, including lower ranks. Buffs and fight settings stay fixed.</p>
  ${f.trial===-1&&changes.length?`<label><input type="checkbox" data-build-search> Include ${changes.length} one-point talent changes</label>
  <p>Compare each with the saved build. Only supported spell effects count. Healing and defence can suffer. Larger searches take longer.</p>`:'<p>Uses the selected talent setup.</p>'}
- <button class="go" type="button">Search gear and spells</button><div data-results></div></section>`}
+ <button class="go" type="button">Search gear and spells</button><div data-results></div></section>
  <h3>Selected priority</h3>
  ${best.set.items.length?'<button type="button" data-track-fixed>Track this set in Routes</button>':''}
  ${chain?pullPanel(chain,best,current,priority,f,t):durationPanel(f,report,owned)}
@@ -2133,7 +2154,7 @@ function runSpells(form){
  trackGear(box.querySelector('[data-track-fixed]'),best,priority,f,t);
  for(const button of box.querySelectorAll('[data-pair]'))trackGear(button,report.pairs[button.dataset.pair],priority,f,t);
  bindTalentAdvice(box,priority,f);
- if(!wide)bindJointSearch(box,lab,f,t,report,owned,changes,rebuild);
+ bindJointSearch(box,lab,f,t,report,owned,changes,rebuild,wide?widePool:null);
  if(report.pairLimit)box.querySelector('[data-wide]').onclick=startWide
  }
 }
@@ -2192,6 +2213,7 @@ document.addEventListener('click',e=>{
  if(rotation.dataset.build!=null)form.elements.namedItem('trial').value=rotation.dataset.build;
  for(let i=0;i<3;i++)form.elements.namedItem('pick'+i).value=ids[i]||'';
  form.requestSubmit();
+ if(rotation.hasAttribute('data-repeat-wide'))$('spellResult').querySelector('[data-wide]')?.click();
  $('spellResult').scrollIntoView({block:'start'});
 });
 document.addEventListener('click',e=>{
