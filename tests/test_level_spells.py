@@ -835,6 +835,26 @@ class RecordedPlanTests(unittest.TestCase):
 
 
 class PullTests(unittest.TestCase):
+    def test_rest_frontier_preserves_recorded_plan_and_shortest_ties(self):
+        spells=level_spells.profile(save(915))['spells']
+        f=dict(mana=60,restMana=20,mp5=0,power=0,distance=0,buff=0,
+               vulnerability=0,crit=0,miss=0,gap=15,
+               mix=[dict(seconds=3,count=1,gap=1,number=1),
+                    dict(seconds=3,count=1,gap=0,number=2)])
+        result=js('castSequence','spellTalents',"""(()=>{
+            const rows=Array.from({length:301},(_,gap)=>restTrial(d.spells,d.f,{},gap));
+            return [rows,restLeaders(rows.reverse()),d.f]
+        })()""",dict(spells=spells,f=f))
+        rows,leaders,original=result
+        self.assertEqual(original,f)
+        for row in rows:
+            gap=row['gap']
+            self.assertEqual(row['elapsed'],6+gap)
+            self.assertEqual(row['empty'],int(gap<3))
+            self.assertEqual(row['rate'],(74 if gap<3 else 148)/(6+gap))
+        self.assertEqual(leaders['pace']['gap'],3)
+        self.assertEqual(leaders['damage']['gap'],3)
+
     def test_recovery_only_between_pulls_and_capped(self):
         empty=chain()
         self.assertEqual(empty['damage'],74)

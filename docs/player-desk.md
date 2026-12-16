@@ -871,6 +871,15 @@ sets, so the ranking is the same. Open each pull to inspect the top
 set's casts on the shared clock. The blue and green bars show mana at
 the start and end of that pull.
 
+**Compare rest times** replays the sequence with each fixed break from 0 to 300 seconds in whole seconds.
+The gold line shows damage per elapsed second for the current top set. The blue dot marks the highest rate.
+The fastest pace and the most damage can occur at different rests. Ties favour the shortest break.
+A pull without a cast can also result from movement, range or a cooldown.
+
+The preview holds gear fixed. **Retest gear** ranks the selected gear pool again at that break.
+For recorded pulls this switches to fixed rests and keeps the recorded durations. A different set can win.
+An estimated or fractional schedule can beat every fixed whole-second option.
+
 ### Compare gear across recorded pulls
 
 Select **Azeroth → Record fights** before combat. After combat, capture
