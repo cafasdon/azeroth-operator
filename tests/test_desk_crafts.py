@@ -299,6 +299,21 @@ class SupplyRouteTests(unittest.TestCase):
         })()""",{})
         self.assertEqual(result,[[[1,'Loot from'],[2,'Buy from']],[3,4]])
 
+    def test_mapped_outfit_keeps_bags_and_matches_source_and_level(self):
+        result=js('supplyRoute','supplyPanel',"""(()=>{
+          const spot=['Forest',1,10,15,'pin'];
+          const guide={records:{n1:{spot,minLevel:27},n2:{spot,skipLoot:true},
+            i1:{name:'Mantle',links:{'Loot from':['n1','n2']}},
+            i2:{name:'Pads'},i3:{name:'Ring',links:{'Buy from':['n1']}}},
+            entrances:{d209_0:{area:209,name:'Keep',spot}}};
+          const items=[{id:1,name:'Mantle'},{id:2,name:'Pads',sources:[
+            {kind:'drop',zone:'Keep',detail:{zoneId:209}}]},
+            {id:3,name:'Ring',sourceKinds:['drop']},{id:4,bag:0}];
+          return [[22],[27],[22,[{id:1}]]].map(([level,bank])=>
+            mappedOutfitStock(items,guide,level,bank).map(x=>x.id))
+        })()""",{})
+        self.assertEqual(result,[[2,4],[1,2,4],[1,2,4]])
+
     def test_item_hunt_exact_variant_level_and_alternate_stops(self):
         def point(name,**kw):
             return dict(name=name,spot=['Home',1,10,10,name],**kw)

@@ -249,6 +249,14 @@ Routes limits direct gear stops to the selected source types for each piece.
 Guide pages, separate tracked targets and ingredient routes remain independent.
 A listed source does not guarantee a mapped stop, access or stock.
 
+Select **Mapped upgrades only** in Today or Sim to require a Guide stop
+for each item to hunt. This saved filter accepts dungeon entrances. It keeps
+bag swaps eligible. Personal bank matches need no stop but use catalogue
+stats and still count towards the item limit. Shared stock stays on the hunt. When a result has missing stops, **Find a mapped outfit**
+saves this filter and reruns the fight with the same maximum number of new
+items. Compare the DPS difference and the replacements before you travel.
+Clear the filter to include unmapped choices again.
+
 ### Replace an unavailable upgrade
 
 Select **Skip item** on a catalogue piece in **Best spell outfit** or in a

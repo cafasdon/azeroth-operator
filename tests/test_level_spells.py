@@ -325,7 +325,7 @@ class ArmourySimTests(unittest.TestCase):
           globalThis.activityNames={crafted:'Crafting',soldBy:'Vendors'};
           const valid={known:false,excluded:['soldBy'],skipped:[99,101]};
           const read=x=>readOutfitFilters(JSON.stringify({...valid,...x}));
-          const bad=[{known:0},{excluded:['constructor']},{excluded:['soldBy','soldBy']},
+          const bad=[{known:0},{mapped:'yes'},{mapped:null},{excluded:['constructor']},{excluded:['soldBy','soldBy']},
              {excluded:['other']},{skipped:[0]},{skipped:[3,3]},{skipped:[2**32]},
              {skipped:['5']},{skipped:[1.5]},{skipped:Array.from({length:2049},(_,i)=>i+1)}];
           return [readOutfitFilters(null),read({}),bad.every(x=>read(x)===null),
@@ -342,14 +342,22 @@ class ArmourySimTests(unittest.TestCase):
           globalThis.data={lab:{jewellery:[{options:[{id:2,name:'New name'}]}]}};
           globalThis.outfitSave={key:'owner'};
           globalThis.localStorage={getItem:key=>key==='owner'?
-            JSON.stringify({known:true,excluded:['drop'],skipped:[2,3]}):null};
+            JSON.stringify({known:true,mapped:true,excluded:['drop'],skipped:[2,3]}):null};
           loadOutfitFilters();
-          const first=[[...armSkipped],[...excludedActivities]];
+          const first=[[...armSkipped],[...excludedActivities],outfitSave.mapped];
           outfitSave.key='other';
           loadOutfitFilters();
-          return [first,armSkipped.size,excludedActivities.size]
+          return [first,armSkipped.size,excludedActivities.size,outfitSave.mapped]
         })()""",{})
-        self.assertEqual(result,[[[[2,'New name'],[3,'Item']],['drop']],0,0])
+        self.assertEqual(result,[[[[2,'New name'],[3,'Item']],['drop'],True],0,0,False])
+
+    def test_outfit_changes_include_new_slots_restored_slots_and_bag_variants(self):
+        rows=js('outfitChanges','manaLimits',"""(()=>{
+          const keep={id:1,slot:5},bag={id:3,slot:6,bag:0,index:1};
+          return outfitChanges([keep,bag,{slot:3,id:2}],[keep,{...bag,index:2},{slot:11,id:4}])
+            .map(x=>[x.slot,x.old?.id,x.next?.id])
+        })()""",{})
+        self.assertEqual(rows,[[6,3,3],[3,2,None],[11,None,4]])
 
     def test_vendor_requirements_are_not_alternative_acquisition_routes(self):
         rows=js('castSequence','spellTalents',"""(()=>{

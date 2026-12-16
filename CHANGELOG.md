@@ -1,5 +1,7 @@
 # Changelog
 
+- Best spell outfit can replace unmapped upgrades with a new simulated set. Compare DPS and gear changes under the same item limit, then plan the stops in Routes.
+
 - Quest comparisons flag choices the game says you cannot use. These items no longer receive a score or enter desktop reward comparisons.
 
 - Gear hunts group dungeon drops at mapped outdoor entrances when direct stops are unavailable. Copy an entrance to TomTom or send the full hunt to Route book.

@@ -1452,6 +1452,14 @@ function outfitStock(targets,bags,stock,sourced,heldQuests=[],skipped=new Set(),
  }
  return items
 }
+function outfitChanges(before,after){
+ const slots=new Set([...before,...after].map(x=>x.slot));
+ return [...slots].flatMap(slot=>{
+  const old=before.find(x=>x.slot===slot),next=after.find(x=>x.slot===slot);
+  if(next?.id===old?.id&&next?.bag===old?.bag&&next?.index===old?.index)return [];
+  return [{slot,old,next}]
+ })
+}
 function manaLimits(sets){
  return [...new Set(sets.map(s=>s.items.filter(x=>x.bag==null).length))].sort((a,b)=>a-b)
 }
@@ -3021,13 +3029,13 @@ let armFocus=null,armBagsOnly=false;
 const armSkipped=new Map();
 const excludedActivities=new Set();
 const activityNames={drop:'Drops',soldBy:'Vendors',crafted:'Crafting',quest:'Quests',pvp:'PvP',rep:'Reputation'};
-const outfitSave={key:inventory.scope?'azeroth.outfits.v1.'+inventory.scope:null,known:true,raw:null,error:'',conflict:false};
+const outfitSave={key:inventory.scope?'azeroth.outfits.v1.'+inventory.scope:null,known:true,mapped:false,raw:null,error:'',conflict:false};
 function readOutfitFilters(raw){
  if(raw===null)return {known:true,excluded:[],skipped:[]};
  if(typeof raw!=='string'||raw.length>32768)return null;
  let value;
  try{value=JSON.parse(raw)}catch{return null}
- if(typeof value?.known!=='boolean'||!Array.isArray(value.excluded)||!Array.isArray(value.skipped)||
+ if(typeof value?.known!=='boolean'||(Object.hasOwn(value,'mapped')&&typeof value.mapped!=='boolean')||!Array.isArray(value.excluded)||!Array.isArray(value.skipped)||
     !value.excluded.every(k=>typeof k==='string'&&Object.hasOwn(activityNames,k))||
     value.skipped.length>2048||!value.skipped.every(id=>Number.isInteger(id)&&id>0&&id<=4294967295)||
     new Set(value.excluded).size!==value.excluded.length||new Set(value.skipped).size!==value.skipped.length)return null;
@@ -3040,7 +3048,7 @@ function loadOutfitFilters(){
  try{raw=localStorage.getItem(state.key)}catch{state.error='Browser storage unavailable.';return}
  const value=readOutfitFilters(raw);
  if(!value){state.error='Cannot read saved filters.';state.conflict=true;return}
- Object.assign(state,{known:value.known,raw,error:'',conflict:false});
+ Object.assign(state,{known:value.known,mapped:value.mapped===true,raw,error:'',conflict:false});
  excludedActivities.clear();
  for(const kind of value.excluded)excludedActivities.add(kind);
  armSkipped.clear();
@@ -3057,8 +3065,8 @@ function outfitFilterConflict(){
 function saveOutfitFilters(replace=false){
  const state=outfitSave;
  if(!state.key||state.conflict&&!replace)return;
- const raw=state.known&&!excludedActivities.size&&!armSkipped.size?null:
-  JSON.stringify({known:state.known,excluded:[...excludedActivities],skipped:[...armSkipped.keys()]});
+ const raw=state.known&&!state.mapped&&!excludedActivities.size&&!armSkipped.size?null:
+  JSON.stringify({known:state.known,mapped:state.mapped,excluded:[...excludedActivities],skipped:[...armSkipped.keys()]});
  if(!readOutfitFilters(raw)){state.error='Too many skipped items.';return}
  try{
   if(!replace&&localStorage.getItem(state.key)!==state.raw){
@@ -3073,7 +3081,7 @@ function outfitFilterStatus(){
  const {known,key,error,conflict}=outfitSave;
  const parts=[...excludedActivities].map(k=>activityNames[k]);
  const summary=[parts.length?'Excluded · '+parts.join(' / '):'',armSkipped.size?'Skipped items · '+armSkipped.size:'',
-  known?'':'Includes unknown sources'].filter(Boolean).join(' · ');
+  outfitSave.mapped?'Mapped upgrades only':'',known?'':'Includes unknown sources'].filter(Boolean).join(' · ');
  const warning=error||(!key?'Character key unavailable.':'');
  return `<small>${warning?'Session only · '+warning:summary?'Saved in this browser · '+summary:'Default outfit filters'}</small>
  ${warning&&summary?`<p>${summary}</p>`:''}
@@ -3087,9 +3095,12 @@ function outfitRestoreButtons(){
 function outfitPreferenceInputs(panel,refresh){
  const source=panel.querySelector('[data-source-only]');
  source.checked=outfitSave.known;
+ const mapped=panel.querySelector('[data-mapped-only]');
+ mapped.checked=outfitSave.mapped;
  panel.addEventListener('change',e=>{
   const el=e.target;
   if(el===source)outfitSave.known=el.checked;
+  else if(el===mapped)outfitSave.mapped=el.checked;
   else if(el.hasAttribute('data-activity')){
    if(el.checked)excludedActivities.delete(el.dataset.activity);
    else excludedActivities.add(el.dataset.activity)
@@ -3126,6 +3137,8 @@ function outfitActivities(targets,quick=false){
  <summary>${quick?'Outfit filters':'Choose activities for new gear'}</summary>
  <p>Keep any source you can use. Excluding PvP or reputation also removes items tagged with that requirement. Counts include all listed items before exclusions. Your bag copies stay eligible.</p>
  <div class="tools">${rows.join('')}</div>
+ <label><input type="checkbox" data-mapped-only> Mapped upgrades only</label>
+ <small>Items to hunt need a Guide waypoint or dungeon entrance. Check access and drop rates in game.</small>
  ${quick?`<label><input type="checkbox" data-source-only> Known catalogue sources only</label>
  <div data-skipped>${outfitRestoreButtons()}</div>`:''}
  <small>Applies to Best spell outfit for this character. Guide pages and ingredient routes can show other sources.</small></details>
@@ -3603,7 +3616,9 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
  const bagsOnly=panel.querySelector('[data-bags-only]');
- const activities=panel.querySelectorAll('[data-activity]');
+ const mapped=panel.querySelector('[data-mapped-only]');
+ const activities=panel.querySelectorAll('[data-activity],[data-mapped-only]');
+ let comparison=null;
  function activityState(){
   for(const el of activities)el.disabled=bagsOnly.checked||!!active;
   panel.querySelector('[data-activity-note]').textContent=bagsOnly.checked?'Bags only · activities ignored':'';
@@ -3622,11 +3637,14 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   if(bagsOnly.checked&&!bags.length){
    output.textContent='No eligible bag swaps. Check the saved inventory, slot locks and skipped copies.';return
   }
-  const items=outfitStock(bagsOnly.checked?[]:targets,bags,inventory,source.checked,data.lab.heldQuests,armSkipped,excludedActivities);
+  const stock=outfitStock(bagsOnly.checked?[]:targets,bags,inventory,source.checked,data.lab.heldQuests,armSkipped,excludedActivities);
+  const items=mapped.checked?mappedOutfitStock(stock,library,L,inventory.character_bank):stock;
+  const reference=comparison;
+  comparison=null;
   const required=pin?.checked?selected:null;
   prefs.pinned=required?.id;
   if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
-   output.textContent='Selected item unavailable. Restore skipped items or check sources, bag exclusions and shared quest rewards.';return
+   output.textContent='Selected item unavailable. Check mapped upgrades, skipped items, sources, bag exclusions and shared quest rewards.';return
   }
   const profiles=[];
   const cap=Number(panel.dataset.retestLimit??Infinity);
@@ -3641,7 +3659,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    const until=performance.now()+12;
    do{
     const step=job.next();
-    if(step.done){reset();show(step.value,profiles,cap);return}
+    if(step.done){reset();show(step.value,profiles,cap,reference);return}
     if(performance.now()>=until){
      const {index,total,profiles}=step.value;
      output.textContent=(index===total?'Simulated profiles · ':'Slot '+(index+1)+' / '+total+' · profiles · ')+fmt(profiles);
@@ -3652,7 +3670,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   setTimeout(advance,0)
  };
  for(const input of panel.querySelectorAll('input'))input.onchange=()=>{output.textContent='Selection changed. Search again.'};
- function show({best,valid,invalid,profiles,error,budgets},sets,cap){
+ function show({best,valid,invalid,profiles,error,budgets},sets,cap,reference){
   if(error||!best){output.textContent=error||'No valid outfit for these settings.';return}
   if(!(best.dps>0)){
    output.textContent='No outfit dealt damage in this simulation. Check the fight duration, spell ranks, range and mana in Sim. A recorded fight can start after a cast begins.';return
@@ -3674,8 +3692,18 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    const {row:best,cost}=budgets[index],items=best.set.items;
    buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.classList.toggle('on',i===index)});
    const plan=!cost&&items.length&&best.dps>current.dps?acquisitionOrder(items,priority,f,t):null;
+   const hunt=gearHuntItems(items.map((item,index)=>({item,index})),inventory);
+   const route=itemRoute(hunt,library,L);
+   const pinnedMissing=route.unmapped.some(x=>x.id===prefs.pinned);
+   const swaps=reference&&index===i?outfitChanges(reference.items,items).map(({slot,old,next})=>
+    esc(names[slot])+' · '+(old?esc(old.name):'Equipped')+' → '+(next?esc(next.name):'Keep equipped')):[];
    choice.innerHTML=`<div class="pair"><b>${items.length-cost} from bags · ${cost} new</b><b class="${best.dps>current.dps?'mint':'gold'}">${fmt(best.dps)} DPS (${difference(best.dps-current.dps)})</b></div>${bar(100*best.dps/peak,'var(--sky)')}
   <p>${difference(best.mana-current.mana)} mana · ${difference(best.power-current.power)} spell power · ${difference(best.mp5-current.mp5)} MP5</p>
+  ${reference&&index===i?`<p class="gold">Previous outfit · ${fmt(reference.dps)} DPS · ${difference(best.dps-reference.dps)} DPS with mapped upgrades · up to ${reference.cost} new items</p><small>${swaps.join('<br>')}</small>`:''}
+  ${hunt.length?`<p>${hunt.length-route.unmapped.length} of ${hunt.length} new items mapped</p>`:''}
+  ${cost>hunt.length?'<p>Personal stock found · check the bank and confirm item stats. Catalogue estimates count towards the item limit.</p>':''}
+  ${route.unmapped.map(x=>`<p class="gold">${esc(x.name)} · ${esc(x.reason)}</p>`).join('')}
+  ${pinnedMissing?'<p>Clear Include for the selected item to search for a mapped alternative.</p>':route.unmapped.length&&!mapped.checked?'<button type="button" data-map-retest>Find a mapped outfit</button>':''}
   ${items.length?'<button type="button" data-outfit-track>Plan outfit in Routes</button>':'<p>Keep your equipped gear for this fight.</p>'}
   ${plan?bagHandoff({set:{items:plan.steps.map(s=>s.item)}},data.lab.review,'Review these bag swaps in order',true):''}
   ${plan?.steps.some(s=>s.gain<0)?'<p class="gold">A swap temporarily lowers DPS. Review the whole sequence first.</p>':''}
@@ -3683,6 +3711,14 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    if(x.bag!=null)return plan?'':`<div><b>${names[x.slot]} · ${esc(x.name)}</b> · bag ${x.bag}, slot ${x.index}</div>`;
    return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${outfitSourceText(x)}</small></span><span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)} ${skipTargetButton(x,prefs.pinned)}</span></div>`
   }).join('')}</div>`;
+   const retry=choice.querySelector('[data-map-retest]');
+   if(retry)retry.onclick=()=>{
+    mapped.checked=true;
+    mapped.dispatchEvent(new Event('change',{bubbles:true}));
+    comparison={dps:best.dps,cost,items};
+    panel.dataset.retestLimit=cost;
+    start.click()
+   };
    trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
    bindOutfitRange(choice,priority,f,t,sets,cost,true,prefs);
    bindOutfitRange(choice,priority,f,t,sets,cost,false);
@@ -5000,7 +5036,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   const item={id:m.id,name:m.name,need,goal:m.total-m.made+(m.reserved||0)};
   remaining.set(m.id,item);
   const saved=shops[m.id];
-  let avoided=false,minLevel=Infinity,eligible=false;
+  let avoided=false,minLevel=Infinity,eligible=false,restricted=false;
   if(saved){
    const {spot,at}=saved,key='shop_'+spot.slice(1,4).join('_');
    if(skip.has(key))avoided=true;
@@ -5018,7 +5054,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
     const r=guide.records[key];
     if(!r?.spot?.[4])continue;
     if(method==='Buy from'&&r.skipVendor)continue;
-    if(method==='Loot from'&&r.skipLoot)continue;
+    if(method==='Loot from'&&r.skipLoot){restricted=true;continue}
     if(method==='Loot from'&&r.minLevel>level){minLevel=Math.min(minLevel,r.minLevel);continue}
     if(skip.has(key)){avoided=true;continue}
     eligible=true;
@@ -5038,7 +5074,7 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
   if(!eligible)item.reason=avoided?'Stop avoided · reset the route to restore it':
    vendorsOnly?(m.sourceKinds?'No mapped vendor · check selected sources':'No mapped vendor · include gathering and loot'):
    Number.isFinite(minLevel)?'Lowest mapped loot source is level '+minLevel+' · check other sources':
-   'No eligible map pin · check sources'
+   restricted?'No eligible map pin · check faction restrictions':'No eligible map pin · check sources'
  }
  // Prefer the current map, then the same continent. Only compare distances on one map.
  let map=guide.here,point=guide.origin;
@@ -5066,6 +5102,10 @@ function supplyRoute(stock,guide,level,skip=new Set(),collected=new Set(),vendor
  }
  for(const item of remaining.values())item.reason??='64-stop limit · check off earlier stops';
  return {steps,unmapped:[...remaining.values()],unknown}
+}
+function mappedOutfitStock(stock,guide,level,bank){
+ const banked=new Set((bank||[]).map(x=>x.id));
+ return stock.filter(x=>x.bag!=null||banked.has(x.id)||itemRoute([x],guide,level).steps.length)
 }
 // A mapped lead needs the same item ID and, when supplied, the same name.
 function itemRoute(items,guide,level,skip=new Set(),vendors=false,inOrder=false){
