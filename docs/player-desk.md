@@ -44,7 +44,23 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
 
 ## Follow stops in order
 
-Choose **Copy ordered route** on a turn-in trail, objective trail, item
+For turn-ins and objectives, choose **Copy quest route**. In Forever
+0.76 or later, paste it into **Azeroth → Route book** and select **Load**
+then **Follow**. The add-on sends the current stop to TomTom. It waits
+for every quest at a shared contact to be handed in. Load the route
+before the first hand-in. Earlier hand-ins are unknown.
+
+For objectives, the add-on waits for all counters of the same type in
+each linked quest. A quest with two item counters can need visits to
+two places before either stop clears. Use **Next** and **Follow** to
+move on manually. Missing or mismatched counters cannot advance a stop.
+
+The launcher shows the active stop even when the menu is closed.
+**Pause**, **Back** and **Next** stop automatic updates. Combat delays
+updates until combat ends. The arrow can stay on a corpse marker. The
+add-on never moves your character or turns in quests.
+
+For manual directions choose **Copy ordered route** on a turn-in trail, objective trail, item
 hunt, quest supply route or craft supply route. The code includes up to
 64 stops in display order. Checked stops stay out of the copy.
 

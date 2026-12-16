@@ -19,7 +19,7 @@ class RouteBookTests(unittest.TestCase):
         rows = [[], [valid]*65] + [[valid, dict(valid, **patch)] for patch in
             (dict(ui_map_id=0), dict(ui_map_id=1000000), dict(x_percent=-1),
              dict(y_percent=None), dict(y_percent=101), dict(x_percent='5'))]
-        self.assertEqual(js('routeBookCode','routeBook(', 'd.map(routeBookCode)', rows), ['']*len(rows))
+        self.assertEqual(js('routeBookCode','routeBook(', 'd.map(steps=>routeBookCode(steps))', rows), ['']*len(rows))
 
     def test_desktop_to_packaged_lua(self):
         steps = [
@@ -29,14 +29,21 @@ class RouteBookTests(unittest.TestCase):
                  items=[dict(name='Silk',need=3,method='Buy from'),dict(name='Oil')]),
         ] + [dict(name='X'*100,spot=['Zone',999999,100,100,'ignored'])]*62
         code = js('routeBookCode','routeBook(', 'routeBookCode(d)', steps)
+        quest = dict(ui_map_id=84,x_percent=1,y_percent=2,label='Trail')
+        routes = js('routeBookCode','routeBook(', '''[
+            routeBookCode([d.a],"objective"),routeBookCode([d.b],"turnin")
+        ]''',dict(a=dict(quest,quests=[dict(id=21,category='item',categoryCount=2),
+                                      dict(id=21,category='monster',categoryCount=1)]),
+                  b=dict(quest,quests=[dict(id=3),dict(id=4)])))
         lua = ordinary(ROOT/'local-data/world-reference/pinned-source/tools/lua-binary/lua.exe')
         pin = json.loads((ROOT/'clients/forever/world.lock.json').read_bytes())
         self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
         with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
             stage = Path(folder)
-            adapter = render_entries('forever','live',16001,'0.75.0-dev')['Adapter.lua']
+            adapter = render_entries('forever','live',16001,'0.76.0-dev')['Adapter.lua']
             (stage/'Adapter.lua').write_bytes(adapter)
             (stage/'route.txt').write_bytes(code.encode('ascii'))
+            (stage/'quest.txt').write_bytes(('\n'.join(routes)).encode('ascii'))
             (stage/'test.lua').write_text('''
 local AO={}
 assert(loadfile("Adapter.lua"))("AzerothOperator",AO)
@@ -47,6 +54,11 @@ assert(rows[1].label=="Dal Bloodclaw / Dal Bloodclaw's Skull")
 assert(rows[2].map==84 and rows[2].label=="Buy - Elodie / 3x Silk +1")
 assert(rows[64].x==1 and rows[64].y==1 and #rows[64].label==60)
 assert(not AO.ParseRouteBook(code:sub(1,-2)))
+local quests=assert(io.open("quest.txt","r"))
+local a=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
+local b=assert(AO.ParseRouteBook(quests:read("*l")))[1].checks
+assert(#a==2 and a[1].kind=="item" and a[1].count==2 and a[2].kind=="monster" and a[2].id==21)
+assert(#b==2 and b[1].kind==nil and b[1].id==3 and b[2].id==4)
 ''',encoding='ascii')
             result = subprocess.run([str(lua),'test.lua'],cwd=stage,timeout=10,
                                     env={'SystemRoot':os.environ['SystemRoot']},capture_output=True)

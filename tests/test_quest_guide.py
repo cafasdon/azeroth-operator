@@ -29,6 +29,7 @@ class Journal(unittest.TestCase):
         self.quest.update(ready_for_turn_in=False)
         step, = route()
         self.assertEqual(step['quests'][0]['remaining'],1)
+        self.assertEqual(step['quests'][0]['categoryCount'],1)
         self.assertIn('/tway #44',step['command'])
         counter.update(fulfilled=3)
         self.assertFalse(route())
@@ -55,6 +56,8 @@ class Journal(unittest.TestCase):
         self.assertEqual(len(self.read()[1]),1)
         step,=itinerary(self.snapshot,*self.read())['steps']
         self.assertEqual(len(step['quests']),2)
+        self.assertEqual([(q['category'], q['categoryCount']) for q in step['quests']],
+                         [('item', 2), ('item', 2)])
         self.assertIsNone(step['quests'][0]['remaining'])
 
     def test_alternative_mobs_are_one_stop(self):
@@ -64,6 +67,8 @@ class Journal(unittest.TestCase):
         step,=itinerary(self.snapshot,*self.read())['steps']
         self.assertEqual(step['label'],'Boar')
         self.assertEqual(step['quests'][0]['target'],'Bear or Boar')
+        self.assertEqual(step['quests'][0]['category'],'monster')
+        self.assertEqual(step['quests'][0]['categoryCount'],1)
 
     def test_open_target_precedes_completed_pins_and_export_fits(self):
         quests=self.snapshot['sections']['quests']

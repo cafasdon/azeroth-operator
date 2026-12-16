@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.76.0-dev can follow quest routes in TomTom. It advances after confirmed hand-ins or completed objective groups and waits through combat.
+
 - Forever 0.75.0-dev adds Route book. Copy an ordered quest, item or supply route from the desktop, preview each stop and point TomTom at the selected one.
 
 - Routes can prepare immediate bag upgrades from a simulated gear trail. Each valid single-item comparison now has its own route.

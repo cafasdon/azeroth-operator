@@ -537,7 +537,7 @@ if AO.family == "forever" then
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
         if planRow then planRow(-394-guideSpace) end
-        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88) end
+        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,launcher) end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"

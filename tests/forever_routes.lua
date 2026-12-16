@@ -73,4 +73,78 @@ do
     assert(planInput:GetText()=="" and not point.enabled and not forward.enabled and not back.enabled)
     hide:click()
     assert(AzerothOperatorExport==old and #pins==3 and arrows==2)
+    local follow,progress=buttons[23],labels[n+9]
+    assert(follow.text=="Follow" and not follow.enabled)
+    for _,bad in ipairs({"T0","T4294967296","T1+","T1+T1","I2:1+T1","M2:65","I2:0",
+        "I2:1+I2:2","T1:2","I2","T1++T2","T1;2,3,4,M2:1"}) do
+        assert(not parse("AR2;1;2,3,4,"..bad..",A;END"),bad)
+    end
+    assert(not parse("AR2;2;1,2,3,M5:2,A;1,2,3,M5:1,B;END"))
+    local sent={}
+    TomTom.AddWaypoint=function(_,map) return {map=map} end
+    TomTom.SetCrazyArrow=function(_,uid) sent[#sent+1]=uid.map end
+    start:click()
+    planInput:SetText("AR2;3;11,1,2,T1+T2,First;22,3,4,T3,Second;33,5,6,T4,Third;END")
+    load:click()
+    assert(follow.enabled and #sent==0)
+    follow:click()
+    assert(#sent==1 and sent[1]==11 and follow.text=="Pause" and progress.text=="Route 1/3")
+    hide:click()
+    local function turn(id) events.QUEST_TURNED_IN(nil,"QUEST_TURNED_IN",id) end
+    turn(42); turn(1); turn(1)
+    assert(#sent==1)
+    combat=true
+    turn(2); fire("QUEST_LOG_UPDATE")
+    assert(#sent==1)
+    combat=false
+    fire("PLAYER_REGEN_ENABLED")
+    assert(#sent==2 and sent[2]==22 and progress.text=="Route 2/3")
+    start:click()
+    follow:click()
+    turn(3)
+    assert(#sent==2 and follow.text=="Follow" and progress.text=="")
+    follow:click()
+    assert(#sent==3 and sent[3]==33)
+    turn(4)
+    assert(follow.text=="Follow" and feedback.text:find("No more") and #sent==3)
+    local oldAPI=C_QuestLog
+    local objectives={
+        [8]={{type="item",finished=true},{type="item",finished=false}},
+        [9]={{type="monster",finished=true}},
+        [10]={{type="monster",finished=false}},
+    }
+    C_QuestLog={IsOnQuest=function() return true end,IsFailed=function() return false end,
+        GetQuestObjectives=function(id) return objectives[id] end,
+        GetNumQuestObjectives=function(id) return #objectives[id] end}
+    planInput:SetText("AR2;3;44,1,2,I8:2+M9:1,First;55,3,4,I8:2,Second;66,5,6,M10:1,Third;END")
+    load:click(); follow:click()
+    assert(#sent==4 and sent[4]==44 and labels[n+8].text:find("Needs all counters"))
+    objectives[8][2]=nil
+    fire("QUEST_LOG_UPDATE")
+    objectives[8][2]={type="item",finished=true}
+    objectives[9][1].finished=false
+    fire("QUEST_LOG_UPDATE")
+    objectives[9][1].finished=true
+    C_QuestLog.IsFailed=function() return true end
+    fire("QUEST_LOG_UPDATE")
+    C_QuestLog.IsFailed=function() return false end
+    C_QuestLog.IsOnQuest=function() return false end
+    fire("QUEST_LOG_UPDATE")
+    C_QuestLog.IsOnQuest=function() error("unavailable") end
+    fire("QUEST_LOG_UPDATE")
+    assert(#sent==4)
+    C_QuestLog.IsOnQuest=function() return true end
+    fire("QUEST_LOG_UPDATE"); fire("QUEST_LOG_UPDATE")
+    assert(#sent==5 and sent[5]==66)
+    back:click()
+    assert(follow.text=="Follow")
+    fire("QUEST_LOG_UPDATE")
+    assert(#sent==5)
+    TomTom.AddWaypoint=function() return nil end
+    follow:click()
+    assert(follow.text=="Follow" and feedback.text:find("did not confirm"))
+    clear:click()
+    assert(not events.QUEST_TURNED_IN and not follow.enabled)
+    hide:click()
+    C_QuestLog=oldAPI
 end

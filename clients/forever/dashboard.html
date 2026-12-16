@@ -456,7 +456,7 @@ function trailPanel(stops,done,stop,objectives){
  const spots=objectives&&!done.has(stop)?s.alternatives||[]:[];
  return `<section><div class="pair"><h2>${objectives?'Objective trail':'Turn-in trail'}</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
  <p>${objectives?'One lead per mapped objective · '+(data.trip.extra?data.trip.extra+' stops beyond the route limit · ':''):R.ready_count+' ready · '+R.unresolved.length+' unresolved · '} ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
- ${routeBook(stops.filter((_,i)=>!done.has(i)))}
+ ${routeBook(stops.filter((_,i)=>!done.has(i)),objectives?'objective':'turnin')}
  <div class="row">${btn('Copy remaining pins','all','go')}${btn('Reset','reset')}<span id="message" role="status"></span></div>
  <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} For the original order, use Route book above. Nothing moves automatically.</p>
  <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
@@ -2871,9 +2871,9 @@ let vendorsOnly=false;
 function resetSupplies(){
  avoidSources.clear();collectedSupplies.clear()
 }
-function routeBookCode(steps){
- if(!steps.length||steps.length>64)return '';
- const rows=[];
+function routeBookCode(steps,mode){
+ if(!steps.length||steps.length>64||mode!==undefined&&mode!=='objective'&&mode!=='turnin')return '';
+ const rows=[],counts=new Map();
  for(const s of steps){
   const [,map,x,y]=s.spot||[null,s.ui_map_id,s.x_percent,s.y_percent];
   if(!Number.isInteger(map)||map<1||map>999999||
@@ -2887,17 +2887,44 @@ function routeBookCode(steps){
   const extra=(s.items||s.quests||[]).length-1;
   const suffix=extra>0?' +'+extra:'';
   const label=(task?source.slice(0,28)+' / '+clean(task):source).slice(0,60-suffix.length).trim()+suffix;
-  rows.push([map,Math.round(x*100),Math.round(y*100),label].join(','))
+  const fields=[map,Math.round(x*100),Math.round(y*100)];
+  if(mode){
+   if(!Array.isArray(s.quests)||!s.quests.length)return '';
+   const keys=new Set();
+   for(const q of s.quests){
+    if(!Number.isInteger(q?.id)||q.id<1||q.id>4294967295)return '';
+    if(mode==='turnin'){
+     if(s.kind==='objective'||q.category!=null||q.categoryCount!=null||q.target!=null)return '';
+     keys.add('T'+q.id)
+    }else{
+     const prefix=q.category==='item'?'I':q.category==='monster'?'M':'';
+     const count=q.categoryCount,key=prefix+q.id;
+     if((s.kind&&s.kind!=='objective')||!prefix||!Number.isInteger(count)||count<1||count>64||
+        counts.has(key)&&counts.get(key)!==count)return '';
+     counts.set(key,count);
+     keys.add(key+':'+count)
+    }
+   }
+   if(keys.size>32)return '';
+   fields.push([...keys].join('+'))
+  }
+  rows.push([...fields,label].join(','))
  }
- return 'AR1;'+rows.length+';'+rows.join(';')+';END'
+ const code=(mode?'AR2;':'AR1;')+rows.length+';'+rows.join(';')+';END';
+ return code.length<=8192?code:''
 }
-function routeBook(steps){
+function routeBook(steps,mode){
  const code=routeBookCode(steps);
  if(!code)return '';
- return `<div class="routeBook"><div class="tools"><button class="go" type="button" data-act="routeBook">Copy ordered route · ${steps.length} ${steps.length===1?'stop':'stops'}</button>
- <small role="status"></small></div>
- <small>Azeroth → Route book · Paste and load. Review each stop in order. Use Point for the TomTom arrow. Requires add-on 0.75 or later.</small>
- <details><summary>Route code</summary><textarea readonly rows="2" aria-label="Ordered route code">${esc(code)}</textarea></details></div>`
+ const follow=mode&&routeBookCode(steps,mode);
+ const panel=(value,title,hint)=>`<div class="routeBook" data-format="${value.slice(0,3)}"><div class="tools"><button class="go" type="button" data-act="routeBook">Copy ${title} · ${steps.length} ${steps.length===1?'stop':'stops'}</button>
+ <small role="status"></small></div><small>Azeroth → Route book · ${hint}</small>
+ <details><summary>Route code</summary><textarea readonly rows="2" aria-label="${title==='quest route'?'Quest':'Ordered'} route code">${esc(value)}</textarea></details></div>`;
+ const manual=panel(code,'ordered route','Paste and load. Review each stop in order. Use Point for the TomTom arrow. Requires add-on 0.75 or later.');
+ if(!follow)return manual;
+ const trigger=mode==='objective'?'all matching objective counters are complete':'you turn in every quest at the stop';
+ return panel(follow,'quest route','Paste, then Load → Follow. The add-on sends the next stop to TomTom after '+trigger+'. Requires add-on 0.76 or later.')+
+  `<details><summary>Manual route · add-on 0.75 or later</summary>${manual}</details>`
 }
 function supplyPanel(stock,shops,quest=null){
  const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;

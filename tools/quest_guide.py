@@ -70,6 +70,8 @@ def classify(entry, categories):
                      (o.get('required') is None or
                       (o.get('fulfilled') or 0) < o['required']) for o in saved):
                 target['state'] = 'open'
+                # A live route can check the entire category, never a guessed counter index.
+                target['categoryCount'] = len(saved)
                 if len(saved) == 1:
                     o = saved[0]
                     if o.get('required') and o.get('fulfilled') is not None:
@@ -104,6 +106,7 @@ def itinerary(snapshot, entries, pins, continents=None):
             step = grouped.setdefault(key, dict(pin, kind='objective',entity_id=len(grouped),quests=[]))
             step['spots'] = [p for p in step.get('spots',[]) if p in pin.get('spots',[])]
             step['quests'].append(dict(id=q['id'],title=q['title'],target=target['name'],
+                                       category=target.get('category'),categoryCount=target.get('categoryCount'),
                                        remaining=target.get('remaining')))
     steps = list(_order(grouped.values(), position if origin else {}, continents or {}))
     route = steps[:MAX_STEPS]
