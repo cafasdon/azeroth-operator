@@ -194,13 +194,19 @@ After **Find best outfit**, select a limit on new items. Under **Optimise talent
 **Search talents and outfits** starts from the saved ranks plus any points already planned in Character.
 Use the saved build or the Character plan for this search. A one-point respec trial is a separate comparison.
 
-The search checks legal rank allocations against all retained outfit profiles within that limit.
+**Compare all item limits** starts enabled. Gold bars show the best starting outfit at each limit.
+Blue bars include the proposed talents. Select a limit to see its path and final gear.
+The comparison includes limits that only improve damage after a talent change.
+It reuses fight results across limits. Clear the checkbox for a search at the selected limit only.
+A pinned item can qualify in a complete outfit even if it gives invalid stats alone.
+
+The search checks legal rank allocations against all retained outfit profiles within each limit.
 Equivalent allocations reuse scores when their supported ranks and Ancestral Knowledge match.
 The optimiser can choose a different outfit at each step. It holds the spell priority, base stats, spellbook, fight settings and current gear pool fixed.
 The optimiser treats future levels as point milestones. The separate highest-rank preview recalculates damage for each step with level scaling and projected ranks. It does not rerank the path or add future gear.
 Only spell damage counts. Check defence, healing and unsupported effects before spending points.
 
-**Add to Character and compare outfit** previews the path, repeats the outfit search and selects the best result within the original limit.
+**Add to Character and compare outfit** previews the path, repeats the outfit search and selects the best result within the limit selected in the talent comparison.
 The source filter and any pinned item carry over. Use **Plan outfit in Routes** to plan the gear. The preview spends no points in game.
 
 ### Compare two upgrades

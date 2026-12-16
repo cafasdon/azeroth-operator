@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim compares talent paths across item limits in one search. It can find upgrades that only help after a talent change. Pinned items stay in the outfit search even if the single swap has invalid stats.
+
 - Forever 0.90.0-dev adds named achievement objectives to the desktop with Rewards. Matched targets link to quest help, Guide records and manual TomTom routes.
 
 - Craft compares training batches of up to 20 crafts. Plan one recipe or a mix of two by missing supplies, extra cost and difficulty.

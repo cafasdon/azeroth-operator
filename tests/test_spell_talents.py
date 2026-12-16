@@ -66,6 +66,34 @@ class SpellTalents(unittest.TestCase):
             self.assertTrue(step['supported'])
             self.assertEqual(step['items'],sets[1]['items'])
 
+    def test_talent_can_unlock_an_item_limit_with_no_initial_gain(self):
+        nodes=[dict(name=name,rank=0,max_rank=1,row=0,definition_id=i)
+               for i,name in enumerate(['Ancestral Knowledge','Concussion'],1)]
+        spell=next(s for s in level_spells.profile(save(915))['spells'] if s['id']==915)
+        base=dict(mana=0,power=0,mp5=0,intellect=0,items=[],count=1)
+        # Both outfits initially pay for one cast. Only the new piece gets
+        # a second cast with the bonus on four additional intellect.
+        sets=[base,dict(base,mana=59,intellect=4,items=[dict(id=1,slot=5)])]
+        data=dict(tree=dict(trees=[dict(nodes=nodes)],points_spent=0),
+                  rules=level_spells.modifiers()['shaman'],sets=sets,spells=[spell],
+                  fight=dict(mana=60,power=0,mp5=0,seconds=10,distance=0,buff=0,vulnerability=0,crit=0,miss=0))
+        result=js('castSequence','spellTalents',"""(()=>{
+          function run(n,all){
+            const job=outfitTalentSearch(d.tree,[],1,d.rules,d.sets,n,d.spells,d.fight,all);
+            for(const _ of job.search){}
+            return job.state
+          }
+          return [run(0,true),run(0,false),run(1,false)]
+        })()""",data,extra=[('talentState','talents')])
+        combined,bags,full=result
+        self.assertEqual(combined['limits'],bags['limits']+full['limits'])
+        self.assertEqual(combined['checked'],full['checked'])
+        zero,one=combined['limits']
+        self.assertEqual(zero['base'],one['base'])
+        self.assertEqual(zero['best']['steps'],[2])
+        self.assertEqual(one['best']['steps'],[1])
+        self.assertEqual(one['best']['dps'],simulate([915],mana=120.2)['dps'])
+
     def test_reference_rejects_changed_bytes(self):
         with patch.object(Path,'read_bytes',return_value=b'{}'), self.assertRaises(ValueError):
             level_spells.modifiers()
