@@ -570,6 +570,25 @@ cooldowns. The final pull supplies the main timeline
 for movement and target phases. Compare each simulated pull with equipped
 gear and open the cast logs to inspect mana and cooldown effects.
 
+### Same landed spells
+
+Import a single encounter or select **Recorded pulls** and compare sets.
+**Same landed spells** isolates changes in damage per hit. It keeps exact
+ranks, landed hits, periodic ticks and critical counts. It uses school
+power at the start of each fight and divides damage by total combat time.
+The blue bar shows modelled damage with equipped gear and saved talents.
+The recorded total can differ because of resistance, overkill and effects
+that changed during combat.
+
+The full simulation selects the bag and target alternatives. Open
+**Damage change** to inspect each spell. The calculation applies the
+trial talents first, then the gear change in permanent spell power.
+It excludes extra casts, mana constraints, manual effects and trinket
+activations. A mana upgrade can win the full simulation and show no
+change here. Damage from unsupported spell events or missing school power
+appears separately. This comparison needs talent data and detailed hit
+records for each fight.
+
 ### Compare gear
 
 **One new item + bags** is the default. It tests each selected target

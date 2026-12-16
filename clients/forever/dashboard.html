@@ -598,6 +598,10 @@ function castOpener(fight,spells,trace){
  });
  return {observed,priority,pairs}
 }
+function landedDamage(effect,type,count,critical,power,m){
+ const scale=(m[type]??1)*(count+critical*.5*(1+(m.criticalBonus||0)/100));
+ return (effect.base+effect.coef*power)*scale
+}
 function measuredSpells(fight,spells,t){
  const rows=[],ignored={};
  for(const [id,parts] of Object.entries(fight.hits||{})){
@@ -608,14 +612,49 @@ function measuredSpells(fight,spells,t){
    const reason=!effect?'Outside spell model':power==null?'Missing school power':!t?'Missing saved talents':'';
    if(reason){ignored[reason]=(ignored[reason]||0)+b.damage;continue}
    const m=t.mods[s.name]||{};
-   const scale=(m[type]??1)*(b.count+b.critical*.5*(1+(m.criticalBonus||0)/100));
-   const expected=(effect.base+effect.coef*power)*scale;
+   const expected=landedDamage(effect,type,b.count,b.critical,power,m);
    rows.push({s,type,power,count:b.count,critical:b.critical,actual:b.damage,expected});
   }
  }
  const total=key=>rows.reduce((sum,x)=>sum+x[key],0);
  const actual=total('actual'),expected=total('expected');
  return {actual,expected,ignored,priority:observedPriority(rows),rows}
+}
+function replayHits(fights,spells,saved,trial,powers){
+ if(!saved||!fights.length||fights.some(f=>!f.hits))return null;
+ const totals=new Map();
+ let seconds=0,outside=0,actual=0,minimum=Infinity;
+ for(const fight of fights){
+  const report=measuredSpells(fight,spells,saved);
+  seconds+=fight.duration_ms/1000;
+  outside+=Object.values(report.ignored).reduce((a,b)=>a+b,0);
+  actual+=report.actual;
+  for(const {s,type,power,count,critical,expected} of report.rows){
+   const key=s.id+'/'+type,effect=type==='direct'?s.direct:s.dot;
+   const part=totals.get(key)??{s,type,count:0,critical:0,base:0,trial:0,perPower:0};
+   const m=trial.mods[s.name]||{};
+   const value=landedDamage(effect,type,count,critical,power,m);
+   part.count+=count;
+   part.critical+=critical;
+   part.base+=expected;
+   part.trial+=value;
+   part.perPower+=landedDamage({...effect,base:0},type,count,critical,1,m);
+   totals.set(key,part);
+   minimum=Math.min(minimum,power)
+  }
+ }
+ if(!totals.size)return null;
+ // Use the same summation order so unchanged stats give exactly zero.
+ const groups=[...totals.values()];
+ const baseline=groups.reduce((sum,p)=>sum+p.base,0);
+ const adjusted=groups.reduce((sum,p)=>sum+p.trial,0);
+ const sets=powers.map(power=>{
+  if(minimum+power<0)return null;
+  const parts=groups.map(p=>({...p,damage:p.trial+power*p.perPower}));
+  const total=parts.reduce((sum,p)=>sum+p.damage,0);
+  return {parts,total,gear:total-adjusted,delta:total-baseline}
+ });
+ return {seconds,actual,outside,baseline,talents:adjusted-baseline,sets}
 }
 function observedPriority(rows){
  const totals=new Map(),families=new Map();
@@ -1134,6 +1173,36 @@ document.addEventListener('click',e=>{
 function comparedItem(x){
  return esc(x.name)+(x.choice?' · choice '+x.choice+' · '+names[x.slot]:x.sources?' · '+names[x.slot]:'')
 }
+function replayPanel(f,leaders,saved,trial){
+ const history=data.meter?.fights;
+ if(!history)return '';
+ const fight=history[f.pull];
+ const fights=f.mix[0]?.number?f.mix.map(r=>history[history.length-r.number]):
+  !f.multi&&fight?.duration_ms===Math.round(f.seconds*1000)?[fight]:[];
+ if(!fights.length)return '';
+ const result=replayHits(fights,data.lab.spells,data.talents.trees?saved:null,trial,leaders.map(([,r])=>r.set.power));
+ if(!result)return '<p>Hit comparison needs saved talents, hit records for every pull and supported hits with school power.</p>';
+ const {seconds,actual,outside,baseline,talents,sets}=result;
+ const scale=Math.max(1,baseline,...sets.map(x=>x?.total||0));
+ return `<article id="hitReplay"><div class="pair"><h3>Same landed spells · ${fmt(seconds)} s</h3>${tag(fights.length+' recorded '+(fights.length===1?'fight':'fights'))}</div>
+ <p>Keep the observed hits, ticks and critical counts. Change only supported talent damage and permanent spell power. All figures below use matched spells.</p>
+ <div class="pair"><b>Recorded damage · ${fmt(actual)}</b><span>Excluded spell damage · ${fmt(outside)}</span></div>
+ <div class="pair"><b>Equipped · saved talents</b><span>${fmt(baseline)} damage · ${fmt(baseline/seconds)} DPS</span></div>
+ ${bar(100*baseline/scale,'var(--sky)')}
+ ${leaders.map(([label,r],i)=>{
+  const set=sets[i];
+  if(!i&&saved===trial)return '';
+  const name=i?label:'Equipped · trial talents';
+  if(!set)return `<p>${name} · power would fall below zero on a recorded school.</p>`;
+  return `<div class="pair"><b>${name}</b><span>${fmt(set.total)} damage · ${fmt(set.total/seconds)} DPS (${difference(set.delta/seconds)})</span></div>
+  ${bar(100*set.total/scale,'var(--gold)')}
+  <small>${r.set.items.map(x=>comparedItem(x)+' #'+x.id).join(' + ')||'As equipped'} · ${signed(r.set.power)} power</small>
+  <details><summary>Damage change · talents ${difference(talents)} · gear ${difference(set.gear)}</summary>
+  ${set.parts.map(p=>`<div class="pair"><span>${esc(p.s.name)} R${p.s.rank} · ${p.count} ${p.type==='direct'?'hits':'ticks'} · ${p.critical} critical</span>
+  <b>${fmt(p.base)} → ${fmt(p.damage)} (${difference(p.damage-p.base)})</b></div>`).join('')}</details>`
+ }).join('')}
+ <p>Uses starting school power from each fight. Gear changes apply after talents. No extra casts, manual effects, trinket activations or mana checks. Use the full simulation for those trade-offs.</p></article>`
+}
 function phasePanel(priority,f,t,leaders){
  const phase=targetPhase(f);
  if(!phase)return '';
@@ -1640,6 +1709,7 @@ function runSpells(form){
  ${report.pairLimit?'<p class="gold">Pair search limit reached. Only single upgrades are shown. Track a smaller group of items and select Tracked jewellery + bags to compare pairs.</p>':''}
  <p>${planned?'Character plan · +'+talentSteps.length+' points · saved stats and spellbook · no in-game changes':trial?'Trial · '+esc(changeLabel(trial))+' · no in-game changes':data.talents.trees?'Saved talents':'No validated talent data'}</p>
  ${f.autoUses?`<p class="gold">Auto · top set · ${best.trinketActive?best.trinketActive.split(',').map(id=>esc(f.autoUses.effects[id].name)).join(' → '):'no supported trinket'} · WoWSims base effects only</p>`:f.useSource?`<p class="gold">Manual trinket · ${esc(form.elements.namedItem('useSource').selectedOptions[0].textContent)} · +${f.usePower} power for ${f.useFor}s from ${f.useAt}s · ${f.useEvery?'every '+f.useEvery+'s':'once'} · ${best.trinketActive?'in top set':'outside top set'}</p>`:''}
+ ${replayPanel(f,leaders,saved,t)}
  ${phasePanel(priority,f,t,leaders)}
  ${movementPanel(priority,f,t,leaders)}
  ${mapped?'<p>Only catalogue targets with a mapped Guide vendor, gathering point or loot lead for this item ID. '+mapped.reduce((n,g)=>n+g.options.length,0)+' of '+selected.reduce((n,g)=>n+g.options.length,0)+' selected targets have a lead. Check access and drop rates in game.</p>':''}

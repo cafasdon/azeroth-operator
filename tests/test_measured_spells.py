@@ -86,6 +86,47 @@ class MeasuredSpells(unittest.TestCase):
             return {...setup,damage:run.pulls.map(p=>p.total),mana:run.pulls.map(p=>p.mana),top:gear.dps}
         })()""",dict(rows=rows,spells=self.spells))
 
+    def replay(self,fights):
+        return js('castSequence','spellTalents',"""replayHits(d.fights,d.spells,{mods:{}},
+            {mods:{'Lightning Bolt':{direct:1.1,criticalBonus:100},
+                   'Flame Shock':{periodic:1.2}}},[0,20,-1])""",
+            dict(fights=fights,spells=self.spells))
+
+    def test_hit_replay_compares_same_events_across_pulls(self):
+        other=dict(self.fight,duration_ms=3500,start=dict(power={'8':50}),
+                   hits={'915':dict(direct=dict(count=1,critical=0,damage=100))})
+        result=self.replay([self.fight,other])
+        self.assertEqual((result['seconds'],result['actual'],result['outside']),(20,355,100))
+        trial,gear,invalid=result['sets']
+        self.assertIsNone(invalid)
+        bolt=next(p for p in gear['parts'] if p['s']['id']==915)
+        self.assertEqual((bolt['count'],bolt['critical']),(3,1))
+        self.assertAlmostEqual(bolt['base'],(74+.714*10)*2.5+74+.714*50,places=5)
+        self.assertAlmostEqual(bolt['damage'],1.1*((74+.714*30)*3+74+.714*70),places=5)
+        dot=next(p for p in gear['parts'] if p['type']=='periodic')
+        effect=next(s for s in self.spells if s['id']==8052)['dot']
+        self.assertAlmostEqual(dot['damage'],(12+20*effect['coef'])*3.5*1.2)
+        self.assertAlmostEqual(trial['gear'],0)
+        self.assertAlmostEqual(gear['delta'],result['talents']+gear['gear'])
+
+    def test_unchanged_stats_have_exactly_zero_effect(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+            const spells=[{id:1,name:'Bolt',school:8,direct:{base:74,coef:.714}},
+                          {id:2,name:'Shock',school:4,direct:{base:55,coef:.4}}];
+            const hit={direct:{count:1,critical:0,damage:70}};
+            const fights=[10,1].map(n=>({duration_ms:5000,start:{power:{4:n,8:n}},hits:{1:hit,2:hit}}));
+            return replayHits(fights,spells,{mods:{}},{mods:{}},[0])
+        })()""",{})
+        self.assertEqual(result['talents'],0)
+        self.assertEqual(result['sets'][0]['gear'],0)
+        self.assertEqual(result['sets'][0]['delta'],0)
+
+    def test_hit_replay_missing_coverage(self):
+        self.assertIsNone(self.replay([self.fight,dict(self.fight,hits=None)]))
+        self.assertIsNone(self.replay([dict(self.fight,start={})]))
+        result=self.replay([dict(self.fight,start=dict(power={'8':10}))])
+        self.assertEqual((result['actual'],result['outside']),(210,145))
+
     def test_sequence_uses_each_school_and_preserves_mana(self):
         second=dict(self.fight,start=dict(power={'4':35,'8':60}),
                     hits={'403':dict(direct=dict(count=2,critical=0,damage=250)),
