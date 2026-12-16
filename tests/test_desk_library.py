@@ -111,6 +111,34 @@ class GuideTests(unittest.TestCase):
         })()""",dict(records=records,here=1))
         self.assertEqual(result,[['n8'],['o7'],[],[],[],['n8'],[],['n8'],[[1,1],[1,1],[2,2]],[],['n8','o7'],[],'Vendors · Ore'])
 
+    def test_atlas_continuous_walk_across_export_sizes(self):
+        result=js('atlasIndex','atlasPage',"""(()=>{
+            const coords=Array.from({length:131},(_,i)=>[(i*17)%83+1,(i*19)%89+1]);
+            const zone=atlasIndex({records:{o1:{name:'Ore',spot:['Cave',5,1,1],
+                        locations:[['Cave',5,coords]]}}})[0];
+            const places=zone.points[0].places,original=JSON.stringify(places);
+            const exportParts=size=>{
+                const parts=[];
+                for(let i=0;i<places.length;i+=size){
+                    const rows=atlasResults(zone,'Objects','Ore',[0,0],i,'o1',size).points;
+                    if(rows.some((p,j)=>p.number!==j+1))throw Error('incorrect pin');
+                    parts.push(routeBookCode(rows))
+                }
+                return parts
+            };
+            const full=exportParts(64),small=exportParts(10);
+            const rows=parts=>parts.flatMap(code=>code.split(';').slice(2,-1));
+            const length=points=>points.reduce((sum,[x,y],i)=>{
+                const [a,b]=points[i-1]||[0,0];return sum+Math.hypot(x-a,y-b)
+            },0);
+            const path=atlasWalk(places,[0,0]);
+            return [full.map(c=>c.split(';')[1]),new Set(rows(full)).size,
+                JSON.stringify(rows(full))===JSON.stringify(rows(small)),
+                length(path)<length(places),original===JSON.stringify(places),
+                atlasWalk(places,[0,0])===path,atlasWalk(places,null)!==path]
+        })()""",{},extra=[('orderMapStops','zonePlanner'),('routeBookCode','routeBook(')])
+        self.assertEqual(result,[['64','64','3'],131,True,True,True,True,True])
+
     def test_atlas_all_maps_and_route(self):
         self.sections['player_map_position']=dict(map_id=42,x=.2,y=.2)
         def point(x,y):

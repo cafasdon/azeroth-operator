@@ -1,5 +1,7 @@
 # Changelog
 
+- Plan a continuous atlas trip for one source. Copy up to 64 stops per part or select smaller groups of ten without changing the route.
+
 - Find items and quest targets on the World atlas from the Guide. Choose a source type and area, including possible sources of quest items.
 
 - World atlas shows alternate locations across zones. Plan a search for one source in groups of ten and keep the selected pin when you open the Guide.

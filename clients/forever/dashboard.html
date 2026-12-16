@@ -6987,35 +6987,80 @@ function atlasOptions(zones,key,here){
 function atlasCommand(p){
  return `/tway #${p.ui_map_id} ${p.x_percent.toFixed(5)} ${p.y_percent.toFixed(5)} Atlas ${p.number} - ${p.label}`
 }
-function atlasResults(zone,kind,text,origin,offset,focus=''){
+const atlasPaths=new WeakMap();
+function atlasWalk(places,origin){
+ const cached=atlasPaths.get(places);
+ if(cached&&cached.x===origin?.[0]&&cached.y===origin?.[1])return cached.path;
+ let path;
+ if(places.length<=10){
+  const groups=places.map(([x,y])=>[{x_percent:x,y_percent:y}]);
+  const start=origin?{x_percent:origin[0],y_percent:origin[1]}:null;
+  path=orderMapStops(groups,start).steps.map(p=>[p.x_percent,p.y_percent])
+ }else{
+  // Plan before pagination. Improve the open path by reversing spans with cheaper edges.
+  const distance=(a,b)=>a&&b?Math.sqrt((a[0]-b[0])**2+(a[1]-b[1])**2):0;
+  const length=rows=>rows.reduce((sum,p,i)=>sum+distance(i?rows[i-1]:origin,p),0);
+  path=places.slice();
+  for(let i=0;i<path.length-1;i++){
+   const prev=i?path[i-1]:origin;
+   if(!prev)continue;
+   let best=i,cost=distance(prev,path[i]);
+   for(let j=i+1;j<path.length;j++){
+    const d=distance(prev,path[j]);
+    if(d<cost){cost=d;best=j}
+   }
+   [path[i],path[best]]=[path[best],path[i]]
+  }
+  if(length(path)>length(places))path=places.slice();
+  for(let pass=0;pass<5;pass++){
+   let changed=false;
+   for(let i=0;i<path.length-1;i++){
+    const prev=i?path[i-1]:origin;
+    for(let j=i+1;j<path.length;j++){
+     const next=path[j+1];
+     if(distance(prev,path[j])+distance(path[i],next)+1e-9>=
+        distance(prev,path[i])+distance(path[j],next))continue;
+     for(let l=i,r=j;l<r;l++,r--)[path[l],path[r]]=[path[r],path[l]];
+     changed=true
+    }
+   }
+   if(!changed)break
+  }
+ }
+ atlasPaths.set(places,{x:origin?.[0],y:origin?.[1],path});
+ return path
+}
+function atlasResults(zone,kind,text,origin,offset,focus='',size=64){
  const query=text.trim().toLowerCase().replace(/^#/,'');
  if(focus){
   const row=zone.points.find(p=>p.key===focus);
   const source=row&&atlasMatch(row,kind,query);
   if(!source)return {total:0,points:[]};
-  const groups=source.places.slice(offset,offset+10).map(([x,y])=>[{...source,x_percent:x,y_percent:y}]);
-  const start=origin?{x_percent:origin[0],y_percent:origin[1]}:null;
-  const route=orderMapStops(groups,start);
-  return {total:source.places.length,points:route.steps.map((p,i)=>({...p,number:i+1}))}
+  const path=atlasWalk(source.places,origin);
+  return {total:path.length,points:path.slice(offset,offset+size).map(([x,y],i)=>({
+   ...source,x_percent:x,y_percent:y,number:i+1
+  }))}
  }
  const distance=p=>origin?Math.hypot(p.x_percent-origin[0],p.y_percent-origin[1]):0;
  const rows=zone.points.map(p=>atlasMatch(p,kind,query)).filter(Boolean)
   .sort((a,b)=>distance(a)-distance(b)||a.label.localeCompare(b.label));
  return {total:rows.length,points:rows.slice(offset,offset+12).map((p,i)=>({...p,number:i+1}))}
 }
-let atlasZones,atlasMap,atlasReturnOffset=0,atlasPins=[],atlasFocus='',atlasKind='',atlasQuery='',atlasOffset=0,atlasOpen=false;
+let atlasZones,atlasMap,atlasBatch=64,atlasReturnOffset=0,atlasPins=[],atlasFocus='',atlasKind='',atlasQuery='',atlasOffset=0,atlasOpen=false;
 function atlasPage(zone){
  const origin=zone.id===library.here?library.origin:null;
- const size=atlasFocus?10:12;
- const {total,points}=atlasResults(zone,atlasKind,atlasQuery,origin,atlasOffset,atlasFocus);
+ const size=atlasFocus?atlasBatch:12;
+ const {total,points}=atlasResults(zone,atlasKind,atlasQuery,origin,atlasOffset,atlasFocus,size);
  atlasPins=points;
  const sketch=`<div class="chart"><svg viewBox="-7 -7 114 114" aria-label="Locations in ${esc(zone.name)}">
  <rect width="100" height="100" fill="#142439" stroke="#84633e"/>
  ${points.map(p=>`<g transform="translate(${p.x_percent} ${p.y_percent})"><circle r="4" fill="#f7ce86"/><text text-anchor="middle" y="1.7" font-size="5" fill="#142439">${p.number}</text></g>`).join('')}</svg></div>`;
- return `<div class="pair"><span>${total?atlasOffset+1+'–'+(atlasOffset+points.length)+' of '+total:'No matching places'} · ${atlasFocus?'Shortest order on this page · map distance only':origin?'nearest saved position first':'alphabetical'}</span>
+ return `<div class="pair"><span>${total?atlasOffset+1+'–'+(atlasOffset+points.length)+' of '+total:'No matching places'} · ${atlasFocus?(total<=10?'Shortest route':'Continuous route')+' · map distance only':origin?'nearest saved position first':'alphabetical'}</span>
  ${atlasFocus?'<button type="button" data-atlas-focus="">Back to places</button>':''}
  <div>${atlasOffset?`<button type="button" data-atlas-step="-${size}">Previous</button>`:''}
  ${atlasOffset+size<total?`<button type="button" data-atlas-step="${size}">Next</button>`:''}</div></div>
+ ${atlasFocus&&total>10?`<div class="pair"><small>Part ${1+atlasOffset/size} of ${Math.ceil(total/size)} · Load each part in order. Pin numbers restart at 1.</small>
+ <button type="button" data-atlas-batch>Use up to ${size===64?10:64} stops per part</button></div>`:''}
  ${mapLayers(zone.id,points,sketch,!!atlasFocus)}
  ${points.length?`<p>Copy this page to see the same numbers in game. These are reference locations. Check faction, availability and access.</p>
  ${routeBook(points)}
@@ -7370,9 +7415,12 @@ document.addEventListener('click',e=>{
   $('fieldAtlas').outerHTML=fieldAtlas();
   $('fieldAtlas').scrollIntoView({block:'start'});return
  }
- const step=e.target.closest('[data-atlas-step],[data-atlas-focus]');
+ const step=e.target.closest('[data-atlas-step],[data-atlas-focus],[data-atlas-batch]');
  if(!step)return;
- if(step.hasAttribute('data-atlas-focus')){
+ if(step.hasAttribute('data-atlas-batch')){
+  atlasBatch=atlasBatch===64?10:64;
+  atlasOffset=0
+ }else if(step.hasAttribute('data-atlas-focus')){
   if(!atlasFocus)atlasReturnOffset=atlasOffset;
   atlasFocus=step.dataset.atlasFocus;atlasOffset=atlasFocus?0:atlasReturnOffset
  }else atlasOffset+=Number(step.dataset.atlasStep);

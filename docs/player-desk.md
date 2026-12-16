@@ -68,10 +68,14 @@ name or ID. **My returns** includes unfinished quests in the log. Select
 **Ready to turn in** for completed objectives only. The atlas uses the
 Guide's reference locations across all mapped zones. It lists up to 12
 sources per page, nearest to your saved position in its zone or by name
-elsewhere. **Route · N spots** shows one source's locations in groups of ten.
-The desk selects the shortest order for each group in map coordinates.
-Each group starts from your saved position if available, with no terrain,
-road or travel-time model. **Guide** retains the selected spot. Copy the
+elsewhere. **Route · N spots** plans one continuous trip for that source.
+The desk uses your saved position once if available on that map. It finds
+the shortest order for up to ten stops. For longer trips it checks nearby
+stops first, then reverses sections to reduce distance. This estimate uses
+map coordinates and ignores terrain, roads and travel time.
+Load each part in order, with up to 64 stops per part. Switch to ten for
+less crowded maps. This returns to part one and keeps the stop order.
+Pin numbers restart at one for each part. **Guide** retains the selected spot. Copy the
 page to Route book for matching pin numbers. These are possible locations,
 not live sightings.
 
