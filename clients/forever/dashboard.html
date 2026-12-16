@@ -4124,10 +4124,13 @@ function compareWorkshop(box,lab,priority,f,t){
   if(!Math.max(base.dps,...report.crafts.map(r=>r.dps)))return limitMessage(box,'No spell damage. Check duration, spell ranks, mana, range and miss chance.');
   const plans=report.crafts.map(row=>({row,plan:row.plan}));
   const best=plans.find(p=>p.plan.state==='Ready in bags'&&p.row.dps>base.dps);
+  const upgrades=plans.filter(p=>p.row.dps>base.dps&&!p.plan.blocked.length&&!p.plan.unknown.length);
+  const pricing=craftPriceSummary(upgrades,c);
   const peak=Math.max(base.dps,plans[0].row.dps,1);
   box.innerHTML=`<section id="workshopSets"><h2>Craft or keep?</h2>
    <p>Equipped · ${fmt(owned.current.dps)} DPS · Best with bags · ${fmt(base.dps)} DPS</p>
    <p class="gold">${best?'Ready in saved bags · '+esc(best.row.set.items.filter(x=>x.recipe).map(x=>x.name).join(' + '))+' · '+difference(best.row.dps-base.dps)+' DPS':'No confirmed upgrade ready in the saved bags.'}</p>
+   ${pricing.note?`<p id="workshopPriceNote">${pricing.note}</p>`:''}
    <small>One craft per new piece. Bag swaps exclude copies needed as ingredients. Each list includes your existing Craft orders, preserves larger quantities and uses the same bank, component, quest reserve and price settings. Check tools, skill and cooldowns in game.</small>
    ${report.steady?'<p>Highest DPS uses total damage divided by combat time. Most consistent ranks outfits by their smallest DPS gain or largest loss against the best bag setup for each duration.</p>':f.multi===1?'<p class="gold">Only one distinct fight length. Choose two different lengths with a count of at least one each, then select Compare sets.</p>':''}
    <div class="tools"><button type="button" data-craft-rank="dps">Highest DPS</button>
@@ -4136,7 +4139,7 @@ function compareWorkshop(box,lab,priority,f,t){
    <button type="button" data-craft-rank="ready">Ready in bags</button>
    <button type="button" data-craft-rank="units">Fewest missing materials</button>
    <button type="button" data-craft-rank="price">Lowest known cost</button>
-   <button type="button" data-scope-gear="open">Gear filters</button>${btn('Craft settings','tab6')}</div>
+   <button type="button" data-scope-gear="open">Gear filters</button>${pricing.needPrices?btn('Enter prices in Craft','craftPrices'):''}${btn('Craft settings','tab6')}</div>
    <div data-craft-results aria-live="polite"></div></section>`;
   const list=box.querySelector('[data-craft-results]'),buttons=box.querySelectorAll('[data-craft-rank]');
   function draw(mode,count=8){
@@ -4163,8 +4166,11 @@ function compareWorkshop(box,lab,priority,f,t){
       ${[...plan.blocked,...plan.unknown].map(s=>`<p class="gold">${esc(s)}</p>`).join('')}
       ${plan.withdrawals.length?'<p>Withdraw · '+esc(plan.withdrawals.join(' / '))+'</p>':''}
       ${plan.parts.length?'<p>Make first · '+esc(plan.parts.join(' → '))+'</p>':''}
-      ${plan.missing.length?`<p class="gold">Shopping list · ${fmt(plan.units)} units · ${plan.price==null?'Incomplete prices':coins(plan.price)}</p>
-       ${plan.missing.map(m=>`<div class="pair"><span>${m.need} × ${esc(m.name)}${'reserved' in m?' · Quest stock protected':''}</span>${lookup('i'+m.id,'Sources')}</div>`).join('')}`:''}
+      ${plan.missing.length&&!plan.overflow?`<p class="gold">${craftPriceHeader(plan)}</p>
+       ${plan.missing.map(m=>{
+        const line=plan.priced.get(m.id),miss=plan.unpriced.get(m.id);
+        return `<div class="pair"><span>${m.need} × ${esc(m.name)}${'reserved' in m?' · Quest stock protected':''}<br><small>${line?coins(line.cost)+' · '+quoteSource(line.quote,m.id,c,line.count):miss?.reason==='over 1,000 units'?'Over 1,000 units · enter manual price':miss?.reason==='total too large'?'Total too large':'No saved price'}</small></span>${lookup('i'+m.id,'Sources')}</div>`
+       }).join('')}`:''}
       ${plan.paused?'Resolve the paused order in Craft first.':'<button type="button" class="go" data-craft-set="'+i+'">Plan in Craft</button>'}</details>`
     }).join('')+(rows.length>count?'<button type="button" data-more-sets>Show more</button>':'');
    for(const button of list.querySelectorAll('[data-craft-set]'))button.onclick=()=>{
@@ -6144,23 +6150,81 @@ function purchaseQuote(count,offers,manual){
  return {cost:row.cost,units:row.units,bundles:[...counts].map(([offer,n])=>({...offer,n}))}
 }
 function shoppingCost(stock,offers={},manual=new Map(),base=new Map()){
- const lines=[];
+ const lines=[],unpriced=[];
  let total=0,unknown=0;
  for(const m of stock.values()){
-  if(m.have==null){unknown++;continue}
+  const name=m.name||'Item #'+m.id;
+  if(m.have==null){unknown++;unpriced.push({id:m.id,name,count:null,reason:'unknown stock'});continue}
   const old=base.get(m.id),before=old?Math.max(0,old.total-old.have-old.made):0;
   const count=Math.max(0,m.total-m.have-m.made);
   if(count<=before)continue;
   const price=n=>purchaseQuote(n,offers[m.id],manual.get(m.id));
   const quote=price(count),previous=price(before);
-  if(!quote||!previous){unknown++;continue}
+  if(!quote||!previous){
+   unknown++;
+   const reason=manual.get(m.id)!=null?'total too large':offers[m.id]?.length&&(count>1000||before>1000)?'over 1,000 units':offers[m.id]?.length?'total too large':'no price';
+   unpriced.push({id:m.id,name,count:count-before,reason});continue
+  }
   // An earlier bundle may already cover the extra craft.
   const cost=quote.cost-previous.cost;
   total+=cost;
-  lines.push({id:m.id,name:m.name,count,quote,cost})
+  lines.push({id:m.id,name,count,quote,cost})
  }
- if(!Number.isSafeInteger(total))return {lines,unknown,total:null};
- return {lines,unknown,total}
+ if(!Number.isSafeInteger(total))return {lines,unknown,unpriced,total:null};
+ return {lines,unknown,unpriced,total}
+}
+function quoteAge(seconds){
+ if(!Number.isFinite(seconds)||seconds<0)return '';
+ if(seconds<3600)return 'under 1h old';
+ if(seconds<86400)return Math.floor(seconds/3600)+'h old';
+ return Math.floor(seconds/86400)+'d old'
+}
+function formatQuoteDate(date,age){
+ const label=quoteAge(age);
+ return label?date+' ('+label+')':date
+}
+function quoteSource(quote,id,c,count){
+ if(quote.manual)return count+' at your unit price';
+ const dated=c?.historyEnabled&&c.dates?.[id];
+ return quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+
+  ' · '+(quote.units-count)+' spare · '+(dated?formatQuoteDate(dated,c.ages?.[id]):'current save')
+}
+function basketQuoteSummary(bill,c){
+ const dated=[];
+ if(c?.historyEnabled)for(const line of bill.lines){
+  if(line.quote.manual||!c.dates?.[line.id])continue;
+  dated.push({id:line.id,name:line.name,date:c.dates[line.id],age:c.ages?.[line.id]??null})
+ }
+ const oldest=dated.reduce((a,b)=>!a||(b.age??-1)>(a.age??-1)?b:a,null);
+ return {dated,oldest}
+}
+function craftPriceHeader(plan){
+ const unpriced=plan.bill.unpriced.filter(u=>u.reason!=='unknown stock');
+ const summary=plan.price!=null?coins(plan.price):
+  plan.bill.total==null?'Total too large'+(unpriced.length?' · '+unpriced.length+' unpriced':''):
+  plan.bill.lines.length?'Known subtotal '+coins(plan.bill.total)+(unpriced.length?' · '+unpriced.length+' unpriced':''):
+  unpriced.length&&unpriced.every(u=>u.reason==='no price')?'No saved prices ('+unpriced.length+' unpriced)':
+  'Incomplete prices'+(unpriced.length?' ('+unpriced.length+' unpriced)':'');
+ return `Shopping list · ${fmt(plan.units)} ${plan.units===1?'unit':'units'} · ${summary}${plan.oldest?' · oldest quote '+formatQuoteDate(plan.oldest.date,plan.oldest.age):''}`
+}
+function craftPriceSummary(upgrades,c){
+ if(!upgrades.length)return {note:'',needPrices:false};
+ const priced=upgrades.filter(p=>p.plan.price!=null).length;
+ const blockers=new Map();
+ for(const p of upgrades)for(const u of p.plan.bill.unpriced){
+  if(u.reason==='unknown stock'||blockers.has(u.id))continue;
+  blockers.set(u.id,u)
+ }
+ const list=[...blockers.values()].sort((a,b)=>a.name.localeCompare(b.name));
+ const allNoPrice=list.every(u=>u.reason==='no price');
+ const labels=list.map(u=>u.reason==='no price'?u.name:u.name+' ('+u.reason+')');
+ const oldest=upgrades.flatMap(p=>p.plan.dated).reduce((a,b)=>!a||(b.age??-1)>(a.age??-1)?b:a,null);
+ const excludedSaved=!c.historyEnabled?list.filter(u=>u.reason==='no price'&&c.dates?.[u.id]).length:0;
+ const note=`${priced} of ${upgrades.length} eligible ${upgrades.length===1?'upgrade':'upgrades'} fully priced`+
+  (labels.length?` · ${allNoPrice?'Missing prices':'Unpriced'}: ${esc(labels.slice(0,8).join(', '))}${labels.length>8?' +'+(labels.length-8)+' more':''}`:'')+
+  (oldest?` · Uses saved shop quotes (oldest ${formatQuoteDate(oldest.date,oldest.age)})`:
+   excludedSaved?` · ${excludedSaved} saved shop ${excludedSaved===1?'quote':'quotes'} excluded in Craft`:'');
+ return {note,needPrices:list.length>0}
 }
 function skillDifficulty(r){
  if(r.learned!==true||r.can_skill_up!==true||r.skill_ups_reported===0)return -1;
@@ -6215,8 +6279,11 @@ function craftSetPlan(items,c,orders,expand,banks,source,reserve,manual,pausedOr
   if(m.have>m.carried)withdrawals.push((m.have-m.carried)+' × '+m.name)
  }
  if(overflow)unknown.push('Component quantities too large');
- const bill=shoppingCost(stock,c.offers,manual);
+ const bill=shoppingCost(stock,c.offers||{},manual);
  const price=bill.unknown||overflow?null:bill.total;
+ const priced=new Map(bill.lines.map(l=>[l.id,l]));
+ const unpriced=new Map(bill.unpriced.map(u=>[u.id,u]));
+ const {dated,oldest}=basketQuoteSummary(bill,c);
  const state=blocked.length?'Blocked':unknown.length?'Check in game':units?'Materials needed':
    withdrawals.length?'Withdraw first':parts.length?'Make parts first':'Ready in bags';
  function conflicts(swaps){
@@ -6229,7 +6296,7 @@ function craftSetPlan(items,c,orders,expand,banks,source,reserve,manual,pausedOr
   }
   return false
  }
- return {state,blocked,unknown,missing,units,price,withdrawals,parts,conflicts,paused}
+ return {state,blocked,unknown,missing,units,price,overflow,bill,priced,unpriced,dated,oldest,withdrawals,parts,conflicts,paused}
 }
 function trainingSearch(c,orders,expand,banks,source,manual,protectedItems,attempts,level){
  const recipes=[...c.recipes,...(c.components||[])];
@@ -6349,37 +6416,41 @@ function coins(value){
  return (g?g+'g ':'')+(s?s+'s ':'')+(value%100)+'c'
 }
 function pricedCrafts(c,enabled,now){
- const offers={...c.offers},dates={};
+ const offers={...c.offers},dates={},ages={};
  for(const [id,[at,...rows]] of Object.entries(c.previousOffers||{})){
   if(offers[id]||at>now||now-at>7*86400||!rows.length)continue;
   dates[id]=new Date(at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  ages[id]=now-at;
   if(enabled)offers[id]=rows
  }
  const shops={};
  for(const [id,pin] of Object.entries(c.shopPins||{})){
   if(offers[id]&&pin.at<=now&&now-pin.at<=7*86400)shops[id]=pin
  }
- return {...c,offers,dates,shops}
+ return {...c,offers,dates,ages,shops,historyEnabled:!!enabled}
 }
 function materialPrices(c,stock){
  const items=new Map();
- for(const r of [...c.recipes,...(c.components||[])])for(const m of r.materials)items.set(m.id,m.name);
+ for(const r of [...c.recipes,...(c.components||[])])for(const m of r.materials)items.set(m.id,m.name||'Item #'+m.id);
  if(!items.size)return '';
  const offers=c.offers||{},bill=shoppingCost(stock,offers,manualPrices);
+ const {dated,oldest}=basketQuoteSummary(bill,c);
  const editor=[...items].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>
-  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}${c.dates[id]&&includeHistory?' · '+c.dates[id]:''}</small>
+  `<label>${esc(name)} #${id}<br><small>${offers[id]?.map(x=>x.size+' for '+coins(x.price)).join(' · ')||'No saved offer'}${c.dates?.[id]&&c.historyEnabled?' · '+formatQuoteDate(c.dates[id],c.ages?.[id]):''}</small>
   <input type="number" min="0" max="9999999999999" step="1" placeholder="Copper per item" data-price="${id}" value="${manualPrices.get(id)??''}"></label>`).join('');
+ const savedCount=Object.keys(c.dates||{}).length;
  return `<article id="prices"><div class="pair"><h3>Material prices</h3>${tag(Object.keys(offers).length+' merchant items · '+manualPrices.size+' manual')}</div>
  <p>Capture with the merchant goods tab open. Only unlimited coin offers count. Check stock and prices before travel.</p>
- ${Object.keys(c.dates).length?`<p class="gold">${Object.keys(c.dates).length} saved shop quotes · up to seven days old · ${includeHistory?'included':'excluded'}</p>
- ${btn(includeHistory?'Use current save only':'Include saved shop quotes','priceHistory')}`:''}
+ ${savedCount?`<p class="gold">${savedCount} saved shop ${savedCount===1?'quote':'quotes'} · up to seven days old · ${c.historyEnabled?'included':'excluded'}</p>
+ ${btn(c.historyEnabled?'Use current save only':'Include saved shop quotes','priceHistory')}`:''}
  <details><summary>Enter your own prices</summary>
  <p>Enter copper for one item. A manual price replaces all saved bundles for that item until you clear it or reload. Blank restores the saved offers.</p>
  <form id="priceForm"><div class="grid">${editor}</div><button class="go" type="submit">Apply prices</button></form></details>
  ${btn(preferCost?'Sort by difficulty':'Prefer lower cost','priceOrder')}
  ${basket.size?`<h3 class="gold">${bill.total==null?'Total too large':(bill.unknown?'Known subtotal':'Shopping total')+' · '+coins(bill.total)}</h3>
- ${bill.unknown?`<p>${bill.unknown} materials with unknown stock or cost. Merchant estimates cover up to 1,000 units per material.</p>`:''}
- ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quote.manual?count+' at your unit price':quote.bundles.map(x=>x.n+' × bundle of '+x.size+' (slot '+x.slot+')').join(' + ')+' · '+(quote.units-count)+' spare · '+(c.dates[id]||'current save')}</small></p>`).join('')}`:''}</article>`
+ ${oldest?`<p class="gold">Basket uses ${dated.length} saved shop ${dated.length===1?'quote':'quotes'} · oldest ${formatQuoteDate(oldest.date,oldest.age)}</p>`:''}
+ ${bill.unknown?`<p>${bill.unknown} ${bill.unknown===1?'material':'materials'} with unknown stock or cost: ${bill.unpriced.map(u=>esc(u.name)+' ('+u.reason+')').join(' · ')}. Merchant estimates cover up to 1,000 units per material.</p>`:''}
+ ${bill.lines.map(({id,name,count,quote})=>`<p>${esc(name)} · ${coins(quote.cost)}<br><small>${quoteSource(quote,id,c,count)}</small></p>`).join('')}`:''}</article>`
 }
 function trainingPanel(){
  return `<article id="training"><h3>Plan a training batch</h3>
@@ -7655,6 +7726,7 @@ document.addEventListener('click',e=>{
  }
  if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}
  if(act==='priceHistory'){includeHistory=!includeHistory;render();$('prices').scrollIntoView({block:'center'});return}
+ if(act==='craftPrices'){tab=6;render();const p=$('prices');if(p){const d=p.querySelector('details');if(d)d.open=true;p.scrollIntoView({block:'center'})}return}
  if(act.startsWith('showUpgrade')){
   $('upgradeStep'+n)?.scrollIntoView({block:'center'});return
  }

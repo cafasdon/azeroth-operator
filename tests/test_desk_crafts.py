@@ -567,6 +567,105 @@ class MaterialPlanTests(unittest.TestCase):
         self.assertEqual(result,[['Ready in bags','Materials needed','Withdraw first',True,False,'Check in game','Blocked','Check in game'],
                                  2,10,5,[[1,2]],6])
 
+    def test_workshop_reports_bundle_quotes_missing_prices_and_quote_age(self):
+        recipes=[dict(self.recipe(1,101,[(10,7,1),(11,2,0),(12,3,0),(13,1,0)]),reported_craftable_count=0)]
+        for m,label in zip(recipes[0]['materials'],('Coarse Thread','Light Hide','<Whelp Scale>','Salt')):
+            m['name']=label
+        now=1767500000
+        raw=dict(recipes=recipes,offers={'10':[dict(slot=2,size=5,price=400)]},
+                 previousOffers={'11':[now-3*86400-120,dict(slot=4,size=2,price=250)],
+                                 '13':[now-4000,dict(slot=1,size=1,price=50)]})
+        result=js('materialPlan','workshop',"""(()=>{
+          Object.assign(globalThis,{
+            esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+            fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+            tag:v=>`<span class="tag">${esc(v)}</span>`,
+            btn:(l,a)=>`<button data-act="${a}">${esc(l)}</button>`,
+            manualPrices:new Map(),preferCost:false,basket:new Map([[1,1]])
+          });
+          const withHist=pricedCrafts(d.raw,true,d.now);
+          const curOnly=pricedCrafts(d.raw,false,d.now);
+          const planH=craftSetPlan([{recipe:1}],withHist,new Map(),false,new Map(),new Set(),new Set(),new Map());
+          const planC=craftSetPlan([{recipe:1}],curOnly,new Map(),false,new Map(),new Set(),new Set(),new Map());
+          const manual=craftSetPlan([{recipe:1}],withHist,new Map(),false,new Map(),new Set(),new Set(),new Map([[11,99],[12,10],[13,5]]));
+          const rev=pricedCrafts({...d.raw,recipes:[{...d.raw.recipes[0],materials:[...d.raw.recipes[0].materials].reverse()}]},true,d.now);
+          const planRev=craftSetPlan([{recipe:1}],rev,new Map(),false,new Map(),new Set(),new Set(),new Map());
+          const overRecipe={...d.raw.recipes[0],id:2,materials:[{id:10,name:'Coarse Thread',need:1005,have:0}]};
+          const overPlan=craftSetPlan([{recipe:2}],{...withHist,recipes:[overRecipe]},new Map(),false,new Map(),new Set(),new Set(),new Map());
+          const overflowRecipe={...d.raw.recipes[0],id:3,materials:[{id:20,name:'Gem A',need:600,have:0},{id:21,name:'Gem B',need:600,have:0},{id:12,name:'<Whelp Scale>',need:1,have:0}]};
+          const overflowPlan=craftSetPlan([{recipe:3}],{...withHist,recipes:[overflowRecipe]},new Map(),false,new Map(),new Set(),new Set(),new Map([[20,9000000000000],[21,9000000000000]]));
+          const singleOver=shoppingCost(new Map([[20,{id:20,name:'Gem A',total:1000000,have:0,made:0}]]),{},new Map([[20,9999999999999]]));
+          const nullManual=shoppingCost(new Map([[12,{id:12,name:'Scale',total:1,have:0,made:0}]]),{},new Map([[12,null]]));
+          const unknownStock=shoppingCost(new Map([[10,{id:10,total:2,have:null,made:0}]]),withHist.offers);
+          const panel=materialPrices(withHist,materialPlan(withHist.recipes,basket,false,new Map(),new Set()).stock);
+          const panelCur=materialPrices(curOnly,materialPlan(curOnly.recipes,basket,false,new Map(),new Set()).stock);
+          const panelNoAges=materialPrices({recipes:d.raw.recipes,offers:{11:[{slot:4,size:2,price:250}]},dates:{11:'2026-01-01 00:00 UTC'},historyEnabled:true},
+            materialPlan(d.raw.recipes,basket,false,new Map(),new Set()).stock);
+          const sumH=craftPriceSummary([{plan:planH}],withHist);
+          const sumC=craftPriceSummary([{plan:planC}],curOnly);
+          const sumOver=craftPriceSummary([{plan:overPlan}],withHist);
+          const sumFullNoHist=craftPriceSummary([{plan:manual}],curOnly);
+          return {
+            priceH:planH.price,subtotalH:planH.bill.total,
+            unpricedH:planH.bill.unpriced,
+            datedCountH:planH.dated.length,oldestH:planH.oldest,
+            datedIdsRev:planRev.dated.map(x=>x.id),oldestRev:planRev.oldest,
+            note10:quoteSource(planH.priced.get(10).quote,10,withHist,6),
+            note11:quoteSource(planH.priced.get(11).quote,11,withHist,2),
+            subtotalC:planC.bill.total,unpricedC:planC.bill.unpriced,datedC:planC.dated,
+            priceM:manual.price,datedM:manual.dated,
+            noteM11:quoteSource(manual.priced.get(11).quote,11,withHist,2),
+            headerH:craftPriceHeader(planH),headerM:craftPriceHeader(manual),
+            headerOver:craftPriceHeader(overPlan),headerOverflow:craftPriceHeader(overflowPlan),
+            sumH,sumC,sumOver,sumFullNoHist,
+            singleOver:singleOver.unpriced,nullManual:nullManual.unpriced,unknownStock:unknownStock.unpriced,
+            panel,panelCur,panelNoAges,
+            ages:[quoteAge(0),quoteAge(3599),quoteAge(3600),quoteAge(86399),quoteAge(86400),quoteAge(3*86400+120),quoteAge(-1),quoteAge(NaN)]
+          }
+        })()""",dict(raw=raw,now=now))
+        self.assertIsNone(result['priceH'])
+        self.assertEqual(result['subtotalH'],800+250+50)
+        self.assertEqual(result['unpricedH'],[dict(id=12,name='<Whelp Scale>',count=3,reason='no price')])
+        self.assertEqual(result['datedCountH'],2)
+        self.assertEqual(result['oldestH']['id'],11)
+        self.assertEqual(result['datedIdsRev'],[13,11])
+        self.assertEqual(result['oldestRev']['id'],11)
+        self.assertEqual(result['oldestH']['age'],3*86400+120)
+        self.assertIn('2 × bundle of 5 (slot 2) · 4 spare · current save',result['note10'])
+        self.assertIn('1 × bundle of 2 (slot 4) · 0 spare · ',result['note11'])
+        self.assertIn('(3d old)',result['note11'])
+        self.assertEqual(result['subtotalC'],800)
+        self.assertEqual([u['id'] for u in result['unpricedC']],[11,12,13])
+        self.assertEqual(result['datedC'],[])
+        self.assertEqual(result['priceM'],800+198+30+5)
+        self.assertEqual(result['datedM'],[])
+        self.assertEqual(result['noteM11'],'2 at your unit price')
+        self.assertIn('Known subtotal 11s 0c · 1 unpriced · oldest quote',result['headerH'])
+        self.assertIn('(3d old)',result['headerH'])
+        self.assertEqual(result['headerM'],'Shopping list · 12 units · 10s 33c')
+        self.assertEqual(result['headerOver'],'Shopping list · 1,005 units · Incomplete prices (1 unpriced)')
+        self.assertEqual(result['headerOverflow'],'Shopping list · 1,201 units · Total too large · 1 unpriced')
+        self.assertTrue(result['sumH']['needPrices'])
+        self.assertIn('Missing prices: &lt;Whelp Scale&gt;',result['sumH']['note'])
+        self.assertIn('(3d old)',result['sumH']['note'])
+        self.assertIn('2 saved shop quotes excluded in Craft',result['sumC']['note'])
+        self.assertTrue(result['sumOver']['needPrices'])
+        self.assertIn('Unpriced: Coarse Thread (over 1,000 units)',result['sumOver']['note'])
+        self.assertFalse(result['sumFullNoHist']['needPrices'])
+        self.assertNotIn('excluded in Craft',result['sumFullNoHist']['note'])
+        self.assertEqual(result['singleOver'],[dict(id=20,name='Gem A',count=1000000,reason='total too large')])
+        self.assertEqual(result['nullManual'],[dict(id=12,name='Scale',count=1,reason='no price')])
+        self.assertEqual(result['unknownStock'],[dict(id=10,name='Item #10',count=None,reason='unknown stock')])
+        self.assertNotIn('<Whelp Scale>',result['panel'])
+        self.assertIn('&lt;Whelp Scale&gt; (no price)',result['panel'])
+        self.assertIn('Basket uses 2 saved shop quotes · oldest ',result['panel'])
+        self.assertIn('(3d old)',result['panel'])
+        self.assertNotIn('Basket uses ',result['panelCur'])
+        self.assertIn('2 saved shop quotes · up to seven days old · excluded',result['panelCur'])
+        self.assertNotIn('()',result['panelNoAges'])
+        self.assertIn('2026-01-01 00:00 UTC',result['panelNoAges'])
+        self.assertEqual(result['ages'],['under 1h old','under 1h old','1h old','23h old','1d old','3d old','',''])
+
     def test_workshop_excludes_held_skipped_and_unconfirmed_recipes(self):
         recipes=[self.recipe(i,100+i,[(10,3,4)]) for i in range(1,8)]
         result=js('materialPlan','workshop',"""(()=>{

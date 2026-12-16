@@ -1021,7 +1021,10 @@ page reloads. The desk does not need your wallet balance.
 **Shopping total** prices the shortfall after bags, selected bank stock
 and planned components. For up to 1,000 units per material it finds the
 cheapest mix of saved bundles, then the smallest surplus. **Known subtotal**
-means some stock or prices are unknown. Check the merchant before buying.
+means some stock or prices are unknown, and names each unpriced material
+and reason. When saved shop quotes enter the total, Craft shows each quote
+age and the oldest quote in the basket before you rank by cost. Check the
+merchant before buying.
 
 **Prefer lower cost** ranks complete estimates first within each preparation
 group, then uses difficulty and missing quantities. The extra cost compares
@@ -1091,6 +1094,11 @@ Consecutive pulls share resources and use a separate simulation.
 **Ready in bags** checks the combined order against saved materials,
 recipe limits and cooldowns. **Fewest missing materials** counts individual
 units. **Lowest known cost** needs a price for every missing ingredient.
+Before ranking by cost, the summary lists how many eligible upgrades have
+complete prices, names missing-price materials with a link to Craft prices,
+and reports the oldest saved shop quote used. Each crafted set card shows
+per-material bundle quotes, spare units, quote ages, known subtotals and
+unpriced reasons.
 Both rankings include only upgrades with confirmed requirements. They
 include existing orders, bank settings, quest reserves and component plans.
 **Plan in Craft** adds one craft per missing order and keeps larger quantities.

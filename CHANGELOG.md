@@ -1,5 +1,7 @@
 # Changelog
 
+- Craft and crafted gear comparisons show per-material bundle quotes, spare units, quote ages and named unpriced ingredients before ranking by cost.
+
 - Sim checks bag, target and Armoury spell swaps against recorded fights. Compare predicted gains, equipped prediction errors and skipped tests without changing the gear ranking.
 
 - Craft ranks gathering areas by the number of missing materials with possible sources. Open a proposed trip in the atlas or compare alternative areas.
