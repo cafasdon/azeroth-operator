@@ -1,5 +1,7 @@
 # Changelog
 
+- Today can start a spell outfit search with recorded fights, power, cast pace and eligible accuracy data. Bags only excludes catalogue targets and stays active during talent comparisons.
+
 - Sim can use recorded critical hit rates for direct hits and periodic ticks separately. Spell accuracy shows sample counts and keeps manual values for effects with insufficient data.
 
 - Sim checks how the best spell outfit changes across a range of maximum mana values. Send the outfit with the smallest worst DPS loss to Routes.

@@ -1002,6 +1002,24 @@ class RecordedPlanTests(unittest.TestCase):
         return [dict(finished=end,duration_ms=ms,targets=targets,utc='test')
                 for end,ms,targets in reversed(entries)]
 
+    def test_quick_scenario_uses_only_compatible_fights(self):
+        spells=level_spells.profile(save(915))['spells']
+        result=js('castSequence','spellTalents',"""(()=>{
+          const fight={duration_ms:12000,targets:1,ranks_match:true,start:{power:{8:31}},
+                       hits:{915:{direct:{count:11,critical:2,damage:700}}},failures:{915:{MISS:1}},
+                       casts:{1:{id:915,ms:2500},2:{id:915,ms:5200},3:{id:915,ms:7900}}};
+          const fights=[{...fight,finished:500,ranks_match:false},{...fight,finished:480},
+                        {...fight,finished:60},{...fight,finished:40}];
+          const quick=(rows,saved={mods:{}})=>quickScenario(rows,d,saved);
+          const group=quick(fights),one=quick(fights.slice(0,2));
+          return [group.selected.index,group.selected.pull,group.selected.source.base,
+                  group.pace.ms,group.misses.length,group.criticals.length,
+                  one.selected.pull,one.pace.ms,one.misses.length,one.criticals.length,
+                  quick(fights,null).selected,quick([{...fight,start:{}}]).selected,
+                  quick([{...fight,targets:2}]).selected,quick([]).selected]
+        })()""",[s for s in spells if s['id']==915])
+        self.assertEqual(result,[1,-2,31,200,1,1,1,None,0,0,None,None,None,None])
+
     def test_segments_and_rounding(self):
         rows=self.rows((10,1000,1),(11,1500,1),(12,1000,2),(16,3000,1),
                        (319,3000,1),(623,3000,1),(625,3000,1),(628,3000,1),

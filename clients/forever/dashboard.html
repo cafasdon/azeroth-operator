@@ -443,6 +443,53 @@ function targetPanel(){
    ${eligible.some(x=>x.id===id)?tag('Caster target'):''}</div>`
  }).join('')}</div></section>`
 }
+function quickMana(){
+ const value=Number(lastSpellRun?.get('mana'));
+ return value>=1&&value<=100000?value:data.lab.mana??1000
+}
+function quickOutfitCard(){
+ if(!data.lab?.spells?.length)return '';
+ const {selected,pace,misses,criticals}=quickScenario(data.meter?.fights||[],data.lab.spells,data.talents.trees?spellTalents():null);
+ const label=selected?selected.sample.length>1?selected.sample.length+' recorded pulls':'One recorded fight':'Default fight · 60 seconds';
+ return `<section id="quickOutfit"><div class="pair"><h3>Best spell outfit · Level ${L}</h3>${tag(label)}</div>
+ ${selected?`<p>${esc(selected.sample.at(-1).utc)} · ${selected.source.priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
+ <small>Recorded power and timing · ${pace.ms==null?'No cast gap estimate':pace.ms+' ms cast gap'} · Ranks with miss data · ${misses.length} · Ranks with crit data · ${criticals.length}</small>`:
+ '<p>No compatible fight with confirmed talents and spell power. Record fights in Azeroth and save to personalise this search.</p>'}
+ <p>${quickMana()===data.lab.mana?fmt(data.lab.mana)+' saved mana':quickMana()===1000&&!data.lab.mana?'1,000 mana assumed':fmt(quickMana())+' mana from Sim'} · ${data.talents.trees?'Saved talents':'Talent data unavailable'} · Existing slot locks and bag exclusions apply.</p>
+ <div class="tools">${btn('Find my outfit','quickGear','go')}${data.lab.bags.observed&&data.lab.bags.options.length?btn('Use bags only','quickBags'):''}${btn('Customise in Sim','tab3')}</div>
+ <small>Keeps the last Sim mana value and resets other fight settings. Review bag swaps or plan upgrades in Routes. No gear changes in game.</small></section>`
+}
+function quickOutfit(bagsOnly){
+ const lab=data.lab,fights=data.meter?.fights||[];
+ const {selected,pace,misses,criticals}=quickScenario(fights,lab.spells,data.talents.trees?spellTalents():null);
+ const mana=quickMana();
+ armBagsOnly=bagsOnly;armFocus=null;lastSpellRun=null;tab=3;render();
+ const form=$('spellForm'),set=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value};
+ set('pool','armoury');set('mana',mana);
+ if(selected){
+  const {source,pull,sample,index}=selected;
+  set('pull',pull);set('power',source.base);set('useSource',0);
+  if(pull===-2){set('multi',3);set('recordedPlan',index)}
+  else set('seconds',sample[0].duration_ms/1000);
+  for(let i=0;i<3;i++)set('pick'+i,source.priority[i]?.id||'');
+  set('castGap',pace.ms??0);
+  set('useOutcomes',Number(!!misses.length));set('useCriticals',Number(!!criticals.length))
+ }
+ toggleMix(form);toggleTrinket(form);
+ form.requestSubmit();
+ const panel=$('armOutfit');
+ if(!panel){
+  if($('armResults'))$('armResults').insertAdjacentHTML('afterbegin','<p>No eligible gear. Check your slot locks and bag exclusions.</p>');
+  $('spellResult').scrollIntoView();return
+ }
+ const field=key=>form.elements.namedItem(key).value;
+ panel.insertAdjacentHTML('afterbegin',`<div class="label mint">${selected?esc(selected.sample.at(-1).utc)+' · '+selected.sample.length+(selected.sample.length===1?' recorded pull':' recorded pulls'):'Default fight · 60 seconds'}</div>
+ <p>${[0,1,2].map(i=>lab.spells.find(s=>s.id===+field('pick'+i))).filter(Boolean).map(s=>esc(s.name)+' R'+s.rank).join(' → ')}</p>
+ <small>${selected?'Recorded starting power · '+field('castGap')+' ms extra cast gap · Ranks with miss data · '+misses.length+' · Ranks with crit data · '+criticals.length+'.':'No compatible recording. Default spell power and timing.'}
+ Check the assumptions in Sim. Range 10 yd, no movement, 0 MP5. Missing rates use 5% miss and 5% crit.</small>`);
+ panel.querySelector('button').click();
+ panel.scrollIntoView()
+}
 function today(v){
  const index=stops.findIndex((s,i)=>!done.has(i)),s=stops[index],bags=prof.bag_capacity,t=data.talents;
  const leads=(v.slots||[]).flatMap(r=>r.choices.filter(i=>i.delta>0&&i.sources[0].kind!=='unknown').slice(0,1).map(i=>({...i,slot:r.slot}))).sort((a,b)=>b.delta-a.delta);
@@ -458,6 +505,7 @@ function today(v){
  <article><div class="label">Next level</div><div class="num">${fmt(p.xp_to_level)} <small>XP left</small></div>
  ${data.xp?bar(100*data.xp[0]/data.xp[1],'var(--gold)'):''}
  <p>${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks<br>${fmt(bags?.free_slots)} / ${fmt(bags?.total_slots)} bag slots free</p>${btn('View character','tab4')} ${btn('Armoury','armOpen')} ${btn('Review bags','bagOpen')}</article></div>
+ ${quickOutfitCard()}
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn("Plan crafts · "+data.crafts.recipes.length,"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
@@ -1064,6 +1112,30 @@ function recordedPlans(fights=[]){
   plan.push({seconds,count:1,gap:0,number:fights.length-i,finished:row.finished,utc:row.utc})
  }
  return plans.filter(p=>p.length>=2).reverse()
+}
+function quickScenario(fights,spells,saved){
+ // Reuse the form's sequence indices. Never splice out mismatched fights.
+ const plans=recordedPlans(fights);
+ let selected=null;
+ if(saved){
+  for(const [index,plan] of plans.entries()){
+   const sample=plan.map(step=>fights[fights.length-step.number]);
+   if(!sample.every(f=>f.ranks_match===true))continue;
+   const source=recordedSetup(plan,fights,spells);
+   if(source){selected={index,sample,source,pull:-2};break}
+  }
+  if(!selected)for(const [pull,fight] of fights.entries()){
+   if(fight.ranks_match!==true)continue;
+   const source=recordedSetup([{number:fights.length-pull}],fights,spells);
+   if(source){selected={pull,source,sample:[fight]};break}
+  }
+ }
+ const sample=selected?.sample||[];
+ const pace=recordedPace(sample,spells,saved||{mods:{}});
+ const names=rates=>(selected?.source.priority||[]).filter(s=>rates[s.id]!=null);
+ const misses=names(spellOutcomes(fights,spells,saved).rates);
+ const criticals=names(spellCriticals(fights,spells,saved).rates);
+ return {selected,pace,misses,criticals}
 }
 function useRecordedPlan(f,plan){
  f.multi=2;
@@ -2826,7 +2898,7 @@ function toggleTrinket(form){
  const fields=form.querySelector('#manualUse');
  if(fields)fields.hidden=fields.disabled=['0','100'].includes(form.elements.namedItem('useSource').value)
 }
-let armFocus=null;
+let armFocus=null,armBagsOnly=false;
 function armTargets(lab,views,level){
  const targets=[];
  for(const g of [...(lab.armoury||[]),...(lab.jewellery||[])]){
@@ -3006,7 +3078,7 @@ function bindManaOutfits(choice,priority,f,t,sets,cost){
   trackGear(out.querySelector('[data-stable]'),stable,priority,f,t)
  }
 }
-function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
+function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned,bagsOnly){
  const tree=data.talents,rules=data.lab.modifiers;
  if(!tree.trees||!Object.keys(rules).length)return;
  const prefix=talentSteps.slice(),limit=Math.min(5,51-tree.points_spent-prefix.length);
@@ -3080,6 +3152,7 @@ function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
      const next=$('armOutfit');
      if(!next)return;
      next.querySelector('[data-source-only]').checked=sourced;
+     next.querySelector('[data-bags-only]').checked=bagsOnly;
      if(pinned){
       const pin=next.querySelector('[data-pin-swap]');
       if(!pin){
@@ -3100,13 +3173,19 @@ function bindOutfitTalents(choice,priority,f,sets,cost,sourced,pinned){
 function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
+ const bagsOnly=panel.querySelector('[data-bags-only]');
+ bagsOnly.checked=armBagsOnly;
+ bagsOnly.addEventListener('change',()=>{armBagsOnly=bagsOnly.checked});
  let active=null;
  function reset(){
-  active=null;start.textContent='Find best outfit';source.disabled=false;if(pin)pin.disabled=false
+  active=null;start.textContent='Find best outfit';bagsOnly.disabled=source.disabled=false;if(pin)pin.disabled=false
  }
  start.onclick=()=>{
   if(active){reset();output.textContent='Search stopped. No partial recommendation.';return}
-  const items=outfitStock(targets,bags,inventory,source.checked,data.lab.heldQuests);
+  if(bagsOnly.checked&&!bags.length){
+   output.textContent='No eligible bag swaps. Check the saved inventory, slot locks and skipped copies.';return
+  }
+  const items=outfitStock(bagsOnly.checked?[]:targets,bags,inventory,source.checked,data.lab.heldQuests);
   const required=pin?.checked?selected:null;
   if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
    output.textContent='Selected item unavailable. Check sources, bag exclusions and shared quest rewards.';return
@@ -3115,7 +3194,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
   const cap=Number(panel.dataset.retestLimit??Infinity);
   delete panel.dataset.retestLimit;
   const job=active=armOutfits(priority,f,t,items,required,80000,profiles);
-  start.textContent='Stop search';source.disabled=true;if(pin)pin.disabled=true;
+  start.textContent='Stop search';bagsOnly.disabled=source.disabled=true;if(pin)pin.disabled=true;
   output.textContent='Preparing slots…';
   function advance(){
    if(!panel.isConnected||active!==job)return;
@@ -3135,6 +3214,9 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
  for(const input of panel.querySelectorAll('input'))input.onchange=()=>{output.textContent='Selection changed. Search again.'};
  function show({best,valid,invalid,profiles,error,budgets},sets,cap){
   if(error||!best){output.textContent=error||'No valid outfit for these settings.';return}
+  if(!(best.dps>0)){
+   output.textContent='No outfit dealt damage in this simulation. Check the fight duration, spell ranks, range and mana in Sim. A recorded fight can start after a cast begins.';return
+  }
   const peak=Math.max(best.dps,current.dps,1);
   output.innerHTML=`<p>${valid.toLocaleString('en-GB')} compatible outfits with valid stats · ${fmt(profiles)} profiles · ${invalid.toLocaleString('en-GB')} excluded for invalid stats</p>
   <div class="pair"><b>Equipped</b><b>${fmt(current.dps)} DPS</b></div>${bar(100*current.dps/peak,'var(--gold)')}
@@ -3164,7 +3246,7 @@ function bindArmOutfit(panel,priority,f,t,targets,current,selected,bags){
    trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t);
    bindManaOutfits(choice,priority,f,t,sets,cost);
    bindRankForecast(choice,priority,f,t,best,'selected outfit');
-   bindOutfitTalents(choice,priority,f,sets,cost,source.checked,!!pin?.checked)
+   bindOutfitTalents(choice,priority,f,sets,cost,source.checked,!!pin?.checked,bagsOnly.checked)
   }
  }
 }
@@ -3246,7 +3328,7 @@ function armResults(box,lab,priority,f,t,saved){
  <p class="gold">${data.lab.mana===f.mana?(data.lab.manaSource==='display'?'Saved maximum':'Saved mana'):!data.lab.mana&&f.mana===1000?'Mana missing · assumed':'Sim input'} ${fmt(f.mana)} before gear changes.</p>
  <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
  <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
- <div class="tools"><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
+ <div class="tools"><label><input type="checkbox" data-bags-only> Bags only</label><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${selected?'<label><input type="checkbox" data-pin-swap> Include '+esc(selected.name)+'</label>':''}
  <button type="button" class="go">Find best outfit</button></div>
  <div data-outfit-results aria-live="polite"></div></article>`:''}
@@ -5645,6 +5727,7 @@ document.addEventListener('click',e=>{
   form.elements.namedItem('pool').value=act==='rewardSim'?'rewards':act==='watchJewels'?act:'tracked';form.requestSubmit();
   $('spellResult').scrollIntoView();return
  }
+ if(act==='quickGear'||act==='quickBags'){quickOutfit(act==='quickBags');return}
  if(act==='armSim'){
   armFocus={id:Number($('armPick').value),slot:armSlot,goal:armGoal};
   tab=3;

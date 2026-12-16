@@ -100,6 +100,28 @@ at that stop. Check the full list on the desktop. The add-on keeps the
 route until you clear it, edit the code, reload or log out. Progress
 does not sync back. Copy a new route after changing the plan.
 
+## Find an outfit from Today
+
+Choose **Today → Find my outfit** for a spell damage comparison at the saved level.
+The desk compares your equipment, eligible bag copies and catalogue targets with known sources.
+**Use bags only** appears when the save contains supported bag options.
+**Bags only** stays active across Sim comparisons until you clear it or select **Find my outfit** on Today.
+Slot locks and skipped copies still apply. The search keeps your last submitted maximum mana
+and resets other Sim settings. Choose **Customise in Sim** instead to keep your setup.
+
+The desk prefers the newest compatible sequence of consecutive single-target fights,
+then the newest compatible single fight. Every pull needs confirmed matching talent ranks,
+recorded hits and starting power for all supported schools. The selection needs some supported
+spell damage. Sim chooses ranks from damage totals and imports durations, power and estimated
+rests. It disables timed trinkets for imported fights. The cast gap uses the median of at
+least three eligible intervals in those pulls. Miss and crit estimates use all eligible
+matching fights when available. Check range, movement, mana recovery and unsupported effects.
+
+If no recording qualifies, Today labels the default 60-second fight. Without a saved or
+entered mana value it uses 1,000. Review the estimates before you choose **Plan outfit in Routes**.
+A short recording can start after the first cast begins. If no outfit deals damage, Sim withholds the recommendation.
+The search never equips gear or spends talent points in game.
+
 ## Inspect your armoury
 
 Open **Today → Armoury** or **Character**. The crest is decorative. Each button shows one saved equipment slot.
