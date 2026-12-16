@@ -620,6 +620,35 @@ function fromEncounter(fight,spells,priority){
  const base=Math.min(...schools.map(k=>power[k]));
  return {base,offset:Object.fromEntries(schools.map(k=>[k,power[k]-base]))}
 }
+function recordedPlans(fights=[]){
+ // Meter rows arrive newest first. Never bridge a discarded interval.
+ const plans=[];
+ let plan=[],delay=0;
+ for(let i=fights.length-1;i>=0;i--){
+  const row=fights[i],seconds=row.duration_ms/1000;
+  if(row.targets!==1||seconds<1||seconds>300){plan=[];continue}
+  const previous=plan.at(-1);
+  if(previous){
+   const rest=(row.finished-previous.finished)*1000-row.duration_ms;
+   // A finish stamp has one-second precision. Carry any subsecond
+   // overrun forward, so rounding cannot award extra rest each pull.
+   const available=rest-delay;
+   if(available<=-1000||rest>300000)plan=[];
+   else{
+    previous.gap=Math.max(0,available)/1000;
+    delay=Math.max(0,-available)
+   }
+  }
+  if(!plan.length){plans.push(plan);delay=0}
+  plan.push({seconds,count:1,gap:0,number:fights.length-i,finished:row.finished,utc:row.utc})
+ }
+ return plans.filter(p=>p.length>=2).reverse()
+}
+function useRecordedPlan(f,plan){
+ f.multi=2;
+ f.seconds=plan.at(-1).seconds;
+ f.mix=plan.map(row=>({...row,gap:f.fixedRest?f.gap:row.gap}))
+}
 function fightMix(f){
  if(!f.multi)return [];
  if(f.multi===2)return [[f.shortTime,f.shortCount],[f.seconds,f.mainCount],[f.longTime,f.longCount]]
@@ -633,13 +662,13 @@ function fightMix(f){
 function pullSequence(priority,f,t,detail=false){
  const state={nextPull:0,lastEnd:0},pulls=[];
  let damage=0,time=0;
- for(const {seconds,count} of f.mix){
-  const fight={...f,seconds};
+ for(const {seconds,count,gap=f.gap,number} of f.mix){
+  const fight={...f,seconds,gap};
   for(let i=0;i<count;i++){
    const run=castSequence(priority,fight,t,state);
    damage+=run.total;
    time+=seconds;
-   if(detail)pulls.push({...run,seconds});
+   if(detail)pulls.push({...run,seconds,number});
   }
  }
  return {dps:damage/time,elapsed:state.lastEnd/1000,damage,pulls}
@@ -1099,15 +1128,24 @@ function movementPanel(priority,f,t,leaders){
  </article>`
 }
 function mixControls(){
+ const plans=recordedPlans(data.meter?.fights);
+ const choices=plans.map((p,i)=>[i,`#${p[0].number}–${p.at(-1).number} · ${p.length} pulls · ${p.at(-1).utc}`]);
  const count=(key,value,min=0)=>`<label>Fights <select name="${key}">${opts(Array.from({length:21-min},(_,i)=>[i+min,i+min]),value)}</select></label>`;
- return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option><option value="2">Consecutive pulls</option></select></label>
+ return `<input type="hidden" name="planSeconds" value=""><label>Fight plan <select name="multi"><option value="0">One fight</option><option value="1">Compare durations</option><option value="2">Consecutive pulls</option>${plans.length?'<option value="3">Recorded pulls</option>':''}</select></label>
+ ${plans.length?'':'<small>For recorded pulls, save two consecutive single-target fights of 1–300 seconds each within five minutes of each other.</small>'}
  <fieldset id="mixFields" hidden disabled><legend>Fights to compare</legend>
+ <fieldset id="manualDurations"><legend>Manual durations</legend>
  <div class="pair">Main fight · use Fight (s) above ${count('mainCount',1,1)}</div>
  ${[['short',12,5],['long',180,1]].map(([key,time,n])=>`<div class="pair"><label>${key==='short'?'Short':'Long'} (s)
  <input type="number" name="${key}Time" value="${time}" min="1" max="300" step="any" required style="width:6em"></label>${count(key+'Count',n)}</div>`).join('')}
- <small>Set the count to zero to skip a duration.</small>
+ <small>Set the count to zero to skip a duration.</small></fieldset>
+ <fieldset id="recordedFields" hidden disabled><legend>Meter history</legend>
+ <div class="tools"><label>Sequence<select name="recordedPlan">${opts(choices,0)}</select></label>
+ <label>Rest timing<select name="fixedRest"><option value="0">Estimate from finish times</option><option value="1">Use a fixed rest</option></select></label></div>
+ <p>Uses saved durations in order. Finish times have one-second precision. Check rests below. Only consecutive single-target fights of 1–300 seconds with gaps up to five minutes qualify.</p>
+ <small>Only timing comes from the sequence. Check your spell order, power, mana and effects. The last pull sets the main timeline.</small></fieldset>
  <p id="independentNote">Each fight starts with full mana and fresh cooldowns. The same effects apply every time.</p>
- <fieldset id="pullFields" hidden disabled><legend>Short → main → long</legend>
+ <fieldset id="pullFields" hidden disabled><legend>Resources between pulls</legend>
  <div class="tools"><label>Rest between pulls (s)<br><input type="number" name="gap" min="0" max="300" value="5" step="any" required></label>
  <label>Extra mana per rest second<br><input type="number" name="restMana" min="0" max="5000" value="0" step="any" required></label></div>
  <p>Start full once. Mana, cooldowns and periodic mana gains continue through rests. Each pull has a new target. Power Infusion runs once from the first pull's clock.</p>
@@ -1128,7 +1166,12 @@ function toggleMix(form){
  }
  $('mixFields').hidden=off;
  $('mixFields').disabled=off;
- const separate=field('multi').value!=='2';
+ const recorded=field('multi').value==='3';
+ $('manualDurations').hidden=$('manualDurations').disabled=recorded;
+ $('recordedFields').hidden=$('recordedFields').disabled=!recorded;
+ field('seconds').disabled=recorded;
+ if(field('gap'))field('gap').disabled=recorded&&field('fixedRest').value==='0';
+ const separate=!recorded&&field('multi').value!=='2';
  $('pullFields').hidden=separate;
  $('pullFields').disabled=separate;
  $('independentNote').hidden=!separate;
@@ -1465,7 +1508,7 @@ function runSpells(form){
  const box=$('spellResult'),lab=data.lab,values=new FormData(form);
  lastSpellRun=new Map(values);
  // Disabled controls do not enter FormData. Keep them for tab restoration.
- for(const input of form.querySelectorAll('#mixFields [name],#manualUse input,input[name^=move]'))lastSpellRun.set(input.name,input.value);
+ for(const input of form.querySelectorAll('#mixFields [name],#manualUse input,input[name^=move],input[name=seconds]'))lastSpellRun.set(input.name,input.value);
  const priority=[0,1,2].map(i=>lab.spells.find(s=>s.id===+values.get('pick'+i))).filter(Boolean);
  if(!priority.length||new Set(priority.map(s=>s.name)).size!==priority.length){box.textContent='Select at least one spell and only one rank per spell.';return}
  const selected=lab.gear.map(g=>({...g,options:g.options.filter(x=>['all',String(x.id)].includes(values.get('gear'+g.slot)))}));
@@ -1476,7 +1519,11 @@ function runSpells(form){
   $('trinketUse').open=true;
   box.textContent='Enter positive trinket power and duration. Set repeat to zero or at least the duration.';return
  }
- f.mix=fightMix(f);
+ if(f.multi===3){
+  const plan=recordedPlans(data.meter?.fights)[f.recordedPlan];
+  if(!plan){box.textContent='No consecutive recorded fights available.';return}
+  useRecordedPlan(f,plan)
+ }else f.mix=fightMix(f);
  f.effects={};
  for(const [key,opts] of Object.entries(lab.effects.groups)){
   const chosen=opts.find(x=>x.id===f['aura_'+key]);
@@ -1563,10 +1610,14 @@ function pullPanel(chain,best,current,priority,f,t){
  <p>${items.join(' + ')||'As equipped'}</p>
  <div class="grid"><article><div class="label">Combat DPS</div><h3>${fmt(current.dps)} → ${fmt(chain.dps)}</h3>Equipped → top set</article>
  <article><div class="label">DPS with rests</div><h3>${fmt(baseline.damage/chain.elapsed)} → ${fmt(chain.damage/chain.elapsed)}</h3>${fmt(chain.elapsed)} s elapsed</article></div>
+ ${chain.pulls[0].number?`<article><div class="label">Recorded timing · ${f.fixedRest?'fixed rests':'estimated rests'}</div>
+ <svg role="img" aria-label="Combat and rest timeline" viewBox="0 0 ${chain.elapsed} 20" preserveAspectRatio="none" style="width:100%;height:20px;background:#294557">
+ ${chain.pulls.map(r=>`<rect x="${r.begin/1000}" width="${r.seconds}" height="20" fill="#eab643"><title>Fight #${r.number} · ${r.seconds}s</title></rect>`).join('')}</svg>
+ <small>Gold · combat. Blue · rest. Each fight uses the same gear and priority. Damage is simulated.</small></article>`:''}
  <p>Mana before and after each pull with the top set. Cast times start at the first pull.</p>
  <div class="list">${chain.pulls.map((run,i)=>`<div>
- <div class="pair"><b>Pull ${i+1} · ${run.seconds} s</b><span>${fmt(baseline.pulls[i].dps)} → ${fmt(run.dps)} DPS</span></div>
- <small>Starts at ${fmt(run.begin/1000)} s · ${fmt(run.initial)} → ${fmt(run.mana)} mana</small>
+ <div class="pair"><b>${run.number?'Fight #'+run.number:'Pull '+(i+1)} · ${run.seconds} s</b><span>${fmt(baseline.pulls[i].dps)} → ${fmt(run.dps)} DPS</span></div>
+ <small>${i?fmt(f.mix[i-1]?.gap??f.gap)+' s rest · ':''}Starts at ${fmt(run.begin/1000)} s · ${fmt(run.initial)} → ${fmt(run.mana)} mana</small>
  ${bar(100*run.initial/best.mana,'var(--sky)')}${bar(100*run.mana/best.mana)}
  ${castLog(run,run.events.length?'Top set':'No cast landed in this window')}</div>`).join('')}</div></section>`
 }
@@ -1613,7 +1664,7 @@ document.addEventListener('submit',e=>{if(e.target.id==='spellForm'){e.preventDe
 document.addEventListener('input',e=>{
  if(e.target.name==='useSource')toggleTrinket(e.target.form);
  if(e.target.name==='motion')toggleMovement(e.target.form);
- if(['multi','shortCount','longCount'].includes(e.target.name))toggleMix($('spellForm'));
+ if(['multi','shortCount','longCount','fixedRest'].includes(e.target.name))toggleMix($('spellForm'));
  if(e.target.name==='seconds')$('spellForm').elements.namedItem('planSeconds').value='';
  if(e.target.name==='aura_infusion'&&e.target.value==='0')$('spellForm').elements.namedItem('infusionStart').value=0;
  if(e.target.closest('#spellForm'))$('spellResult').textContent='Compare again to update the results.'});

@@ -379,6 +379,48 @@ class MovementTests(unittest.TestCase):
         self.assertEqual(winner(motion=1,moveAt=2.5,moveFor=7.5),1)
 
 
+class RecordedPlanTests(unittest.TestCase):
+    @staticmethod
+    def rows(*entries):
+        return [dict(finished=end,duration_ms=ms,targets=targets,utc='test')
+                for end,ms,targets in reversed(entries)]
+
+    def test_segments_and_rounding(self):
+        rows=self.rows((10,1000,1),(11,1500,1),(12,1000,2),(16,3000,1),
+                       (319,3000,1),(623,3000,1),(625,3000,1),(628,3000,1),
+                       (630,999,1),(635,300001,1))
+        groups=js('recordedPlans','fightMix','recordedPlans(d)',rows)
+        self.assertEqual([[r['number'] for r in g] for g in groups],[[7,8],[4,5],[1,2]])
+        self.assertEqual([g[0]['gap'] for g in groups],[0,300,0])
+        self.assertEqual(js('recordedPlans','fightMix','recordedPlans()',{}),[])
+
+    def test_rounding_does_not_grant_repeated_recovery(self):
+        rows=self.rows(*[(100+int(i*1.5),1500,1) for i in range(1,21)])
+        plan,=js('recordedPlans','fightMix','recordedPlans(d)',rows)
+        self.assertEqual(len(plan),20)
+        self.assertEqual(sum(p['gap'] for p in plan),0.5)
+        impossible=self.rows((100,1500,1),(101,1500,1),(102,1500,1),(104,1500,1))
+        groups=js('recordedPlans','fightMix','recordedPlans(d)',impossible)
+        self.assertEqual([[p['number'] for p in g] for g in groups],[[3,4],[1,2]])
+
+    def test_carryover_with_different_rests_and_gear(self):
+        rows=self.rows((100,3000,1),(104,3000,1),(114,4000,1))
+        payload=dict(rows=rows,spells=level_spells.profile(save(915))['spells'],
+                     f=dict(mana=60,restMana=10,mp5=0,power=0,distance=0,buff=0,
+                            vulnerability=0,crit=0,miss=0,gap=6),
+                     gear=[[AcquisitionTests.item(1,power=8),AcquisitionTests.item(2,mana=60)]])
+        results=js('castSequence','spellTalents',"""[0,1].map(fixedRest=>{
+            const f={...d.f,fixedRest};
+            useRecordedPlan(f,recordedPlans(d.rows)[0]);
+            const run=pullSequence(d.spells,f,{},true);
+            const best=compareSpells(d.spells,f,talentEffects({},{}),d.gear).rows[0];
+            return [run.pulls.map(p=>p.begin),run.damage,run.elapsed,f.seconds,
+                    best.set.items[0].id,best.dps]
+        })""",payload)
+        self.assertEqual(results[0],[[0,4000,13000],148,17,4,2,22.2])
+        self.assertEqual(results[1][:5],[[0,9000,18000],222,22,4,1])
+
+
 class PullTests(unittest.TestCase):
     def test_recovery_only_between_pulls_and_capped(self):
         empty=chain()

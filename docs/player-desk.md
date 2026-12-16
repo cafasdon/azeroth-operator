@@ -528,6 +528,29 @@ sets, so the ranking is the same. Open each pull to inspect the top
 set's casts on the shared clock. The blue and green bars show mana at
 the start and end of that pull.
 
+### Compare gear across recorded pulls
+
+Select **Azeroth → Record fights** before combat. After combat, capture
+the same gear and reload the interface or log out. Refresh the desktop.
+Select **Sim → Spell comparison → Fight plan → Recorded pulls**.
+Choose a sequence and click **Compare sets**. Each sequence needs at
+least two consecutive single-target fights of 1–300 seconds each.
+Multi-target fights, unsupported durations, gaps over five minutes and
+inconsistent clocks split sequences. The most recent eligible group
+appears first.
+
+Gold shows combat and blue shows estimated rests. The meter records
+finish times to whole seconds. The simulator subtracts the next fight
+duration from the interval between finishes. It carries subsecond
+rounding errors forward to avoid repeated extra recovery. Select
+**Use a fixed rest** to test another pace.
+
+The recorder supplies timing only. Check the initial mana, spell power,
+buffs and priority. Each gear set uses the same sequence with one mana
+pool and continuous cooldowns. The final pull supplies the main timeline
+for movement and target phases. Compare each simulated pull with equipped
+gear and open the cast logs to inspect mana and cooldown effects.
+
 ### Compare gear
 
 **One new item + bags** is the default. It tests each selected target

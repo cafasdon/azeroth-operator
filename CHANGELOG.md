@@ -1,5 +1,7 @@
 # Changelog
 
+- Sim can compare gear and spell orders across recorded pulls. The timeline shows each fight and estimated or fixed rests.
+
 - Spell comparisons support timed shields and exposure. The timeline and cast log show which impacts and ticks fall inside each phase.
 
 - Forever 0.71.0-dev adds TomTom return pins for saved shop visits. Craft groups missing materials by location and offers alternative Guide stops.
