@@ -1,5 +1,7 @@
 # Changelog
 
+- The Forever add-on installer retries brief Windows rename locks on first install. It checks staged files again and stops if the destination appears.
+
 - Craft can keep a target number of items in bags. Each reload recalculates whole crafts from the latest carried stock and minimum recipe yield.
 
 - Craft restores orders and component choices per character and profession in this browser. It recalculates materials on reload and pauses unavailable or changed recipes.

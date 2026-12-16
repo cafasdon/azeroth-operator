@@ -7,13 +7,51 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from deploy.install_forever_capture import install
+from deploy.install_forever_capture import _publish, install
 from tools.package_addon import package
 from tools.verify_installed_addon import FILES
 
 
 @unittest.skipUnless(os.name == "nt", "Windows no-replace rename")
 class ForeverInstallTests(unittest.TestCase):
+    def test_rename_locks_are_bounded_and_revalidate_the_stage(self):
+        for scenario, error in [('brief', None), ('competing', FileExistsError),
+                                ('changed', ValueError), ('extra', ValueError),
+                                ('persistent', PermissionError), ('other', PermissionError)]:
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as folder:
+                stage, target = Path(folder) / 'stage', Path(folder) / 'target'
+                stage.mkdir()
+                (stage / 'Core.lua').write_bytes(b'good')
+                lock = PermissionError('locked')
+                lock.winerror = 19 if scenario == 'other' else 32 if scenario == 'persistent' else 5
+                rename = Path.rename
+                calls = []
+
+                def attempt(src, dest):
+                    calls.append(dest)
+                    if len(calls) == 1 or scenario == 'persistent':
+                        raise lock
+                    return rename(src, dest)
+
+                def during_wait(delay):
+                    if scenario == 'competing':
+                        target.mkdir()
+                    elif scenario == 'changed':
+                        (stage / 'Core.lua').write_bytes(b'edit')
+                    elif scenario == 'extra':
+                        (stage / 'extra').touch()
+
+                with patch.object(Path, 'rename', attempt), patch('deploy.install_forever_capture.time.sleep', during_wait):
+                    if error:
+                        with self.assertRaises(error):
+                            _publish(stage, target, {'Core.lua': b'good'})
+                        self.assertTrue(stage.exists())
+                        self.assertEqual(target.exists(), scenario == 'competing')
+                    else:
+                        _publish(stage, target, {'Core.lua': b'good'})
+                        self.assertEqual((target / 'Core.lua').read_bytes(), b'good')
+                self.assertEqual(len(calls), {'brief': 2, 'persistent': 4}.get(scenario, 1))
+
     def test_cli_installs_exact_files_and_refuses_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

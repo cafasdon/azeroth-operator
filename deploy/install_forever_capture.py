@@ -5,12 +5,35 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import time
 
 from tools.inspect_client import inspect, read_metadata
 from tools.package_addon import render_entries
 from tools.package_bigwigs import sha, verified_contents
 from tools.sync_exports import absolute, ordinary
 from tools.verify_installed_addon import FILES, verify
+
+
+def _publish(stage, target, payload):
+    """Retry brief Windows rename locks without replacing a concurrent install."""
+    delays = (0, .05, .15, .3)
+    for attempt, delay in enumerate(delays, 1):
+        if delay:
+            time.sleep(delay)
+        if ordinary(target).exists():
+            raise FileExistsError(target)
+        if {p.name for p in ordinary(stage).iterdir()} != set(payload):
+            raise ValueError("Unexpected staged addon files")
+        for name, expected in payload.items():
+            path = ordinary(stage / name)
+            if not path.is_file() or path.stat().st_size != len(expected) or path.read_bytes() != expected:
+                raise ValueError("Staged addon differs from package")
+        try:
+            stage.rename(ordinary(target))
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32) or attempt == len(delays) or ordinary(target).exists():
+                raise
 
 
 def install(client, manifest, expected_build):
@@ -46,10 +69,7 @@ def install(client, manifest, expected_build):
         stage.mkdir()
         for filename, data in payload.items():
             (stage / filename).write_bytes(data)
-        if any(sha((stage / filename).read_bytes()) != digest for filename, digest in receipt["files"].items()):
-            raise ValueError("Staged addon hash mismatch")
-        # On Windows rename fails if a concurrent install has created the target.
-        stage.rename(ordinary(target))
+        _publish(stage, target, payload)
     try:
         result = verify(str(client), str(manifest))
     except (OSError, ValueError, TypeError) as error:
