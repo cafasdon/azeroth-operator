@@ -167,6 +167,7 @@ summary::-webkit-details-marker{display:none}
 #armoury button small{display:flex;justify-content:space-between;color:var(--gold);gap:2px;flex-wrap:wrap}
 #armoury select{max-width:100%}
 @media(max-width:680px){.armFrame{grid-template-columns:repeat(2,minmax(0,1fr))}.armFrame .armSeal{display:none}#view #armoury button[aria-pressed]{font-size:13px;padding:5px}.armHands{gap:3px}}
+#view #armOutfit button[aria-pressed=true]{background:linear-gradient(#785324,#42250f);border-color:#ffe5a6;box-shadow:inset 0 0 0 2px #2c180d,0 0 7px #daad58}
 </style></head><body><main><header id="head"></header><nav id="nav" aria-label="Companion menu"></nav><div id="view"></div>
 <footer id="foot"></footer></main>
 <script>
@@ -1203,12 +1204,22 @@ function armScores(priority,f,t,targets){
  rows.sort((a,b)=>b.dps-a.dps);
  return {current,rows,invalid}
 }
+function outfitStock(targets,bags,stock,sourced,heldQuests=[]){
+ // A matching saved item must use its own stats, including random variants.
+ // Never reintroduce excluded or skipped copies as catalogue purchases.
+ const held=new Set([...(stock.bags||[]),...(stock.equipped||[]),...bags].map(x=>x.id));
+ // Already owned rewards may coexist. Only new acquisitions consume a quest.
+ const claimed=new Set([...heldQuests,...bags.flatMap(x=>x.questIds||[])]);
+ return [...bags.map(x=>({...x,questIds:[]})),
+  ...targets.filter(x=>!held.has(x.id)&&!x.questIds?.some(q=>claimed.has(q))&&
+   (!sourced||x.sources.some(s=>s.kind!=='unknown')))]
+}
 function* armOutfits(priority,f,t,targets,required=null,limit=80000){
  // Restriction bits survive only while a later slot can still conflict.
  const groups=new Map(),bits=new Map(),masks=new Map();
  for(const x of targets){
   if(!Array.isArray(x.questIds)||x.questIds.some(id=>!id))continue;
-  if(required&&x.slot===required.slot&&x!==required)continue;
+  if(required&&x.slot===required.slot&&x.id!==required.id)continue;
   if(!groups.has(x.slot))groups.set(x.slot,[]);
   groups.get(x.slot).push(x);
   const keys=['i'+x.id,...x.questIds.map(id=>'q'+id)];
@@ -1220,7 +1231,7 @@ function* armOutfits(priority,f,t,targets,required=null,limit=80000){
   }
   masks.set(x,mask)
  }
- if(required&&!masks.has(required))return {error:'Selected item lacks complete quest data.'};
+ if(required&&!groups.has(required.slot))return {error:'Selected item lacks complete quest data.'};
  const slots=[...groups.keys()].sort((a,b)=>Number([13,14].includes(a))-Number([13,14].includes(b))||groups.get(a).length-groups.get(b).length||a-b);
  let states=[{...combinations([])[0],ways:1n,mask:0n}];
  for(const [index,slot] of slots.entries()){
@@ -1250,18 +1261,26 @@ function* armOutfits(priority,f,t,targets,required=null,limit=80000){
   }
   states=next.values()
  }
- const cache=new Map();
+ const cache=new Map(),byCost=[];
+ // Identical profiles retain the cheapest representative. A more expensive
+ // equivalent cannot win for any acquisition budget.
  let best=null,valid=0n,invalid=0n,profiles=0;
  for(const {mask,ways,...set} of states){
   if(cache.size>=16384)cache.clear();
   const r=scoreSets(priority,f,t,[set],cache).rows[0];
   if(r){
    valid+=ways;
+   const cost=set.items.filter(x=>x.bag==null).length,prior=byCost[cost];
+   if(!prior||r.dps>prior.dps||r.dps===prior.dps&&swapOrder(r.set.items,prior.set.items)<0)byCost[cost]=r;
    if(!best||r.dps>best.dps||r.dps===best.dps&&swapOrder(r.set.items,best.set.items)<0)best=r
   }else invalid+=ways;
   if(++profiles%16===0)yield {index:slots.length,total:slots.length,profiles}
  }
- return {best,valid,invalid,profiles}
+ const budgets=[];
+ byCost.forEach((row,cost)=>{
+  if(!budgets.length||row.dps>budgets.at(-1).row.dps)budgets.push({cost,row})
+ });
+ return {best,valid,invalid,profiles,budgets}
 }
 function armPairSearch(priority,f,t,rows,focus=null){
  // Both intermediate swaps must be valid. Score the combined stats from scratch.
@@ -2424,7 +2443,7 @@ function armTargets(lab,views,level){
  }
  return targets
 }
-function bindArmOutfit(panel,priority,f,t,targets,current,focus){
+function bindArmOutfit(panel,priority,f,t,targets,current,focus,bags){
  const output=panel.querySelector('[data-outfit-results]'),start=panel.querySelector('button');
  const source=panel.querySelector('[data-source-only]'),pin=panel.querySelector('[data-pin-swap]');
  let active=null;
@@ -2433,9 +2452,11 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus){
  }
  start.onclick=()=>{
   if(active){reset();output.textContent='Search stopped. No partial recommendation.';return}
-  const items=source.checked?targets.filter(x=>x.sources.some(s=>s.kind!=='unknown')):targets;
+  const items=outfitStock(targets,bags,inventory,source.checked,data.lab.heldQuests);
   const required=pin?.checked?focus.set.items[0]:null;
-  if(required&&!items.includes(required)){output.textContent='Selected item has no catalogue source. Clear the source filter to include it.';return}
+  if(required&&!items.some(x=>x.id===required.id&&x.slot===required.slot)){
+   output.textContent='Selected item unavailable. Check sources, bag exclusions and shared quest rewards.';return
+  }
   const job=active=armOutfits(priority,f,t,items,required);
   start.textContent='Stop search';source.disabled=true;if(pin)pin.disabled=true;
   output.textContent='Preparing slots…';
@@ -2455,19 +2476,35 @@ function bindArmOutfit(panel,priority,f,t,targets,current,focus){
   setTimeout(advance,0)
  };
  for(const input of panel.querySelectorAll('input'))input.onchange=()=>{output.textContent='Selection changed. Search again.'};
- function show({best,valid,invalid,profiles,error}){
+ function show({best,valid,invalid,profiles,error,budgets}){
   if(error||!best){output.textContent=error||'No valid outfit for these settings.';return}
-  const items=best.set.items,peak=Math.max(best.dps,current.dps,1);
+  const peak=Math.max(best.dps,current.dps,1);
   output.innerHTML=`<p>${valid.toLocaleString('en-GB')} compatible outfits with valid stats · ${fmt(profiles)} profiles · ${invalid.toLocaleString('en-GB')} excluded for invalid stats</p>
   <div class="pair"><b>Equipped</b><b>${fmt(current.dps)} DPS</b></div>${bar(100*current.dps/peak,'var(--gold)')}
-  <div class="pair"><b>${items.length} changes</b><b class="${best.dps>current.dps?'mint':'gold'}">${fmt(best.dps)} DPS (${difference(best.dps-current.dps)})</b></div>${bar(100*best.dps/peak,'var(--sky)')}
+  <h3>How many new items?</h3>
+  <small>Choose a limit to see the strongest set within it. Bag swaps cost no new items. Only limits that improve DPS appear. Each set is independent.</small>
+  <div class="tools">${budgets.map(({cost,row},i)=>`<button type="button" data-budget="${i}" aria-pressed="false">${cost?cost+' new':'No new items'}<br>${fmt(row.dps)} DPS</button>`).join('')}</div>
+  <div data-outfit-choice></div>`;
+  const choice=output.querySelector('[data-outfit-choice]');
+  const buttons=output.querySelectorAll('[data-budget]');
+  buttons.forEach((button,i)=>button.onclick=()=>select(i));
+  select(budgets.length-1);
+  function select(index){
+   const {row:best,cost}=budgets[index],items=best.set.items;
+   buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.classList.toggle('on',i===index)});
+   const plan=!cost&&items.length&&best.dps>current.dps?acquisitionOrder(items,priority,f,t):null;
+   choice.innerHTML=`<div class="pair"><b>${items.length-cost} from bags · ${cost} new</b><b class="${best.dps>current.dps?'mint':'gold'}">${fmt(best.dps)} DPS (${difference(best.dps-current.dps)})</b></div>${bar(100*best.dps/peak,'var(--sky)')}
   <p>${difference(best.mana-current.mana)} mana · ${difference(best.power-current.power)} spell power · ${difference(best.mp5-current.mp5)} MP5</p>
   ${items.length?'<button type="button" data-outfit-track>Plan outfit in Routes</button>':'<p>Keep your equipped gear for this fight.</p>'}
+  ${plan?bagHandoff({set:{items:plan.steps.map(s=>s.item)}},data.lab.review,'Review these bag swaps in order',true):''}
+  ${plan?.steps.some(s=>s.gain<0)?'<p class="gold">A swap temporarily lowers DPS. Review the whole sequence first.</p>':''}
   <div class="list">${items.map(x=>{
+   if(x.bag!=null)return plan?'':`<div><b>${names[x.slot]} · ${esc(x.name)}</b> · bag ${x.bag}, slot ${x.index}</div>`;
    const s=x.sources.find(s=>s.kind!=='unknown');
    return `<div class="pair"><span>${names[x.slot]} · <b>${esc(x.name)}</b><br><small>${s?esc(src(s)):'Catalogue source unknown'}</small></span>${btn('Inspect','inspectArm-'+x.goal+'-'+x.slot+'-'+x.id)}</div>`
   }).join('')}</div>`;
-  trackGear(output.querySelector('[data-outfit-track]'),best,priority,f,t)
+   trackGear(choice.querySelector('[data-outfit-track]'),best,priority,f,t)
+  }
  }
 }
 function bindArmPairs(panel,priority,f,t,current,rows,focus){
@@ -2536,14 +2573,15 @@ function armResults(box,lab,priority,f,t,saved){
  };
  box.innerHTML=`<article id="armResults"><h3>Armoury · ${rows.length} single swaps</h3>
  <p>Level ${L} · ${priority.map(s=>esc(s.name)+' R'+s.rank).join(' → ')} · ${f.multi?'Fight plan':fmt(f.seconds)+' seconds'}</p>
- <small>All four shortlists, one change at a time. Uses the same talents, buffs and fight settings. Slot locks and skipped copies apply. Bag swaps and catalogue selectors are excluded. Only modelled spell damage counts.</small>
+ <small>All four shortlists, one change at a time. Uses the same talents, buffs and fight settings. Slot locks and skipped copies apply. Single swaps and pairs exclude bags and ignore catalogue selectors. Only modelled spell damage counts.</small>
  <div class="pair"><b>Equipped</b><strong class="gold">${fmt(current.dps)} DPS</strong></div>${bar(100*current.dps/peak,'var(--gold)')}
  ${armFocus?focus?'<h3>Selected swap</h3>'+display(focus):'<p class="gold">Selected swap unavailable. Check locks, skipped copies and base stats.</p>':''}
  ${invalid.length?'<p>'+invalid.length+' excluded for invalid mana, power or regeneration.</p>':''}
  ${!rows.length?'<p>No eligible swaps.</p>':rows[0].dps<=current.dps?'<p>No simulated damage gain over equipped gear.</p>':'<h3>Highest damage</h3>'+(focus===rows[0]?'<p>The selected swap ranks first.</p>':display(rows[0]))}
  <button type="button" data-scope-gear="open">Adjust gear filters</button>
- ${targets.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
- <p>Compare whole sets from the supported shortlists. Keep equipped gear on ties when possible. Excludes shared quests, duplicate items and shared limits.</p>
+ ${targets.length||lab.bags.options.length?`<article id="armOutfit"><h3>Best spell outfit</h3>
+ <p>Compare supported targets and saved copies. Ties favour fewer new items, then fewer swaps. Excludes shared quests, duplicate items and shared limits.</p>
+ <p>${lab.bags.observed?lab.bags.options.length+' eligible bag placements. Saved items replace matching catalogue options and rule out other rewards from the same quest.':'No saved bags. Check your inventory before travel.'}</p>
  <div class="tools"><label><input type="checkbox" data-source-only checked> Known catalogue sources only</label>
  ${focus?'<label><input type="checkbox" data-pin-swap> Include '+esc(focus.set.items[0].name)+'</label>':''}
  <button type="button" class="go">Find best outfit</button></div>
@@ -2555,7 +2593,7 @@ function armResults(box,lab,priority,f,t,saved){
  <details><summary>All tested swaps · highest DPS first</summary><div class="list">${rows.map(display).join('')}</div></details></article>
  ${historyImpact(priority,f,t,leaders)}${replayPanel(f,leaders,saved,t)}${pacePanel(priority,f,t,saved,leaders)}
  ${phasePanel(priority,f,t,leaders)}${movementPanel(priority,f,t,leaders)}`
- if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,focus);
+ if($('armOutfit'))bindArmOutfit($('armOutfit'),priority,f,t,targets,current,focus,lab.bags.options);
  if($('armPairs'))bindArmPairs($('armPairs'),priority,f,t,current,rows,focus)
 }
 let lastSpellRun;

@@ -129,13 +129,18 @@ Choose **Find best outfit** in the Armoury results. The default search requires 
 Clear the filter for theoretical items, or select **Include** to build around the swap you opened.
 Lock slots under gear filters before you compare. Choose **Plan outfit in Routes** to see the suggested acquisition order.
 
+Choose **No new items** to review the best supported swaps from your bags. The add-on plan uses the saved copies in order.
+For mixed sets, open Routes to review any immediate bag steps and the remaining targets.
+The numbered buttons show the best result within each new-item limit. Each set stands alone. A higher limit can replace earlier choices.
+If you pin a target you do not own, the first available limit starts at one. The filter for known sources applies only to new targets.
+A saved item ID blocks the matching catalogue target even if its copy is excluded. The outfit also excludes new targets that share a listed quest with equipped or bag items. Already owned rewards can coexist. If several bag copies qualify, Sim compares their observed stats.
 The search chooses one alternative per supported slot or leaves that slot unchanged. It uses the selected spell priority and encounter settings.
 It excludes duplicate targets, shared categories and shared quest rewards. Items with incomplete quest IDs are skipped.
-Equal damage favours fewer swaps. The result only covers these shortlists, modelled stats and trinket choices.
+Equal damage favours fewer new items, then fewer swaps. The result only covers these shortlists, modelled stats and trinket choices.
 A catalogue source does not guarantee access. Check item requirements, random variants and any copies already in your bags.
 
 The search groups partial outfits with equal mana, intellect, power, MP5, trinket placements and restrictions on remaining choices.
-It counts equivalent outfits separately and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
+It counts equivalent outfits separately, keeps the cheapest representative and scores each final profile. More than 80,000 distinct profiles at one step stops the search without a partial result.
 Lock more slots or limit sources to reduce the search. Routes needs a valid intermediate stat total at every step.
 
 ### Compare two upgrades

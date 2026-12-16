@@ -68,7 +68,7 @@ def _quest_ids(item):
     return [source['quest'].get('id') for source in item.get('sources', []) if 'quest' in source]
 
 
-def choices(snapshot, views, *, armoury=None):
+def choices(snapshot, views, *, armoury=None, held_quests=None):
     """Use fixed base variants only. Leave rating, school bonuses and procs unmodelled."""
     sections = snapshot['sections']
     level = sections['stats']['level']
@@ -83,6 +83,9 @@ def choices(snapshot, views, *, armoury=None):
     catalogue, _ = upgrade_finder.load(CATALOGUE)
     items = {item['id']: item for item in catalogue['items']}
     equipped = {int(k): v for k, v in sections['equipment'].items()}
+    if held_quests is not None:
+        held = list(equipped.values()) + [x for bag in sections.get('bags', {}).values() for x in bag.values()]
+        held_quests.update(q for x in held for q in _quest_ids(items.get(x['item_id'], {})) if q)
     copies = Counter(i['guid'] for i, _ in locations(snapshot)[0].values() if i.get('guid'))
     rows = []
     for row in view['slots']:

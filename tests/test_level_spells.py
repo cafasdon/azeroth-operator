@@ -66,6 +66,36 @@ class ArmourySimTests(unittest.TestCase):
         self.assertEqual({x['id'] for x in pinned['best']['set']['items']},{10,13})
         self.assertIn('error',self.outfit(targets,limit=1))
 
+    def test_owned_stats_replace_catalogue_and_hidden_copies_stay_hidden(self):
+        items=js('castSequence','spellTalents',"""(()=>{
+          const targets=[1,2,3,4,5].map(id=>({id,slot:id,power:100,sources:[{kind:id===5?'unknown':'drop'}]}));
+          const bags=[{id:1,slot:1,bag:0,index:3,power:7}];
+          const stock={bags:[{id:1},{id:2}],equipped:[{id:3}]};
+          return [true,false].map(filter=>outfitStock(targets,bags,stock,filter).map(x=>[x.id,x.power]))
+        })()""",{})
+        self.assertEqual(items,[[[1,7],[4,100]],[[1,7],[4,100],[5,100]]])
+
+    def test_owned_rewards_can_coexist_but_block_new_quest_choices(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const bags=[{id:1,slot:11,questIds:[8802]},{id:2,slot:12,questIds:[8802]}];
+          const targets=[8802,51,52].map(q=>({id:q,slot:2,questIds:[q]}));
+          return outfitStock(targets,bags,{},false,[51]).map(x=>[x.id,x.questIds])
+        })()""",{})
+        self.assertEqual(result,[[1,[]],[2,[]],[52,[52]]])
+
+    def test_budget_levels_prefer_owned_equivalents_and_allow_alternate_copies(self):
+        bag=dict(slot=1,id=1,mana=0,power=10,intellect=0,mp5=0,questIds=[],bag=0,index=3)
+        new=dict(slot=1,id=2,mana=0,power=10,intellect=0,mp5=0,questIds=[])
+        targets=[bag,dict(bag,index=4,power=2),new,dict(new,id=3,slot=5,power=11),
+                 dict(new,id=4,slot=7,power=20)]
+        for pin in [None,1]:
+            result=self.outfit(targets,pin=pin)
+            self.assertEqual([b['cost'] for b in result['budgets']],[0,1,2])
+            for b,power in zip(result['budgets'],[10,30,41]):
+                self.assertEqual(b['row']['dps'],simulate([915],power=power)['dps'])
+                self.assertIn(bag,b['row']['set']['items'])
+            self.assertEqual(result['valid'],'8' if pin else '16')
+
     def test_outfit_keeps_trinket_effects_and_large_equivalent_counts(self):
         item=dict(slot=13,id=10,mana=0,power=0,intellect=0,mp5=0,questIds=[])
         result=self.outfit([item,dict(item,id=11)],autoUses=dict(worn={},effects={

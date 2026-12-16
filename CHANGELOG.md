@@ -1,5 +1,7 @@
 # Changelog
 
+- Best spell outfit combines saved bag copies and future purchases or drops. Pick a limit on new items and review eligible owned swaps with the add-on.
+
 - Armoury Sim searches complete spell outfits, supports a fixed upgrade and sends the selected set to Routes.
 
 - Armoury Sim ranks two-item upgrades, finds partners for selected swaps and sends both items to Routes in acquisition order.

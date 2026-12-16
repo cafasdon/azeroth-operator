@@ -149,6 +149,15 @@ class SpellGear(unittest.TestCase):
         self.assertEqual(armoury[0]['options'][1]['mana'],0)
         self.assertEqual(armoury[0]['options'][1]['questIds'],[52])
 
+    def test_held_reward_quests_include_skipped_bags_and_equipped_items(self):
+        catalogue,_=self.loader.return_value
+        catalogue['items'].extend([dict(id=1,sources=[{'quest':{'id':12}}]),
+                                   dict(id=5,sources=[{'drop':{}}]*3+[{'quest':{'id':8802}}])])
+        self.snapshot['sections']['bags']={'0':{'3':dict(item_id=5)}}
+        held=set()
+        spell_gear.choices(self.snapshot,self.views,held_quests=held)
+        self.assertEqual(held,{12,8802})
+
     def test_unknown_is_not_empty(self):
         self.equipment['1'].pop('native_stats')
         self.assertEqual(self.choices(), [])
