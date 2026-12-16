@@ -90,6 +90,40 @@ class RankForecastTests(unittest.TestCase):
 
 
 class ArmourySimTests(unittest.TestCase):
+    def test_routine_owned_swaps_exclude_catalogue_and_follow_route_order(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const a={slot:8,id:1,bag:0,index:1,power:3,mana:0,intellect:0,mp5:0};
+          const b={...a,id:2,slot:10,index:2,power:30};
+          const target={...a,id:3,bag:null,power:60};
+          const pool=combinations([[a,target],[b]]);
+          const cases=[{setup:d.f},{setup:{...d.f,seconds:8}}];
+          const t=talentEffects({},{}),job=scenarioOutfits(d.s,t,pool,1,cases);
+          let step;do{step=job.next()}while(!step.done);
+          const best=step.value.rank([1,3]),marks={actor:'sample',worn:Array(19).fill('-'),
+            copies:{'0/1':'a','0/2':'b'}};
+          const plan=acquisitionOrder(best.owned.set.items,d.s,{...d.f,routine:best.routine},t);
+          const order=plan.steps.map(x=>x.item);
+          return [best.set.items.map(x=>x.id),order.map(x=>x.id),best.owned.dps,plan.steps.at(-1).dps,
+                  reviewCodes(marks,order),reviewCodes(marks,[b,a]),reviewCodes(marks,best.set.items)]
+        })()""",dict(s=level_spells.profile(save(915))['spells'],
+                     f=dict(mana=1000,seconds=10,distance=0,power=0,buff=0,vulnerability=0,crit=0,miss=0,mp5=0)))
+        self.assertEqual(result[:2],[[3,2],[2,1]])
+        self.assertAlmostEqual(result[2],result[3])
+        self.assertRegex(result[4],r'^AZ1-[0-9a-f]{16}-[0-9a-f]{16}$')
+        self.assertEqual(result[4],result[5])
+        self.assertFalse(result[6])
+
+    def test_routine_owned_changes_with_repeats_and_respects_pins(self):
+        result=js('castSequence','spellTalents',"""(()=>{
+          const pool=[{items:[]},{items:[{id:1,slot:8,bag:0}]},{items:[{id:2,slot:8}]}];
+          const cases=[{setup:{seconds:10}},{setup:{seconds:10}}];
+          const samples=[{equipped:{dps:20}},{equipped:{dps:10}}];
+          const rank=counts=>routineWinner(pool,[[20,10,40],[10,20,40]],cases,samples,counts).owned.index;
+          return [rank([1,2]),rank([1,1]),rank([2,1]),
+             routineWinner([pool[2]],[[40],[40]],cases,samples,[1,1]).owned]
+        })()""",{})
+        self.assertEqual(result,[1,0,0,None])
+
     def test_routine_counts_use_combat_time_and_ignore_skipped_fights(self):
         rows=js('castSequence','spellTalents',"""(()=>{
           const pool=[{items:[]},{items:[{id:2,slot:1}]},{items:[{id:3,slot:1}]}];

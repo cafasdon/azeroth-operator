@@ -209,6 +209,14 @@ start fresh. The winner maximises total damage divided by combat seconds,
 excluding rest time. Its Routes button uses the same routine for each swap
 and after each change to collection progress or acquisition effort.
 
+**Best owned** shows the best available bag swaps under the same constraints,
+alongside the extra DPS available from new items. A pinned catalogue item can
+exclude all owned options. Select **Review bag swaps for the add-on** to see
+the order for the routine. Copy the plan to **Azeroth → Match plan**. Confirm
+each item in game. Unidentified or duplicate copies need manual review.
+The two outfits are alternatives from the saved equipment. After swaps, refresh
+the character save before you plan further upgrades.
+
 ### Check the mana estimate
 
 Select an item limit under **Find best outfit**. Open **Does the best outfit change with mana?**

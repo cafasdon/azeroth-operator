@@ -1469,15 +1469,22 @@ function routineWinner(pool,scores,scenarios,samples,repeats){
   routine.push({index,setup,label,count,time})
  }
  if(!seconds)return null;
- let best=null;
+ let best=null,owned=null;
+ const beats=(row,damage,set)=>!row||damage>row.damage||
+  damage===row.damage&&swapOrder(set.items,row.set.items)<0;
  for(const [i,set] of pool.entries()){
   let damage=0;
   for(const {index,time} of routine)damage+=scores[index][i]*time;
   if(!Number.isFinite(damage))continue;
-  if(!best||damage>best.damage||damage===best.damage&&swapOrder(set.items,best.set.items)<0)
-   best={set,damage,dps:damage/seconds,baseline:baseline/seconds,seconds,routine,index:i}
+  if(beats(best,damage,set))
+   best={set,damage,dps:damage/seconds,baseline:baseline/seconds,seconds,routine,index:i};
+  if(set.items.every(x=>x.bag!=null)&&beats(owned,damage,set))
+   owned={set,damage,dps:damage/seconds,index:i}
  }
- if(best)best.fights=routine.map(r=>scores[r.index][best.index]);
+ if(best){
+  best.owned=owned;
+  best.fights=routine.map(r=>scores[r.index][best.index])
+ }
  return best
 }
 function* scenarioOutfits(priority,t,sets,cap,scenarios,allowSkip=true){
@@ -3086,6 +3093,34 @@ function bindRankForecast(host,priority,f,t,row,label){
   advance()
  }
 }
+function routineBagPanel(best,label){
+ const owned=best.owned;
+ if(!data.lab.bags.observed)return '<p>Save your bags to check what you can equip now.</p>';
+ if(!owned)return '<p>No valid owned outfit under these filters. Check the pinned item.</p>';
+ const peak=Math.max(1,best.dps,best.baseline);
+ const upgrade=owned.set.items.length&&owned.dps>best.baseline;
+ return `<div class="pair"><b class="mint">Best owned · ${fmt(owned.dps)} DPS</b>
+ <span>${difference(owned.dps-best.baseline)} vs equipped</span></div>
+ ${bar(100*owned.dps/peak,'var(--mint)')}
+ <p>${label(owned.set)}</p>
+ ${upgrade?'<button type="button" class="go" data-review-routine>Review bag swaps for the add-on</button><div data-routine-swaps></div>':
+ owned.set.items.length?'<small>The pinned outfit has no gain over equipped gear.</small>':''}
+ <p>${best.dps>owned.dps?difference(best.dps-owned.dps)+' DPS beyond owned gear · '+best.set.items.filter(x=>x.bag==null).length+' new items':
+ 'No new items needed for this result.'}</p>`
+}
+function bindRoutineReview(output,best,priority,f,t){
+ const button=output.querySelector('[data-review-routine]');
+ if(!button)return;
+ button.onclick=()=>{
+  const plan=acquisitionOrder(best.owned.set.items,priority,f,t);
+  const box=output.querySelector('[data-routine-swaps]');
+  button.remove();
+  if(!plan){box.textContent='No valid one-slot path. Check your starting stats.';return}
+  const ordered={set:{items:plan.steps.map(step=>step.item)}};
+  box.innerHTML=(plan.steps.some(step=>step.gain<0)?'<p class="gold">A swap temporarily lowers DPS. Review the whole sequence.</p>':'')+
+   bagHandoff(ordered,data.lab.review,'Best owned · swap order for this routine',true,true)
+ }
+}
 function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts){
  box.innerHTML=`<h3>Best for my routine</h3>
  <p>How often do you play each fight? Zero skips it. Each repeat starts fresh. One repeat of your Sim setup includes the entire fight plan.</p>
@@ -3102,15 +3137,18 @@ function bindRoutine(box,rank,samples,priority,f,t,label,recorded,counts){
   const best=rank(repeats);
   if(!best||!best.damage){output.textContent='No valid outfit deals damage for this routine.';return}
   const peak=Math.max(1,best.dps,best.baseline);
-  output.innerHTML=`<div class="pair"><b class="gold">${fmt(best.dps)} DPS · ${difference(best.dps-best.baseline)}</b><span>${fmt(best.seconds)} s in combat</span></div>
+  output.innerHTML=`<div class="pair"><b class="gold">Best within limit · ${fmt(best.dps)} DPS · ${difference(best.dps-best.baseline)}</b><span>${fmt(best.seconds)} s in combat</span></div>
   ${bar(100*best.dps/peak,'var(--gold)')}
   <small>Equipped · ${fmt(best.baseline)} DPS</small>${bar(100*best.baseline/peak,'var(--sky)')}
-  <p>${label(best.set)}</p>
-  ${best.set.items.length?'<button type="button" data-routine-route>Plan my routine outfit in Routes</button>':''}
+  ${best.owned&&best.owned.index===best.index&&data.lab.bags.observed?'':'<p>'+label(best.set)+'</p>'}
+  ${best.set.items.length?'<button type="button" data-routine-route>Plan the best outfit within my limit in Routes</button>':''}
+  <article>${routineBagPanel(best,label)}</article>
   <p>Total damage divided by combat time. Rest time affects recovery within a chain but adds no combat seconds.</p>
   ${best.routine.map(({label,index,time},i)=>`<div class="pair"><span>${esc(label)} · ${fmt(100*time/best.seconds)}% of combat</span>
   <b>${fmt(best.fights[i])} DPS (${difference(best.fights[i]-samples[index].equipped.dps)})</b></div>`).join('')}`;
-  trackGear(output.querySelector('[data-routine-route]'),best,priority,{...f,routine:best.routine},t)
+  const setup={...f,routine:best.routine};
+  bindRoutineReview(output,best,priority,setup,t);
+  trackGear(output.querySelector('[data-routine-route]'),best,priority,setup,t)
  }
  box.oninput=e=>{e.stopPropagation();update()};
  update()
