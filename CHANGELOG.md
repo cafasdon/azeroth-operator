@@ -1,5 +1,7 @@
 # Changelog
 
+- Dungeon and raid quests now appear in Quests and Sim. Choose possible pickups, group shared contacts and copy a Route book itinerary to the entrance.
+
 - Desktop comparisons retain eligible sources beyond the first three for each shortlisted item.
 
 - Compare dungeons in Sim. Rank each instance against your best bag setup, choose a drop limit and copy a hunt route for the selected upgrades.

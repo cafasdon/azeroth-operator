@@ -273,6 +273,22 @@ the drop search. Entry requirements, group availability, time and drop
 probabilities are outside the estimate. Expand a result to inspect items,
 copy an outdoor entrance to TomTom or send its drops to **Route book**.
 
+### Pick up quests before the entrance
+
+Open **Quests → Dungeon and raid quests**, or expand **Dungeon quests**
+under a Sim result. The Guide matches the quest area to a mapped entrance.
+It checks minimum level, class and race against the saved character.
+Matched quests already in the log stay visible. Completed quest history
+is unknown. Area tags do not prove that every objective is inside.
+
+Check earlier quests and requirements in **Guide**. Tick possible starts
+or choose **Select all pickups**. Only a single mapped start with no known
+access conflict or listed prerequisite gets a checkbox. Shared contacts
+count once. Select an approach where several exist. **Copy ordered route**
+sends the chosen starts and entrance to the clipboard for Route book.
+Use **Point** for each stop. The game does not accept quests automatically.
+The selection lasts only while this view is open.
+
 ### Replace an unavailable upgrade
 
 Select **Skip item** on a catalogue piece in **Best spell outfit** or in a

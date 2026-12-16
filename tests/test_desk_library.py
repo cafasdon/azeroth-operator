@@ -79,6 +79,39 @@ class GuideTests(unittest.TestCase):
         self.assertNotIn('origin',report)
         self.assertTrue(report['records']['n3']['skipVendor'])
 
+    def test_instance_matches_use_forever_race_class_level_and_saved_identity(self):
+        self.sections['stats']=dict(level=22,faction='Alliance',race='Gnome',**{'class':'MAGE'})
+        base=dict(zoneOrSort=1581,requiredLevel=22,requiredRaces=4294967373,requiredClasses=128)
+        for i,change in enumerate([{},dict(requiredLevel=23),dict(requiredRaces=8589934770),
+                 dict(requiredClasses=64),dict(requiredRaces=64),dict(requiredRaces=1),
+                 dict(requiredRaces=0),dict(zoneOrSort=-1581),dict(requiredRaces=None),
+                 dict(requiredLevel=30),dict(requiredMinRep={'1':12})],10):
+            self.add('quest',i,'Mission',**{**base,**change})
+        self.sections['quests'].update({'19':dict(title='Mission'),'16':dict(title='Other')})
+        report=self.read()
+        self.assertEqual(report['instanceQuests'],{'1581':['q10','q14','q19','q20']})
+        self.assertTrue(report['records']['q20']['checkRequirements'])
+        self.assertEqual(report['records']['q19']['state'],'In log')
+        self.sections['stats'].update(race='Unknown',faction='Horde')
+        self.assertEqual(self.read()['instanceQuests'],{'1581':['q12','q19']})
+
+    def test_instance_trip_skips_uncertain_starts_and_groups_shared_contacts(self):
+        records={'n1':dict(name='Wilder',spot=['Town',1,10,20,'pin']),
+                 'n2':dict(name='Other',spot=['Camp',2,1,2,'pin'],skipContact=True)}
+        for i,change in enumerate([{},dict(links={'Start at':['n2']}),dict(state='Failed'),
+              dict(links={'Start at':['n1'],'Earlier quests - alternatives':['q7']}),
+              dict(checkRequirements=True),dict(titleMismatch=True),dict(incompleteEarlier=True),
+              dict(links={'Start at':['n1','n2']}),dict(state='Ready'),{},{},dict(introduction=True)],1):
+            records['q'+str(i)]={'name':'Test '+str(i),'links':{'Start at':['n1']},**change}
+        guide=dict(records=records,instanceQuests={'1581':['q'+str(i) for i in range(1,13)]})
+        result=js('instancePrep','instanceTrip',"""(()=>{
+          const keys=d.instanceQuests[1581].slice(0,10);
+          const {rows,steps}=instancePrep(d,1581,new Set(keys));
+          return [rows.length,rows.filter(r=>r.pickup).length,steps.length,steps[0].quests.map(q=>q.id),
+                  instancePrep(d,1581,new Set()).steps]
+        })()""",guide)
+        self.assertEqual(result,[11,3,1,[1,10],[]])
+
     def test_quest_path_preserves_saved_state_and_branches(self):
         def path():
             return js('questPath','questSteps',"questPath('q2',d)",self.read()['records'])

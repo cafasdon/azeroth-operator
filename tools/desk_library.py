@@ -1,8 +1,31 @@
 """Bounded, offline cross-references for the private Forever player desk."""
 from collections import Counter
 from tools.quest_guide import _pin
+from tools.companion_routes import INSTANCE_AREAS
 
 KINDS = {'item':'i','quest':'q','npc':'n','object':'o'}
+
+
+# QuestieDB Forever src/corrections/enum/expansions.lua. Skyborne uses
+# bits 32/33, so evaluate race masks before exporting the browser view.
+_FACTIONS = {'Alliance': 4294967373, 'Horde': 8589934770}
+_RACES = {'HUMAN':1, 'ORC':2, 'DWARF':4, 'NIGHTELF':8, 'SCOURGE':16,
+          'UNDEAD':16, 'TAUREN':32, 'GNOME':64, 'TROLL':128}
+_CLASSES = {'WARRIOR':1, 'PALADIN':2, 'HUNTER':4, 'ROGUE':8, 'PRIEST':16,
+            'SHAMAN':64, 'MAGE':128, 'WARLOCK':256, 'DRUID':1024}
+
+
+def _instance_candidate(fields, stats):
+    level = fields.get('requiredLevel')
+    races = fields.get('requiredRaces')
+    classes = fields.get('requiredClasses', 0)
+    if not all(type(n) is int and n >= 0 for n in (level, races, classes, stats.get('level'))):
+        return False
+    if level > stats['level'] or classes and not classes & _CLASSES.get(stats.get('class'), 0):
+        return False
+    faction = _FACTIONS.get(stats.get('faction'), 0)
+    race = _RACES.get(str(stats.get('race', '')).upper(), 0)
+    return not races or bool(faction and (races & faction == faction or races & faction & race))
 
 
 def achievements(sections):
@@ -122,6 +145,15 @@ def build(snapshot,world,areas,continents=None):
                     report.setdefault('readyQuests',[]).append(key)
             elif saved is not None:
                 entry['titleMismatch']=True
+            area=fields.get('zoneOrSort')
+            if type(area) is int and area in INSTANCE_AREAS and not entry.get('titleMismatch'):
+                if entry.get('state') or _instance_candidate(fields, sections.get('stats',{})):
+                    report.setdefault('instanceQuests',{}).setdefault(str(area),[]).append(key)
+                    if fields.get('breadcrumbForQuestId'):
+                        entry['introduction']=True
+                    if any(fields.get(k) for k in ('requiredMinRep','requiredSkill','requiredRanks',
+                                                   'exclusiveTo','disabledByQuest','inGroupWith')):
+                        entry['checkRequirements']=True
 
     for (kind,identity),(record,_,_) in world.records.items():
         if kind not in ('item','quest'):
