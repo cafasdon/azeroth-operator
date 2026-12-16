@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tomllib
 import unittest
@@ -22,7 +23,14 @@ class NativeBuildConfigTests(unittest.TestCase):
         base=b'[apps._default]\nenabled=false\n[analytics]\nenabled=false\n'
         config,_=plan_configuration(base,{name:source['mcp_servers'][name] for name in entries})
         (home/'config.toml').write_bytes(config)
-        prefix=json.loads(os.environ.get('AZEROTH_NATIVE_CODEX_COMMAND','["node","C:/Users/cafas/AppData/Roaming/npm/node_modules/@openai/codex/bin/codex.js"]'))
+        raw_cmd=os.environ.get('AZEROTH_NATIVE_CODEX_COMMAND')
+        if raw_cmd:
+            prefix=json.loads(raw_cmd)
+        else:
+            codex_bin=shutil.which('codex')
+            if not codex_bin:
+                self.skipTest('Set AZEROTH_NATIVE_CODEX_COMMAND or install codex on PATH')
+            prefix=[codex_bin]
         evidence=[]
         async def caller():
             process=await asyncio.create_subprocess_exec(*prefix,'app-server','--strict-config','--listen','stdio://',

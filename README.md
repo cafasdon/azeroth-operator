@@ -227,8 +227,11 @@ flag when readable. A bundled nine-class simulator definition map now checks
 known purchased ranks against explicit template talent strings before simulation.
 Known conflicts or staged changes require a committed matching capture; plan-only
 reports remain available. Unknown metadata and full allocation coverage stay
-unverified. Matching MCP support and addon
-0.47.0-dev are required; the package remains uninstalled.
+unverified. Matching MCP support and Forever addon
+0.47.0-dev or later (current development build: 0.98.0-dev; live qualification
+of 0.98.0-dev features remains pending — see
+[docs/forever-live-qualification-checklist.md](docs/forever-live-qualification-checklist.md))
+are required.
 [Contract](docs/ADR-050-forever-talent-definitions.md) ·
 [Offline evidence](docs/forever-talent-definitions-verification-2026-11-09.md).
 See the [local mapping contract](docs/ADR-051-forever-simulator-talent-observations.md).
@@ -259,8 +262,8 @@ Forever manual captures can include carried-item cooldown observations linked
 to the captured bag slots. Each item has a readable historical timer/enabled
 state or explicit unavailable status; summaries keep those counts separate.
 This does not establish current usability or activate items. Requires matching
-MCP support and addon 0.46.0-dev. The package is uninstalled and native capture
-remains unqualified.
+MCP support and Forever addon 0.46.0-dev or later (current development build:
+0.98.0-dev); native cooldown capture remains unqualified.
 [Contract](docs/ADR-048-passive-bag-item-cooldowns.md) ·
 [Offline evidence](docs/bag-item-cooldowns-verification-2026-11-09.md).
 
@@ -370,7 +373,7 @@ Local character analysis and player-operated configuration tools for World of Wa
 - `mcp/`: shared MCP interface, requiring an explicit client identity.
 - `tests/`: shared tests and separate client qualification suites.
 
-Status: read-only stdio MCP foundation implemented and integration-tested. No live game client qualified yet.
+Status: read-only stdio MCP (14 offline tools) and hosted gateway profile (12 read-only tools) implemented and integration-tested. Forever's baseline capture-to-upload-to-MCP path passed a real character test on 14 November 2026 (see above); Forever 0.98.0-dev addon features remain offline-verified and pending live qualification ([checklist](docs/forever-live-qualification-checklist.md)), Retail export/readback is partially verified, and Classic remains unqualified.
 
 `python -m tools.run_forever_encounter_windows --help` compares saved windows
 across up to eight DPS encounter profiles under shared work budgets. Repeat
@@ -840,7 +843,7 @@ segments do not become separate itinerary legs or individual fare quotes.
 Unknown, incomplete or changing paths stay absent.
 [Offline verification](docs/flight-route-preview-verification-2026-11-08.md).
 
-Hosted read-only MCP: `https://mcp.cafas.com.br/scopes/azeroth/mcp`, using a dedicated
+Hosted read-only MCP: `https://<your-mcp-host>/scopes/azeroth/mcp`, using a dedicated
 bearer token. A separate restricted SSH credential supports the Rust CLI
 `azeroth-operator upload <export-file>`. Configure the absolute
 `AZEROTH_UPLOAD_SSH_CONFIG` path to its dedicated SSH config; normal administrator
@@ -893,8 +896,10 @@ duplicate targets and reused locations are rejected. The draft shows previous
 items, selected items and equipment slots that would be vacated. It does not
 apply changes, emit a game import or claim compatible/optimal gear. Game legality,
 requirements, capacity and current ownership remain unknown. Schema version 1
-does not identify item GUIDs, account or region. This tool is included in the deployed seven-tool
-server release; see the dated verification log for deployed qualification.
+does not identify item GUIDs, account or region. This tool is included in the
+14-tool read-only stdio server (`src/main.rs`) and the 12-tool hosted gateway
+profile (`tools/gateway_profile.py`); see the dated verification logs for
+historical rollout records.
 
 With a verified local Forever catalogue, an empty selection list reviews the
 captured equipment as a simulator baseline.
@@ -938,7 +943,7 @@ The current MCP source exposes an explicit offline-analysis allowlist. It refuse
 Inspect an explicit installation without launching the game:
 
 ```powershell
-python -m tools.inspect_client --client 'T:\Games\World of Warcraft\_retail_' --family retail --variant live
+python -m tools.inspect_client --client '<WoW client>' --family retail --variant live
 ```
 
 The probe reads only `.flavor.info` and the parent `.build.info`, with byte limits and link/reparse rejection. Conflicting active versions are reported rather than selected. Family is checked against the product code; variant remains caller-supplied, interface remains unknown and installation metadata does not qualify live APIs. Classic accepts `wow_classic` and `wow_classic_era` products with an explicit variant; unknown products fail closed. Missing directories report `not_installed`; malformed or unreadable metadata exits non-zero. No account data is read.
@@ -947,10 +952,10 @@ The probe reads only `.flavor.info` and the parent `.build.info`, with byte limi
 Check installed addon integrity against a retained package manifest:
 
 ```powershell
-python -m tools.verify_installed_addon --client 'T:\Games\World of Warcraft\_retail_' --manifest 'T:\Projects\Azeroth Operator\dist\bigwigs-0.1.5\AzerothOperator-0.1.5-dev-retail-live.manifest.json'
+python -m tools.verify_installed_addon --client '<WoW client>' --manifest '<repo>\dist\bigwigs-0.1.5\AzerothOperator-0.1.5-dev-retail-live.manifest.json'
 ```
 
-Exit zero means the four installed files matched the supplied manifest during this read. Missing, changed, extra or oversized files produce nonzero without repairs. The manifest is caller-trusted, not signed authentication; concurrent edits can invalidate the observation. Retail and Forever product checks are supported; Classic installation verification remains unavailable. No live API compatibility is implied.
+Exit zero means the four installed files matched the supplied manifest during this read. Missing, changed, extra or oversized files produce nonzero without repairs. The manifest is caller-trusted, not signed authentication; concurrent edits can invalidate the observation. Retail, Forever and Classic product checks are supported. No live API compatibility is implied.
 
 Operation-by-operation scope, client subdivisions and policy evidence limits are recorded in [operation policy](docs/operation-policy.md). This is a project boundary, not Blizzard certification.
 

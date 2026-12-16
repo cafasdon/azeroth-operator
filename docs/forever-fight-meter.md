@@ -1,6 +1,6 @@
 # Forever fight measurements
 
-16 December 2026 · interface 16001 · 0.94.0-dev
+16 December 2026 · interface 16001 · 0.98.0-dev (meter store 0.61.0-dev)
 
 ## Play
 
@@ -59,11 +59,14 @@ The observer reads the player's own
 [combat events](https://warcraft.wiki.gg/wiki/API_COMBAT_LOG_EVENT_UNFILTERED)
 between PLAYER_REGEN_DISABLED and PLAYER_REGEN_ENABLED. A hit before the
 first event or after the last one is outside the sample. It discards interrupted observations,
-changed equipment and unsupported data. Pet and party damage are excluded.
+changed equipment and unsupported data. Environmental events without a source
+GUID and restricted/secret values on unrelated combat-log arguments are ignored
+safely without corrupting or discarding valid player events. Pet and party damage are excluded.
 Raw damage includes overkill. Combat duration includes downtime. Off-hand
 misses do not enter main-hand counts. Targets count distinct destinations
 for eligible damage events, spell failures and swing attempts. Critical chance, attack
-power and main-hand interval are optional observations at combat entry.
+power and main-hand interval are optional observations at combat entry. Desktop
+timestamp validation allows up to 300 seconds of forward server-clock skew.
 
 The optional meter folder owns a separate SavedVariables string. Its
 hexadecimal JSON contains the player's name and realm, build, class, race,

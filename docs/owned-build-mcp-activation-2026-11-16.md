@@ -36,7 +36,7 @@ The installer adds only the owned entry, with the existing exclusive Windows
 compare/write, private backup, saved-byte readback and native parser checks:
 
 ```powershell
-./.venv/Scripts/python.exe -B -m tools.install_build_mcp --owned-only --config 'C:/Users/cafas/.codex/config.toml'
+./.venv/Scripts/python.exe -B -m tools.install_build_mcp --owned-only --config 'C:/Users/<you>/.codex/config.toml'
 # To apply, also supply --apply, --stage-dir ABS_PRIVATE_STAGE and
 # --codex-launcher node ABS_CODEX_JS. Provision the private source/runtime first.
 ```

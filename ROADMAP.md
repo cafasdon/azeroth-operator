@@ -1,18 +1,38 @@
 # Delivery and verification ledger
 
-## Forever checkpoint — 15 December 2026
+## Forever checkpoint — 16 December 2026
 
-The [player desk ledger](docs/player-desk.md) maps 64 observation sections
-to 17 areas, with implementation gaps by player goal. Forever 0.58.0-dev
-adds optional event-driven inventory capture and player-selected directions.
-The installed files match the package. Live UI, capture cost and navigation
-remain unqualified. The initial release compares observed and catalogue
-items, with a separate physical swing model. Broader role simulation,
-verified acquisition constraints, terrain and multi-goal plans remain open.
+The [player desk ledger](docs/player-desk.md) and `tools/companion_profile.py`
+map 64 observation sections to 17 areas, with implementation gaps tracked by
+player goal. Forever `0.98.0-dev` (interface `16001`, offline-verified; live
+qualification pending — see the
+[live qualification checklist](docs/forever-live-qualification-checklist.md))
+adds Baganator/bag-addon-compatible bank scanning (`C_Bank.CanViewBank`),
+empty-slot equip verification, environmental/unattributed CLEU and secret-field
+hardening, explicit `Follow` 0.3-second arrival polling outside combat via
+HereBeDragons, and combat-reload UI deferral for per-character **Remember**
+(`AzerothOperatorAutoStart`). Optional decoupled storage add-ons remain pinned
+at `AzerothOperatorMeter` (`0.61.0-dev`) and `AzerothOperatorRewards`
+(`0.69.0-dev`).
 
-## Current operational checkpoint — 2026-11-04
+- **MCP surface (enforced read-only allowlist):** The local stdio server
+  (`src/main.rs`) exposes 14 read-only offline tools (`OFFLINE_TOOLS`), and the
+  hosted gateway profile (`tools/gateway_profile.py`) exposes 12 read-only
+  tools. All 7 legacy Apply preparation routes are denied at startup with no
+  runtime override.
+- **Completed Top-10 Forever add-on slices** ([design review](docs/forever-addon-design-review.md)):
+  - **#2 Details! Damage Meter:** Sim checks bag, target and Armoury spell swaps against recorded fights, linking surprising gear estimates back to the recorded pull with unsupported spells beside the difference.
+  - **#4 Auctionator:** Craft and crafted gear comparisons quote the whole basket with per-material bundle quotes, spare units, quote ages and named unpriced ingredients before ranking by cost.
+  - **#6 Bagnon:** Gear, Armoury, Owned gear, Tracked items and Adventurer's bags separate bag-ready upgrades from items needing a bank trip and show storage capture status and age by location.
+  - **#7 RareScanner:** World atlas adds a Rares layer for Rare and Rare Elite catalogue spawns, and Routes and Objective trail suggest nearby rare detours (prioritising tracked item drops) with TomTom pins and explicit non-live-spawn labels.
+  - **#8 Pawn:** Compact Sim upgrade cards pair each DPS gain with its exact baseline, fight length and worst-case duration result; Today, Gear, Owned gear, Target outfit and Armoury hide weighted point gains whenever unscored effects or set bonuses are present.
+  - **#9 LittleWigs:** Quests → Dungeon and raid prep bundles each dungeon's outdoor entrance, prerequisite quests, return contacts (including a post-run Route book trip) and role-filtered shortlisted loot.
+  - **`SIM-MANA-01`:** Forever `0.97.0-dev`+ binds the optional Rewards side store to a 124-bit content mark of the exact character export payload, and desktop Sim rejects mixed same-second files and unbound maximum mana readings.
+- **Remaining Forever gaps:** Live 16001 client qualification of `0.98.0-dev` UI, capture cost, bank scanning, fight recording, gear swaps and navigation (including the 7-layer OpenMap/HereBeDragons matrix); broader role simulation beyond the current spell/physical models; verified live acquisition constraints; terrain-aware routing; and multi-goal plans.
 
-- Public MCP: fourteen tools; importer and reader support macro, binding, equipment, bag and saved-talent operation data. Preparation is external; execution requires player review and Apply in the addon.
+## Historical Retail checkpoint — 2026-11-04
+
+- Historical Retail MCP note (superseded on 2026-11-07 by the enforced read-only allowlist above: 14 read-only stdio tools / 12 hosted gateway tools, all 7 legacy Apply routes denied): the importer and reader previously prepared macro, binding, equipment, bag and saved-talent operation data for external preparation and player Apply.
 - Installed Retail addon: 0.20.0-dev, thirty-six files verified. Native equipment-set observations and player-applied name/icon/delete/use/spec-association/create/save operations are development-supported but unqualified. This includes full-stack moves, splits, saved-talent switches, observation-only completion handling and explicitly partial action-bar capture. Action-slot preparation and player-applied execution are deployed as development support; no live operation qualified. Installation is not proof the running client loaded this version. [Latest deployment evidence](docs/bag-compatibility-deployment-2026-11-04.md).
 - Live-qualified mutations: blank test macro creation only. Binding no-op verified. Item identity capture verified. Bag move receipt is outcome_unknown with the original item still observed at source; no replay. Equipment swaps, actual binding changes, other macro mutations, splits and talent switches remain unqualified.
 - User deferred further in-game tests until tomorrow. Continue offline development; no additional game-test prompts today.
@@ -49,12 +69,12 @@ verified acquisition constraints, terrain and multi-goal plans remain open.
 - Pinned BigWigs packaging runs in isolated staging without network/upload access; packaged Retail/Forever/Classic-fixture Lua roundtrips verified and Retail rebuild byte identity confirmed. Manager and live-client qualification remain pending.
 - Snapshot comparisons with client/character/capture-order gates and bounded differences; basic observed character summaries.
 - Read-only equipment-selection JSON reviews with exact observed-location/item matching, duplicate rejection and swap/vacancy accounting. Deployed seven-tool public MCP and verified synthetic changed/no-change reviews and wrong-item refusal. These are unverified selection drafts, not optimal builds or game imports; see docs/equipment-review.md.
-- Hosted read-only MCP and restricted authenticated upload on personal pylon CT290, verified with synthetic upload and public SDK readback. First live Retail snapshot uploaded and read back; ten sections available after the macro fix; action bars remain unavailable.
+- Hosted read-only MCP and restricted authenticated upload on a dedicated hosted container, verified with synthetic upload and public SDK readback. First live Retail snapshot uploaded and read back; ten sections available after the macro fix; action bars remain unavailable.
 - Incremental hash acknowledgements and bounded local sync runner; missing exports, retries, concurrency and Windows timeout cleanup tested. Current-user scheduled task installed; first real scheduled run completed with result 0 and waiting statuses for Retail/Forever.
 
 ## Required before completion
 
-- All eleven current section shapes have nested validation and malformed-input coverage. Live API compatibility and semantic constraints remain unverified. Bag indices 0..64 and slots 1..1024 are ingestion bounds, not claims about available game slots.
+- The initial eleven core section shapes and all 64 Forever observation sections across 17 areas have nested validation and malformed-input coverage. Live API compatibility and semantic constraints remain unverified outside the baseline live checks. Bag indices 0..64 and slots 1..1024 are ingestion bounds, not claims about available game slots.
 - Maintain hosted MCP and authenticated local snapshot transfer; complete live-export qualification. ADRs 003–005 record the boundaries. Scheduled missing-export and manual synthetic runner paths are proven; actual Retail game-export delivery verified on build70688/interface120105; broader qualification remains pending.
 - Finish addon adapters, packaging and export coverage; data-only SavedVariables ingestion implemented. Retail action-bar slot enumeration remains unresolved; see docs/action-bar-qualification.md. The synthetic MAX_ACTION_BUTTONS fixture is not a live API contract.
 - Explicit-root installed-client metadata identification and per-family fixture tests implemented; live capability inventory and independent variant/interface qualification remain pending.
@@ -62,7 +82,7 @@ verified acquisition constraints, terrain and multi-goal plans remain open.
 - Deeper character/equipment analysis beyond observed counts; comparison and discovery implemented. Carried-item review deployed; all-observed-equipment no-change review and self-comparison verified using the first real Retail export. Optimisation remains unfinished.
 - Player-reviewed build/configuration proposals and export formats; no autonomous game writes. Saved graphics/hardware baseline recorded in docs/graphics-baseline-2026-11-03.md; runtime display/FPS qualification remains pending.
 - Operation scope/evidence matrix recorded in docs/operation-policy.md. Full current applicable terms and operation-specific authorisation remain unverified; unknown permission means disabled.
-- Source distribution on cafasdon GitHub, isolated installation, reproducible dependency setup. Read-only installed-addon manifest verification implemented for Retail/Forever; Classic installation qualification remains pending.
+- Source distribution on GitHub, isolated installation, reproducible dependency setup. Read-only installed-addon manifest verification implemented for Retail, Forever and Classic; live installation qualification remains pending.
 - Benchmarks with fixed fixtures, bounded outputs, measured improvements and regression tests.
 - Live Retail export verification with the user's reload; independently qualify Classic and Forever when available. Never label fixture success as live compatibility.
 

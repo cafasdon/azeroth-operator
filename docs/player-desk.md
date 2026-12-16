@@ -193,11 +193,12 @@ the preview leaves the last arrow alone. Click **Point** again after
 each change when you want directions.
 
 With 0.96.0-dev or later, select **Follow** on an ordered route to advance
-the TomTom arrow within eight yards. You can close the book. This uses
+the TomTom arrow on arrival (within eight yards unmounted, or ten yards mounted in 0.98.0-dev+). You can close the book. This uses
 HereBeDragons and the same map ID outside combat. Move at least two yards
 between nearby stops. Arrival does not confirm a kill, loot or quest credit.
 Use **Pause** to stop. **Back** and **Next** also pause directions.
-Quest and inventory routes still use their own progress checks.
+Quest and inventory routes still use their own progress checks, including
+object-type quest objectives in 0.98.0-dev+.
 
 Labels are short. A plus sign and count at the end indicate extra tasks
 at that stop. Check the full list on the desktop. The add-on keeps the

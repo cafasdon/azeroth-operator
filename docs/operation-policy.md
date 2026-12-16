@@ -1,5 +1,27 @@
 # Operation scope and evidence
 
+## Forever Route Follow and session auto-start, 16 December 2026
+
+The Forever `0.98.0-dev` add-on adds two strictly non-automated conveniences on
+top of the existing manual menu:
+
+- **Route Follow** (in **Route book → Follow**): polls the player's own map
+  position through HereBeDragons every 0.3 seconds outside combat and asks
+  TomTom to advance the waypoint arrow when the player arrives within eight
+  yards (ten yards mounted) of a plain stop, or advances on local quest/bag
+  completion events for quest/hunt/supply routes. Arrival checks pause during
+  combat. Route Follow never moves the character, casts spells, interacts with
+  NPCs/objects, accepts/turns in quests or writes SavedVariables.
+- **Session auto-start (`Remember`)**: stores a single per-character preference
+  (off by default) to opt back into inventory refresh and/or personal fight
+  recording five seconds after `PLAYER_ENTERING_WORLD`, deferred until out of
+  combat. It triggers no reload, logout or gameplay action.
+
+Both features are verified by offline Lua/Python fixtures only and remain
+live-unqualified on Forever 16001. The MCP surface remains strictly read-only
+(14 stdio tools in `src/main.rs`; 12 hosted gateway tools in
+`tools/gateway_profile.py`), with all seven legacy Apply routes denied.
+
 ## Forever gear matching, 16 December 2026
 
 The live 16001 menu can filter its own scan with [player-pasted comparison

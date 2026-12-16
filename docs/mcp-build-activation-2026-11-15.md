@@ -53,7 +53,7 @@ credentials. Do not replace the full client configuration with this example.
 Run the installer from the project root. The default command only plans changes:
 
 ```powershell
-./.venv/Scripts/python.exe -B -m tools.install_build_mcp --config 'C:/Users/cafas/.codex/config.toml'
+./.venv/Scripts/python.exe -B -m tools.install_build_mcp --config 'C:/Users/<you>/.codex/config.toml'
 ```
 
 The Windows apply route needs an existing private staging directory on the same
@@ -61,7 +61,7 @@ volume as the configuration and an explicit local Codex launcher. For example,
 after the staging directory passes the ownership and DACL checks:
 
 ```powershell
-./.venv/Scripts/python.exe -B -m tools.install_build_mcp --config 'C:/Users/cafas/.codex/config.toml' --apply --stage-dir 'C:/Users/cafas/.codex/mcp-activation/azeroth-builds' --codex-launcher node 'C:/Users/cafas/AppData/Roaming/npm/node_modules/@openai/codex/bin/codex.js'
+./.venv/Scripts/python.exe -B -m tools.install_build_mcp --config 'C:/Users/<you>/.codex/config.toml' --apply --stage-dir 'C:/Users/<you>/.codex/mcp-activation/azeroth-builds' --codex-launcher node 'C:/Users/<you>/AppData/Roaming/npm/node_modules/@openai/codex/bin/codex.js'
 ```
 
 The installer rejects conflicting target entries, malformed UTF-8/TOML,

@@ -1,5 +1,10 @@
 # Changelog
 
+- Hardened the Forever `0.98.0-dev` add-on, desktop pipeline and dashboard across all layers:
+  - **Add-on (`0.98.0-dev`):** live-safe `C_Bank.CanViewBank` bank capture preserving partial banks and zero-tab states; secret-value guards on combat events, fight-meter `source`/event-kind filtering and `IsMounted()` 10 yd arrival radius; perimeter anti-cluster guard and `O` object-objective Route book support; `Gear or player changed` handoff check; strict `Interface: 16001` packaging validation.
+  - **World, routing & Sim:** mapped 29 Forever dungeon sub-areas (BRD, Dire Maul, Maraudon, Stratholme, Scarlet Monastery, Scholomance, Zul'Farrak, Sunken Temple, Uldaman, AQ40, Naxxramas), Goblin/Skyborne (`HighOrderSkyborne` / `WindshaperSkyborne`) quest masks, `ITEM_MOD_SPELL_DAMAGE_DONE_SHORT` folding, two-handed slot-17 displacement, full catalogue `quest_ids` exclusivity, non-unique paired bag copies, modelled on-use reward trinkets and per-school recorded gear cross-checks.
+  - **Sync, security & UI:** atomic `fsync` writes, unbuffered lock seeking, SQLite `BEGIN IMMEDIATE` hot-journal recovery, 5-minute clock-skew allowance, single-flight MCP cancellation, per-build CSP nonces, `localStorage` quota recovery, `bfcache`-safe `pagehide`, mobile contrast/grid fixes and a live Forever qualification checklist.
+
 - Quests → Dungeon and raid prep bundles each dungeon’s outdoor entrance, quests with inline prerequisite links and return contacts (including a post-run Route book trip), and role-filtered shortlisted loot with storage badges and unscored-effect hiding.
 
 - Forever 0.97.0-dev binds the optional Rewards side store to a 124-bit content mark of the exact character export payload, and desktop Sim rejects mixed same-second files and unbound maximum mana readings (closes `SIM-MANA-01`).

@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.97.0-dev · interface 16001
+16 December 2026 · 0.98.0-dev · interface 16001
 
 With **Azeroth Operator Rewards** enabled, the add-on reads the game's
 completed quest IDs outside combat. It saves positive flags alongside the
@@ -106,10 +106,14 @@ off even if a manual capture fails.
 
 **Banks** describes the last successful capture this session. **Both**,
 **Character** and **Account** indicate which bank sections the client
-supplied. **None** means no bank section. A bank may be empty. The client
-must expose the tabs, slot counts must reconcile and no observed bank item
-can be locked. Each bank is independent. A partial capture replaces the
-previous export and includes only readable sections.
+supplied. **None** means no bank section. A bank may be empty (including zero
+available tabs). From 0.98.0-dev the collector checks `C_Bank.CanViewBank`
+directly instead of `BankFrame:IsShown()`, so replacement bag add-ons such as
+Baganator do not block bank captures. The client must expose the tabs, slot
+counts must reconcile and no observed bank item can be locked. Each bank is
+independent. A partial capture preserves an earlier complete bank export when
+the new capture lost readable bank sections, and otherwise includes only
+readable sections.
 
 If a bank visit alone yields no readable tabs, the previous capture stays
 intact. Reopen the bank or select **Capture now** if the status says
@@ -157,15 +161,15 @@ stops automatic updates. Load before you hand in quests. Reload or logout
 clears the route. See [quest routes](player-desk.md#follow-stops-in-order).
 
 **Follow on arrival**. For an ordered route, press **Follow** to send the
-first selected stop to TomTom. Every second outside combat, the add-on
-checks your position with HereBeDragons. On the same map, within eight
-yards, it requests the next arrow. It waits for at least two yards of
-movement between nearby stops on the same map. It cannot check floors
-that share a map ID, terrain, loot or whether you finished an objective.
-Missing positions and other maps do not advance the route. Use **Pause**
-or **Next** for a missed location. The companion pauses route directions
-when you select Quest help, Next turn-in or open TomTom Paste. Pause first
-if you want directions from another add-on.
+first selected stop to TomTom. Every 0.3 seconds outside combat, the add-on
+checks your position with HereBeDragons. On the same map, within eight yards
+(ten yards when mounted), it requests the next arrow. It waits for at least two
+yards of movement between nearby stops on the same map (and avoids double-advancing
+clustered nodes while mounted). It cannot check floors that share a map ID,
+terrain, loot or whether you finished an objective. Missing positions and other
+maps do not advance the route. Use **Pause** or **Next** for a missed location.
+The companion pauses route directions when you select Quest help, Next turn-in
+or open TomTom Paste. Pause first if you want directions from another add-on.
 
 **Route book** also accepts the desktop **Copy ordered route** code. Paste
 and click **Load** to preview up to 64 stops. Outside combat, choose
