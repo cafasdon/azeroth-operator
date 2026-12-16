@@ -42,6 +42,23 @@ Use the arrow keys to move, Enter to choose or Escape to cancel.
    travel time. TomTom can choose another order. Check marks are local to
    the page and do not claim quest completion.
 
+## Follow stops in order
+
+Choose **Copy ordered route** on a turn-in trail, objective trail, item
+hunt, quest supply route or craft supply route. The code includes up to
+64 stops in display order. Checked stops stay out of the copy.
+
+Open **Azeroth → Route book** in Forever 0.75 or later. Paste the code
+into the box and click **Load**. Use **Back** and **Next** to preview
+stops. Click **Point** to select the current stop in TomTom. Changing
+the preview leaves the last arrow alone. Click **Point** again after
+each change when you want directions.
+
+Labels are short. A plus sign and count at the end indicate extra tasks
+at that stop. Check the full list on the desktop. The add-on keeps the
+route until you clear it, edit the code, reload or log out. Progress
+does not sync back. Copy a new route after changing the plan.
+
 ## Compare gear you own
 
 In **Gear**, choose a goal. **Owned gear** uses the saved level even when

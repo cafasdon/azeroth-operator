@@ -22,7 +22,7 @@ def render_entries(family, variant, interface, version):
     # external operation importer and its SavedVariables out of Forever.
     gear_panel = family == "forever" and variant == "live" and interface == 16001
     if gear_panel:
-        for module in ("ForeverGear.lua","ForeverAchievements.lua","ForeverFightEvents.lua","ForeverMeter.lua"):
+        for module in ("ForeverGear.lua","ForeverAchievements.lua","ForeverFightEvents.lua","ForeverMeter.lua","ForeverRoutes.lua"):
             adapter += (ROOT / "addon" / module).read_text(encoding="utf-8")+"\n"
     local_only = family == "forever"
     notes = "Read-only character export" if local_only else "Character export and player-applied macros"

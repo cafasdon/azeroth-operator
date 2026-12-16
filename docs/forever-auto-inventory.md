@@ -53,8 +53,16 @@ TomTom. It accepts one finisher with one unambiguous spawn, requires a
 round-trip map match and checks readiness again before it adds a temporary
 pin. The closest point on the current map takes priority when the player
 position is available. Other ties use quest ID. Click again after turn-in.
-No external route is loaded into the game. The separate desktop planner
-can group multiple contacts for manual paste. The existing export sync
+**Next turn-in** works independently of desktop routes.
+
+**Route book** accepts the desktop **Copy ordered route** code. Paste
+and click **Load** to preview up to 64 stops. Outside combat, choose
+**Back** or **Next** and click **Point** for the selected TomTom pin.
+Check the map, coordinates and arrow. TomTom can keep a corpse arrow
+active or hide arrows. The add-on checks the format and ranges
+only. It does not check that a quest is still active or a vendor is
+present. **Clear** forgets the route and leaves existing pins alone.
+The route stays in memory only until reload or logout. The existing export sync
 can upload the same saved observations to its configured destination.
 
 Reload or log out normally to let WoW save the result to disk. The mode

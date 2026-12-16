@@ -1,5 +1,7 @@
 # Changelog
 
+- Forever 0.75.0-dev adds Route book. Copy an ordered quest, item or supply route from the desktop, preview each stop and point TomTom at the selected one.
+
 - Routes can prepare immediate bag upgrades from a simulated gear trail. Each valid single-item comparison now has its own route.
 
 - Forever 0.74.0-dev flags already equipped quest rewards. Sim excludes known class, faction and profession mismatches and checks armour against worn gear.

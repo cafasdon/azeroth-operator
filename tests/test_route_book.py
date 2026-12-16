@@ -1,0 +1,53 @@
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_desk_models import js
+from tools.package_addon import render_entries
+from tools.sync_exports import ordinary
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class RouteBookTests(unittest.TestCase):
+    def test_bad_point_blocks_entire_route(self):
+        valid = dict(ui_map_id=84, x_percent=5, y_percent=39, label='Trader')
+        rows = [[], [valid]*65] + [[valid, dict(valid, **patch)] for patch in
+            (dict(ui_map_id=0), dict(ui_map_id=1000000), dict(x_percent=-1),
+             dict(y_percent=None), dict(y_percent=101), dict(x_percent='5'))]
+        self.assertEqual(js('routeBookCode','routeBook(', 'd.map(routeBookCode)', rows), ['']*len(rows))
+
+    def test_desktop_to_packaged_lua(self):
+        steps = [
+            dict(ui_map_id=1440,x_percent=39.61,y_percent=36.31,label="Dal Bloodclaw",
+                 quests=[dict(target="Dal Bloodclaw's Skull")]),
+            dict(name='Élodie;|',spot=['City',84,12.34,98,'ignored'],
+                 items=[dict(name='Silk',need=3,method='Buy from'),dict(name='Oil')]),
+        ] + [dict(name='X'*100,spot=['Zone',999999,100,100,'ignored'])]*62
+        code = js('routeBookCode','routeBook(', 'routeBookCode(d)', steps)
+        lua = ordinary(ROOT/'local-data/world-reference/pinned-source/tools/lua-binary/lua.exe')
+        pin = json.loads((ROOT/'clients/forever/world.lock.json').read_bytes())
+        self.assertEqual(hashlib.sha256(lua.read_bytes()).hexdigest(),pin['source_files']['tools/lua-binary/lua.exe'])
+        with tempfile.TemporaryDirectory(dir=ROOT/'local-data') as folder:
+            stage = Path(folder)
+            adapter = render_entries('forever','live',16001,'0.75.0-dev')['Adapter.lua']
+            (stage/'Adapter.lua').write_bytes(adapter)
+            (stage/'route.txt').write_bytes(code.encode('ascii'))
+            (stage/'test.lua').write_text('''
+local AO={}
+assert(loadfile("Adapter.lua"))("AzerothOperator",AO)
+local code=assert(io.open("route.txt","rb")):read("*a")
+local rows=assert(AO.ParseRouteBook(code))
+assert(#rows==64 and rows[1].map==1440 and rows[1].x==0.3961 and rows[1].y==0.3631)
+assert(rows[1].label=="Dal Bloodclaw / Dal Bloodclaw's Skull")
+assert(rows[2].map==84 and rows[2].label=="Buy - Elodie / 3x Silk +1")
+assert(rows[64].x==1 and rows[64].y==1 and #rows[64].label==60)
+assert(not AO.ParseRouteBook(code:sub(1,-2)))
+''',encoding='ascii')
+            result = subprocess.run([str(lua),'test.lua'],cwd=stage,timeout=10,
+                                    env={'SystemRoot':os.environ['SystemRoot']},capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr)

@@ -280,6 +280,7 @@ function trackedRoute(items){
  <b class="gold">${esc(name)}</b><br>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])}
  ${items.map(m=>`<p>${m.method} · ${esc(m.name)} #${m.id}</p>`).join('')}
  <div class="row">${btn('Copy pin','vendorRef'+key)} ${btn('Avoid this stop','huntAvoid'+key)} ${lookup(key,'Source guide')}</div></div></div>`).join('<hr>')}
+ ${routeBook(steps)}
  ${lines?`<p>${btn('Copy hunt pins','huntPins','go')}</p><small>Each line is an individual pin marked 01/01. TomTom Paste may reorder pins. Follow the stop numbers above.</small>
  <textarea id="huntPins" aria-label="Item hunt waypoints" readonly rows="3">${esc(lines)}</textarea><small role="status"></small>`:''}
  ${unmapped.length?`<details><summary>No selected stop · ${unmapped.length}</summary>
@@ -455,8 +456,9 @@ function trailPanel(stops,done,stop,objectives){
  const spots=objectives&&!done.has(stop)?s.alternatives||[]:[];
  return `<section><div class="pair"><h2>${objectives?'Objective trail':'Turn-in trail'}</h2><b class="mint">${done.size} / ${stops.length} stops</b></div>
  <p>${objectives?'One lead per mapped objective · '+(data.trip.extra?data.trip.extra+' stops beyond the route limit · ':''):R.ready_count+' ready · '+R.unresolved.length+' unresolved · '} ${new Set(stops.map(x=>x.zone)).size} zones. Check the saved pins before you travel.</p>
+ ${routeBook(stops.filter((_,i)=>!done.has(i)))}
  <div class="row">${btn('Copy remaining pins','all','go')}${btn('Reset','reset')}<span id="message" role="status"></span></div>
- <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} Copy one stop at a time to keep this order. Nothing moves automatically.</p>
+ <p>In game, click <b>Azeroth → TomTom Paste</b> and paste. ${objectives?'These pins are search areas. Check off a stop after you complete its objectives.':'For one ready quest, click <b>Next turn-in</b>.'} For the original order, use Route book above. Nothing moves automatically.</p>
  <textarea id="paste" rows="2" readonly aria-label="TomTom command">${esc(s.command)}</textarea></section>
  <div class="grid route"><article><div class="label">Itinerary</div><div class="list">
  ${stops.map((q,i)=>`<div class="point"><button class="pin ${i===stop?'on':''}" data-act="pick${i}" aria-label="View stop ${i+1}">${done.has(i)?'✓':i+1}</button>
@@ -2869,6 +2871,34 @@ let vendorsOnly=false;
 function resetSupplies(){
  avoidSources.clear();collectedSupplies.clear()
 }
+function routeBookCode(steps){
+ if(!steps.length||steps.length>64)return '';
+ const rows=[];
+ for(const s of steps){
+  const [,map,x,y]=s.spot||[null,s.ui_map_id,s.x_percent,s.y_percent];
+  if(!Number.isInteger(map)||map<1||map>999999||
+     ![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return '';
+  const clean=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+   .replace(/[^a-zA-Z0-9 ._#'():+\/-]/g,' ').replace(/ +/g,' ').trim();
+  const item=s.items?.[0],quest=s.quests?.[0];
+  const verb={'Buy from':'Buy','Gather from':'Gather','Loot from':'Loot'}[item?.method];
+  const source=(verb?verb+' - ':'')+(clean(s.name||s.label)||'Map #'+map);
+  const task=item?(item.need>1?item.need+'x ':'')+(clean(item.name)||'Item #'+item.id):clean(quest?.target||quest?.title);
+  const extra=(s.items||s.quests||[]).length-1;
+  const suffix=extra>0?' +'+extra:'';
+  const label=(task?source.slice(0,28)+' / '+clean(task):source).slice(0,60-suffix.length).trim()+suffix;
+  rows.push([map,Math.round(x*100),Math.round(y*100),label].join(','))
+ }
+ return 'AR1;'+rows.length+';'+rows.join(';')+';END'
+}
+function routeBook(steps){
+ const code=routeBookCode(steps);
+ if(!code)return '';
+ return `<div class="routeBook"><div class="tools"><button class="go" type="button" data-act="routeBook">Copy ordered route · ${steps.length} ${steps.length===1?'stop':'stops'}</button>
+ <small role="status"></small></div>
+ <small>Azeroth → Route book · Paste and load. Review each stop in order. Use Point for the TomTom arrow. Requires add-on 0.75 or later.</small>
+ <details><summary>Route code</summary><textarea readonly rows="2" aria-label="Ordered route code">${esc(code)}</textarea></details></div>`
+}
 function supplyPanel(stock,shops,quest=null){
  const vendors=quest?quest.vendors:vendorsOnly,checked=quest?quest.done:collectedSupplies;
  const {steps,unmapped,unknown}=supplyRoute(stock,library,L,quest?quest.avoid:avoidSources,checked,vendors,shops);
@@ -2881,6 +2911,7 @@ function supplyPanel(stock,shops,quest=null){
  ${steps.map(({key,name,spot,items,shopItem},i)=>`<article><div class="pair"><h3>${i+1}. ${esc(name)}</h3>${btn('Copy pin',shopItem?'vendorShop'+shopItem:'vendorRef'+key)}</div>
  <p>${esc(spot[0])} · ${fmt(spot[2])}, ${fmt(spot[3])} · ${btn('Avoid this stop','avoidSupply'+key)}</p>
  ${items.map(m=>`<div class="label">${m.method}</div>${supplyRow(m)}`).join('')}</article>`).join('')}
+ ${routeBook(steps)}
  ${lines?`<p>${btn('Copy remaining pins','supplyPins','go')}</p>
  <small>Open TomTom Paste in the addon. Each line is a separate waypoint. TomTom can change the order.</small>
  <textarea readonly rows="3" id="supplyPins" aria-label="Supply waypoints">${esc(lines)}</textarea><small role="status"></small>`:''}
@@ -3412,6 +3443,16 @@ document.addEventListener('click',e=>{
   const kind=act.slice(8);
   if(useBanks.has(kind))useBanks.delete(kind);else useBanks.add(kind);
   resetSupplies();render();return
+ }
+ if(act==='routeBook'){
+  const box=e.target.closest('.routeBook'),area=box.querySelector('textarea'),status=box.querySelector('[role=status]');
+  const manual=()=>{
+   box.querySelector('details').open=true;
+   area.select();status.textContent='Press Ctrl+C to copy'
+  };
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(area.value).then(()=>status.textContent='Copied for Route book',manual);
+  else manual();
+  return
  }
  if(act==='questCopy'||act==='bankCopy'||act==='copySupplies'||act==='supplyPins'||act==='huntPins'){
   const area=$(act==='questCopy'?'questShopping':act==='bankCopy'?'withdrawals':act==='copySupplies'?'supplies':act);

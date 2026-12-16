@@ -450,6 +450,7 @@ if AO.family == "forever" then
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
             ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01",
+            ["Route book"]="INV_Misc_Book_11", ["Point"]="INV_Misc_Map_01",
         }
         local function movable(widget)
             widget:SetMovable(true)
@@ -536,6 +537,7 @@ if AO.family == "forever" then
         if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
         if AO.MeterPanel then AO.MeterPanel(panel,button,json,hexByte) end
         if planRow then planRow(-394-guideSpace) end
+        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88) end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
