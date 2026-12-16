@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -25,6 +26,13 @@ def private_file(path):
     subprocess.run(['icacls',str(path),'/inheritance:r','/grant:r',account+':(F)'],check=True,timeout=10,
                    stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if not private_windows_path(path):raise ValueError('Private fixture config needed')
+
+
+def private_dir(path):
+    account=os.environ['USERDOMAIN']+'\\'+os.environ['USERNAME']
+    subprocess.run(['icacls',str(path),'/inheritance:r','/grant:r',account+':(OI)(CI)F'],check=True,timeout=10,
+                   stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    if not private_windows_path(path):raise ValueError('Private fixture directory needed')
 
 
 class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
@@ -66,8 +74,16 @@ class OwnedBuildMcpTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.fixture=fixtures.OwnedBuildOptimizerTests();self.fixture.setUp();self.addCleanup(self.fixture.temp.cleanup)
+        bin_dir=self.fixture.root/'bin';bin_dir.mkdir()
+        reader_copy=bin_dir/Path(self.fixture.config['reader']).name
+        shutil.copy2(self.fixture.config['reader'],reader_copy)
+        self.fixture.config['reader']=str(reader_copy)
         self.config=self.fixture.root/'source.json'
-        self.config.write_bytes((json.dumps(self.fixture.config)+'\n').encode());private_file(self.config)
+        self.config.write_bytes((json.dumps(self.fixture.config)+'\n').encode())
+        for folder in (self.fixture.root,self.fixture.store.root,bin_dir):
+            private_dir(folder)
+        for item in (self.config,self.fixture.database,reader_copy,self.fixture.export,*self.fixture.store.root.glob('*.json')):
+            private_file(item)
         self.entry=deepcopy(installer.desired_owned_entry(ROOT)['azeroth-owned-builds'])
         self.entry['args'][self.entry['args'].index('--source')+1]=str(self.config)
 

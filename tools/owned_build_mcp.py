@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import os
 import stat
+import threading
 from jsonschema import validate as validate_schema
 
 from tools import build_search as wire, gear_builds, talent_builds, level_gear, upgrade_finder
@@ -99,16 +100,125 @@ async def dispatch(name, arguments, optimizer):
     return output(report)
 
 
-def serve(optimizer):
+def _private_path(path, directory=False):
+    path = ordinary(path)
+    info = path.stat()
+    if (not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+            or not (private_windows_path(path) if os.name == 'nt' else
+                    info.st_uid == os.getuid() and not info.st_mode & 0o077)):
+        raise ValueError(ERROR)
+
+
+def _check_source_acls(source, *, check_reader=False):
+    _private_path(source.root, directory=True)
+    _private_path(source.database)
+    _private_path(source.database.parent, directory=True)
+    if check_reader:
+        _private_path(source.reader)
+        _private_path(source.reader.parent, directory=True)
+
+
+def _run_cancellable(coro_factory):
+    """Run an async tool call on its own event loop with non-blocking thread-safe cancellation."""
+    lock = threading.Lock()
+    state = {'loop': None, 'task': None, 'cancelled': False}
+
+    def runner():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            async def driver():
+                with lock:
+                    state['loop'] = loop
+                    state['task'] = asyncio.current_task()
+                    if state['cancelled']:
+                        raise asyncio.CancelledError
+                return await coro_factory()
+            return loop.run_until_complete(driver())
+        finally:
+            with lock:
+                state['loop'] = None
+                state['task'] = None
+            try:
+                pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+                for t in pending:
+                    t.cancel()
+                if pending:
+                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                loop.run_until_complete(loop.shutdown_asyncgens())
+                loop.run_until_complete(loop.shutdown_default_executor())
+            finally:
+                asyncio.set_event_loop(None)
+                loop.close()
+
+    def cancel():
+        with lock:
+            state['cancelled'] = True
+            loop = state['loop']
+            task = state['task']
+        if loop is not None and task is not None and not loop.is_closed():
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:
+                pass
+
+    return runner, cancel
+
+
+class ToolRunner:
+    def __init__(self, optimizer, timeout=300):
+        self.optimizer = optimizer
+        self.timeout = timeout
+        self.in_flight = False
+        self._worker = None
+
+    async def call(self, name, arguments):
+        if self.in_flight:
+            raise ValueError(ERROR)
+        self.in_flight = True
+        worker = None
+        try:
+            arguments = validate(name, arguments)
+            _check_source_acls(
+                self.optimizer.source,
+                check_reader=getattr(self.optimizer.source, '_require_private_reader', False),
+            )
+            runner, cancel = _run_cancellable(lambda: dispatch(name, arguments, self.optimizer))
+            worker = asyncio.create_task(asyncio.to_thread(runner))
+            self._worker = worker
+            def release(done):
+                if self._worker is done:
+                    self._worker = None
+                    self.in_flight = False
+                if not done.cancelled():
+                    done.exception()
+            worker.add_done_callback(release)
+            try:
+                async with asyncio.timeout(self.timeout):
+                    result = await asyncio.shield(worker)
+            except BaseException:
+                cancel()
+                terminate = getattr(self.optimizer.source, 'terminate_children', None)
+                if callable(terminate):
+                    terminate()
+                try:
+                    await asyncio.wait_for(asyncio.shield(worker), timeout=5)
+                except BaseException:
+                    pass
+                raise
+            return output(result)
+        finally:
+            if worker is None or (worker.done() and self._worker is worker):
+                self._worker = None
+                self.in_flight = False
+
+
+def serve(optimizer, timeout=300):
     from mcp.server.lowlevel import Server
     from mcp.server.stdio import stdio_server
     from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
     server = Server('Azeroth Saved Owned Builds')
-    busy = asyncio.Lock()
-    def release(completed):
-        busy.release()
-        if not completed.cancelled():
-            completed.exception()
+    tool_runner = ToolRunner(optimizer, timeout=timeout)
     @server.list_tools()
     async def list_tools():
         return [Tool(name=name, inputSchema=schema, description=DESCRIPTION + {
@@ -120,15 +230,8 @@ def serve(optimizer):
     @server.call_tool(validate_input=False)
     async def call_tool(name, arguments):
         try:
-            arguments = validate(name, arguments)
-            if busy.locked():
-                raise ValueError(ERROR)
-            await busy.acquire()
-            task = asyncio.create_task(asyncio.to_thread(lambda: asyncio.run(dispatch(name, arguments, optimizer))))
-            task.add_done_callback(release)
-            async with asyncio.timeout(300):
-                result = await asyncio.shield(task)
-            return [TextContent(type='text', text=wire.encoded(output(result)))]
+            result = await tool_runner.call(name, arguments)
+            return [TextContent(type='text', text=wire.encoded(result))]
         except Exception:
             return CallToolResult(isError=True, content=[TextContent(type='text', text=ERROR)])
     async def run():
@@ -146,12 +249,9 @@ def main():
     args = parser.parse_args()
     try:
         path = ordinary(absolute(args.source))
-        info = path.stat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
-                not (private_windows_path(path) if os.name == 'nt' else
-                     info.st_uid == os.getuid() and not info.st_mode & 0o077)):
-            raise ValueError(ERROR)
-        source = OwnedBuildSource(read_json(path, 64*1024))
+        _private_path(path)
+        source = OwnedBuildSource(read_json(path, 64*1024), require_private_reader=True)
+        _check_source_acls(source, check_reader=True)
         cache = SimulationCache(ordinary(absolute(args.cache_root))) if args.cache_root else None
         serve(OwnedBuildOptimizer(source, args.catalogue, args.probe, args.engine, cache))
     except Exception:

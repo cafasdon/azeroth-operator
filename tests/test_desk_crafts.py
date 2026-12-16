@@ -940,3 +940,65 @@ class DeskCraftsTest(unittest.TestCase):
         self.assertEqual(len(result['recipes']), 48)
         self.assertTrue(all(len(r['materials']) == 2 for r in result['recipes']))
         self.assertEqual(len(result['uses'][0]['recipes']), 12)
+
+    def test_crafted_jewellery_reaches_desk_crafts_and_atlas_plan(self):
+        import asyncio
+        from unittest.mock import AsyncMock, Mock, patch
+        from tools import player_desk as desk, spell_gear
+
+        # 1. Learned crafted ring enters desk_crafts guide via spell_gear.crafted_choices.
+        self.sections.update(stats={'level': 22, 'class': 'MAGE', 'faction': 'Alliance'}, equipment={})
+        self.mat['coverage'] = 'reported_known_spell_schematics'
+        self.mat['entries']['5555'] = dict(status='fixed_items', reagents={'1': 2},
+                                           reported_craftable_count=1, output_item_id=200)
+        cat_ring = dict(id=200, name='Crafted Ring', reqLvl=22, type=11, unique=True, limitCategory=0,
+                        scalingOptions={'0': dict(stats={'3': 4, '5': 9})})
+        opt = lambda s: dict(item_id=200, future=False, unique=True, limit_category=0,
+                             effects_unscored=False, displaced=[s])
+        view = dict(status='compared', target_level=22, slots=[
+            dict(slot=11, equipped=dict(empty=True), choices=[opt(11)]),
+            dict(slot=12, equipped=dict(empty=True), choices=[opt(12)]),
+        ])
+        with patch.object(spell_gear.upgrade_finder, 'load', return_value=(dict(items=[cat_ring]), {})), \
+                patch.object(spell_gear.upgrade_finder, 'caster_candidates', return_value=view):
+            result = guide({'sections': self.sections}, self.world,
+                           compare=lambda r: spell_gear.crafted_choices({'sections': self.sections}, r))
+        self.assertEqual([g['slot'] for g in result['crafted']], [11, 12])
+        self.assertEqual(result['crafted'][0]['options'][0]['id'], 200)
+
+        # 2. player_desk.build passes lab.jewellery alongside views['caster'] into atlas_materials.plan.
+        snapshot = dict(character=dict(name='Pilot', realm='Home'),
+                        client=dict(family='forever', variant='live', build='1', interface=16001),
+                        captured_at='2026-01-01T00:00:00Z',
+                        sections=dict(stats={'level': 22, 'class': 'MAGE', 'faction': 'Alliance'}, equipment={}))
+        selected = dict(snapshot_id='a'*64, snapshot=snapshot)
+        source = Mock(config={'account_key': 'owner'}, export=desk.ROOT/'a/b/c/d/e/f.lua')
+        caster_view = dict(status='compared', target_level=22, slots=[
+            dict(slot=1, equipped=dict(empty=True), choices=[dict(item_id=100, name='Silk Hat', sources=[])])])
+        jewel = [dict(slot=11, options=[dict(id=200, name='Crafted Ring',
+                                             sources=[dict(kind='crafted', detail=dict(spellId=5555, profession=2))])])]
+        with patch.object(desk, 'OwnedBuildOptimizer') as opt_cls, \
+                patch.object(desk.finder, 'load', return_value=(dict(items=[], spellIcons=[]), {})), \
+                patch.object(desk.finder, 'find', return_value=caster_view), \
+                patch.object(desk.level_spells, 'profile', return_value=dict(spells=[dict(id=403, name='Bolt', rank=1)], mana=500)), \
+                patch.object(desk.level_spells, 'aura_setup', return_value={}), \
+                patch.object(desk.spell_gear, 'reward_choices', return_value=None), \
+                patch.object(desk.spell_gear, 'jewellery', return_value=(jewel, None)), \
+                patch.object(desk.spell_gear, 'crafted_choices', return_value=[]), \
+                patch.object(desk.spell_gear, 'quest_previews', return_value=[]), \
+                patch.object(desk.spell_gear, 'choices', return_value=[]), \
+                patch.object(desk.spell_gear, 'bag_choices', return_value=dict(observed=False, options=[], excluded=[])), \
+                patch.object(desk.companion_routes, 'gear_pins', return_value={}), \
+                patch.object(desk.companion_routes, 'World', side_effect=OSError), \
+                patch.object(desk.companion_routes, '_areas', return_value={}), \
+                patch.object(desk.companion_routes, '_continents', return_value={}), \
+                patch.object(desk.companion_routes, 'dungeon_entrances', return_value={}), \
+                patch('tools.quest_guide.guide', return_value=([], {})), \
+                patch('tools.quest_guide.itinerary', return_value={}), \
+                patch('tools.desk_library.build', return_value=dict(records={})), \
+                patch.object(desk.atlas_materials, 'plan', return_value=([], [])) as atlas_plan:
+            opt_cls.return_value.prepare = AsyncMock(return_value=dict(
+                snapshot_id='a'*64, character_level=22, profile={}, route={}, talents={}))
+            asyncio.run(desk.build(source, selected, modifiers={}, auras={}, atlas=b''))
+        passed_ids = [c['item_id'] for s in atlas_plan.call_args.args[1]['slots'] for c in s['choices']]
+        self.assertEqual(passed_ids, [100, 200])

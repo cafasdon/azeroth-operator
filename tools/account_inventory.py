@@ -173,12 +173,25 @@ class AccountInventory:
             Path(temporary).unlink(missing_ok=True)
             Path(temporary + '-journal').unlink(missing_ok=True)
 
+    def recover(self):
+        """Recover a leftover hot rollback journal before read-only queries."""
+        journal = ordinary(Path(str(self.path) + '-journal'))
+        if not self.path.exists() or not journal.exists():
+            return False
+        self._paths()
+        with closing(self._connect(write=True)) as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            connection.rollback()
+        return True
+
     def ingest(self, store, account_key, snapshot_id):
         account(account_key)
         source = ordinary(absolute(store))
         if not re.fullmatch(r'[a-f0-9]{64}', snapshot_id):
             raise ValueError('Invalid snapshot ID')
-        ordinary(source / (snapshot_id + '.json'))
+        snapshot_path = ordinary(source / (snapshot_id + '.json'))
+        if not snapshot_path.is_file() or snapshot_path.stat().st_nlink != 1:
+            raise ValueError('Invalid snapshot file')
         value = project(SnapshotStore(source).read(snapshot_id), snapshot_id)
         identity = (account_key, *_identity(value))
         shared = value['storage'].pop('account_bank', None)
@@ -347,17 +360,20 @@ def main():
     parser.add_argument('--offset', type=int, default=0)
     parser.add_argument('--limit', type=int, default=50)
     args = parser.parse_args()
-    inventory = AccountInventory(args.database, args.max_bytes)
-    if args.action == 'serve':
-        serve(inventory)
-    elif args.action == 'ingest':
-        if not args.store or not args.snapshot_id:
-            parser.error('ingest requires --store and --snapshot-id')
-        print(encoded(inventory.ingest(args.store, args.account_key, args.snapshot_id)))
-    else:
-        if args.action == 'find' and args.item_id is None:
-            parser.error('find requires --item-id')
-        print(encoded(inventory.query(args.account_key, args.item_id if args.action == 'find' else None, args.offset, args.limit)))
+    try:
+        inventory = AccountInventory(args.database, args.max_bytes)
+        if args.action == 'serve':
+            serve(inventory)
+        elif args.action == 'ingest':
+            if not args.store or not args.snapshot_id:
+                parser.error('ingest requires --store and --snapshot-id')
+            print(encoded(inventory.ingest(args.store, args.account_key, args.snapshot_id)))
+        else:
+            if args.action == 'find' and args.item_id is None:
+                parser.error('find requires --item-id')
+            print(encoded(inventory.query(args.account_key, args.item_id if args.action == 'find' else None, args.offset, args.limit)))
+    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError):
+        parser.exit(1, 'Private account inventory unavailable or query invalid\n')
 
 
 if __name__ == '__main__':

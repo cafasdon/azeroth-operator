@@ -37,16 +37,24 @@ def verify(client, manifest):
     receipt = json.loads(read_metadata(ordinary(absolute(manifest)), 16384))
     if not isinstance(receipt, dict) or not isinstance(receipt.get("files"), dict):
         raise ValueError("Invalid manifest")
+    family = receipt.get("family")
+    products = {"retail": {"wow"}, "classic": {"wow_classic", "wow_classic_era"}, "forever": {"wowf"}}.get(family)
+    if not products:
+        raise ValueError("Unsupported installed-client family")
     files = set(receipt["files"])
-    if files not in (FILES, OPERATION_FILES, BINDING_FILES, EQUIPMENT_FILES, BAG_FILES, TALENT_FILES, ACTION_FILES, EQUIPMENT_SET_FILES, EQUIPMENT_SET_USE_FILES, EQUIPMENT_SET_SPEC_FILES, EQUIPMENT_SET_SAVE_FILES, TALENT_METADATA_FILES, TALENT_CREATE_FILES, TALENT_IMPORT_FILES, BAG_SWAP_FILES, BAG_COMPATIBILITY_FILES) or any(
+    allowed_sets = (FILES,) if family == "forever" else (
+        FILES, OPERATION_FILES, BINDING_FILES, EQUIPMENT_FILES, BAG_FILES, TALENT_FILES,
+        ACTION_FILES, EQUIPMENT_SET_FILES, EQUIPMENT_SET_USE_FILES, EQUIPMENT_SET_SPEC_FILES,
+        EQUIPMENT_SET_SAVE_FILES, TALENT_METADATA_FILES, TALENT_CREATE_FILES,
+        TALENT_IMPORT_FILES, BAG_SWAP_FILES, BAG_COMPATIBILITY_FILES,
+    )
+    if files not in allowed_sets or any(
         not isinstance(value, str) or not re.fullmatch("[a-f0-9]{64}", value)
         for value in receipt["files"].values()
     ):
         raise ValueError("Invalid file hashes")
-    product = {"retail": "wow", "forever": "wowf"}.get(receipt.get("family"))
-    if not product:
-        raise ValueError("Unsupported installed-client family")
-    if read_metadata(client / ".flavor.info", 4096).splitlines() != ["Product Flavor!STRING:0", product]:
+    flavor = read_metadata(client / ".flavor.info", 4096).splitlines()
+    if len(flavor) != 2 or flavor[0] != "Product Flavor!STRING:0" or flavor[1] not in products:
         raise ValueError("Product mismatch")
     target = ordinary(client / "Interface" / "AddOns" / "AzerothOperator")
     problems = []

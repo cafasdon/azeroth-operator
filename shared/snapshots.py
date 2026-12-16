@@ -5,12 +5,13 @@ import re
 import os
 import math
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from shared.clients import ClientFamily, ClientIdentity
 
 MAX_BYTES = 4 * 1024 * 1024
+MAX_FUTURE_SKEW = 300
 SECTIONS = frozenset({"equipment", "bags", "character_bank", "account_bank", "selected_recipe", "tracked_recipes", "reputation", "currency_balances", "wallet", "experience", "spellbook", "flight_map", "durability_alerts", "repair_quote", "merchant_stock", "trainer_services", "pet_care", "skill_lines", "bag_capacity", "instance_context", "tracked_achievements", "talents", "stats", "professions", "quests", "currencies", "achievements", "macros", "bindings", "action_bars", "operation_receipts", "binding_state", "action_bar_observation", "equipment_sets"})
 SECTIONS = SECTIONS | {"mount_collection", "toy_collection_view", "saved_instances", "saved_world_bosses"}
 SECTIONS = SECTIONS | {"profession_recipe_view"}
@@ -280,7 +281,7 @@ def validate_snapshot(value):
     if value.get("source") not in ("addon", "official_api", "fixture"):
         raise ValueError("Explicit snapshot source required")
     captured = datetime.fromisoformat(value["captured_at"].replace("Z", "+00:00"))
-    if captured.tzinfo is None or captured > datetime.now(timezone.utc):
+    if captured.tzinfo is None or captured > datetime.now(timezone.utc) + timedelta(seconds=MAX_FUTURE_SKEW):
         raise ValueError("Capture time must be timezone-aware and not in the future")
     sections = value.get("sections")
     if not isinstance(sections, dict) or set(sections) - SECTIONS:
@@ -1325,7 +1326,7 @@ class SnapshotStore:
     def inspect(self, snapshot_id, section=None):
         value = self.read(snapshot_id)
         captured = datetime.fromisoformat(value["captured_at"].replace("Z", "+00:00"))
-        age = (datetime.now(timezone.utc) - captured).total_seconds()
+        age = max(0, (datetime.now(timezone.utc) - captured).total_seconds())
         result = {k: value[k] for k in ("client", "character", "source", "captured_at")}
         result.update(snapshot_id=snapshot_id, age_seconds=round(age), live=False)
         if section is not None:

@@ -45,6 +45,8 @@ def render_entries(family, variant, interface, version):
     adapter = f'local _, AO = ...\nAO.family = "{family}"\nAO.variant = "{variant}"\nAO.interface = {interface}\n'
     # The live adapter has local, player-reviewed gear controls. Keep the
     # external operation importer and its SavedVariables out of Forever.
+    if family == "forever" and variant == "live" and interface != 16001:
+        raise ValueError("Unsupported Forever live interface")
     gear_panel = family == "forever" and variant == "live" and interface == 16001
     if gear_panel:
         adapter += talent_reference()

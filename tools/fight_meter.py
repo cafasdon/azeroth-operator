@@ -38,10 +38,14 @@ def integer(value,lo,hi):
     return value
 
 
+def _reject_constant(_):
+    raise ValueError('Invalid fight measurement')
+
+
 def decode(raw):
     match=re.fullmatch(rb'\s*AzerothOperatorMeterData\s*=\s*"([a-f0-9]{2,131072})"\s*',raw.decode('utf-8-sig').encode())
     check(match)
-    parsed=json.loads(bytes.fromhex(match[1].decode()).decode(),object_pairs_hook=mapping)
+    parsed=json.loads(bytes.fromhex(match[1].decode()).decode(),object_pairs_hook=mapping,parse_constant=_reject_constant)
     check(type(parsed) is dict and set(parsed)=={'profile','fights'})
     return parsed
 

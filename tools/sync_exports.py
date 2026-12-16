@@ -18,8 +18,11 @@ PASS_SECONDS = 540
 
 
 def absolute(value):
-    path = Path(value)
-    if not path.is_absolute():
+    raw = os.fspath(value)
+    if not isinstance(raw, str) or "\x00" in raw or raw.startswith(("\\\\", "//")):
+        raise ValueError("Absolute paths required")
+    path = Path(raw)
+    if not path.is_absolute() or ".." in path.parts or path.drive.startswith(("\\\\", "//")):
         raise ValueError("Absolute paths required")
     return path
 
@@ -84,19 +87,28 @@ def exclusive(state):
     ordinary(state)
     state.mkdir(parents=True, exist_ok=True)
     lock = ordinary(state / "sync.lock")
-    with lock.open("a+b") as handle:
+    with lock.open("a+b", buffering=0) as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or getattr(info, "st_file_attributes", 0) & 0x400):
+            raise ValueError("Invalid lock file")
         if os.name == "nt":
             import msvcrt
-            handle.seek(0)
-            if not handle.read(1):
-                handle.write(b"0")
-                handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            fd = handle.fileno()
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            try:
+                if not handle.read(1):
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    handle.write(b"0")
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+            yield
 
 
 def invoke_sync(argv, **options):
@@ -186,13 +198,17 @@ def main():
     with exclusive(config["state"]):
         result = run_pass(config)
         destination = ordinary(config["state"] / "status.json")
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=config["state"], delete=False) as handle:
-            temporary = Path(handle.name)
-            json.dump(result, handle)
+        temporary = None
         try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=config["state"], delete=False) as handle:
+                temporary = Path(handle.name)
+                json.dump(result, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
             os.replace(temporary, destination)
         finally:
-            temporary.unlink(missing_ok=True)
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
         print(json.dumps(result))
         return int(any(row["status"] in {"failed_retry_next_pass", "deferred_deadline"} for row in result["results"]))
 

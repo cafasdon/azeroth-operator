@@ -59,7 +59,8 @@ class OwnedBuildOptimizerTests(unittest.IsolatedAsyncioTestCase):
         # projection. This saved-data fixture declares an unenchanted wrist.
         self.model['raid']['parties'][0]['players'][0]['equipment']['items'][5].pop('enchant',None)
         self.value=public_capture(self.model);self.identifier=self.ingest(self.value);self.save_export(self.value)
-        self.config=dict(reader=str(ROOT/'target/debug/azeroth-operator.exe'),snapshots=str(self.store.root),active_export=str(self.export),
+        binary=Path(os.environ.get('AZEROTH_TEST_BINARY') or ROOT/'target/debug/azeroth-operator.exe')
+        self.config=dict(reader=str(binary.resolve(strict=True)),snapshots=str(self.store.root),active_export=str(self.export),
             inventory_database=str(self.database),account_key='ownerA',client=deepcopy(self.value['client']))
         self.source=OwnedBuildSource(self.config)
         self.optimizer=OwnedBuildOptimizer(self.source,ROOT/'local-data/forever/catalogue.json',RUNTIME/'equipment-probe.exe',RUNTIME/'wowsimcli-positional.exe')

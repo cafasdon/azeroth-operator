@@ -1,20 +1,19 @@
 """One private saved-export refresh. No discovery, transport or game access."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import tempfile
 
-from shared.snapshots import SnapshotStore, MAX_BYTES
+from shared.snapshots import MAX_BYTES, MAX_FUTURE_SKEW, SnapshotStore
 from tools.account_inventory import AccountInventory
-from tools.owned_build_source import OwnedBuildSource, read_json
+from tools.owned_build_source import DECODER_SHA256, OwnedBuildSource, client_matches, read_json
 from tools.simulation_cache import private_windows_path
 from tools.sync_exports import absolute, ordinary, exclusive
 
 
-DECODER_SHA256 = '1c92b0a7754eaabe7dce83c2b0dcad4104701e808b87e0400202566e75b781a7'
 ERROR = 'Private saved export unavailable, changed or invalid'
 
 
@@ -29,7 +28,11 @@ def _private(path, directory=False):
 
 def _check_reader(source):
     reader = ordinary(source.reader)
-    if not reader.is_file() or reader.stat().st_size > 512 * 1024 * 1024:
+    try:
+        info = reader.stat()
+    except OSError:
+        raise ValueError(ERROR) from None
+    if not reader.is_file() or info.st_nlink != 1 or info.st_size > 512 * 1024 * 1024:
         raise ValueError(ERROR)
     with reader.open('rb') as stream:
         if hashlib.file_digest(stream, 'sha256').hexdigest() != DECODER_SHA256:
@@ -46,8 +49,8 @@ def _private_destination(directory):
 
 def _pending(source, snapshot):
     stamp = datetime.fromisoformat(snapshot['captured_at'].replace('Z', '+00:00'))
-    if (snapshot['source'] != 'addon' or snapshot['client'] != source.config['client']
-            or stamp > datetime.now(timezone.utc)
+    if (snapshot['source'] != 'addon' or not client_matches(snapshot['client'], source.config['client'])
+            or stamp > datetime.now(timezone.utc) + timedelta(seconds=MAX_FUTURE_SKEW)
             or not {'equipment', 'bags', 'stats'} <= snapshot['sections'].keys()):
         raise ValueError(ERROR)
     # The inventory key excludes build and interface. Check all versions of
@@ -74,6 +77,14 @@ def _pending(source, snapshot):
     raise ValueError(ERROR)
 
 
+def _recover_journal(source):
+    journal = ordinary(Path(str(source.database) + '-journal'))
+    if not journal.exists():
+        return False
+    _private(journal)
+    return AccountInventory(source.database).recover()
+
+
 def refresh(config_path: Path) -> bool:
     path = ordinary(absolute(config_path))
     _private(path)
@@ -83,6 +94,14 @@ def refresh(config_path: Path) -> bool:
     _private(source.root,directory=True)
     _check_reader(source)
     snapshot = source._export_snapshot()
+    journal = ordinary(Path(str(source.database) + '-journal'))
+    if journal.exists():
+        _private_destination(source.database.parent)
+        lock = ordinary(source.database.parent / 'sync.lock')
+        if lock.exists():
+            _private(lock)
+        with exclusive(source.database.parent):
+            _recover_journal(source)
     if not _pending(source, snapshot):
         return False
     _private(source.database)
@@ -93,6 +112,7 @@ def refresh(config_path: Path) -> bool:
         _private(lock)
     with exclusive(source.database.parent):
         _check_reader(source)
+        _recover_journal(source)
         if source._export_snapshot() != snapshot:
             raise ValueError(ERROR)
         if not _pending(source, snapshot):

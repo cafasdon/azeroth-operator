@@ -5,8 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from tests import test_owned_build_source as fixtures
+from tools.owned_build_source import OwnedBuildSource
 from tools.refresh_owned import refresh, ERROR
 
 
@@ -47,12 +49,20 @@ class RefreshTests(unittest.TestCase):
         del partial['sections']['bags']
         other = f.sample(minutes=1)
         other['client']['build'] = '99999'
-        for value in (f.sample(minutes=12), f.sample(minutes=-5), collision, partial, other):
+        for value in (f.sample(minutes=12), f.sample(minutes=-6), collision, partial, other):
             f.save_export(value)
             with self.assertRaises(ValueError):
                 refresh(self.config)
         self.assertEqual(len(list(f.store.root.glob('*.json'))), 1)
         self.assertEqual(f.source().select(self.initial['character'])['snapshot_id'], self.first)
+        skewed = f.sample(minutes=-4)
+        f.save_export(skewed)
+        # Rust decoder clock-skew (+300s) lands in Wave 2A; verify Python +300s skew acceptance now.
+        with patch.object(OwnedBuildSource, '_export_snapshot', return_value=skewed):
+            self.assertTrue(refresh(self.config))
+            selected = f.source().select()
+        self.assertEqual(selected['snapshot']['captured_at'], skewed['captured_at'])
+        self.assertEqual(selected['age_seconds'], 0)
 
     def test_only_configured_account_and_export(self):
         f = self.f
