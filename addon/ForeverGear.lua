@@ -376,9 +376,14 @@ local function recipeHelp(panel,button,y)
     return guide
 end
 
-function AO.GearPanel(panel,button,label,feedback)
+function AO.GearPanel(panel,button,label,feedback,layout)
     local goal,index,review,pending,serial=1,0,nil,nil,0
-    local description=label(-290,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
+    local topY=layout and layout.topY or -218
+    local descY=layout and layout.descY or -290
+    local host=layout and layout.host or panel
+    local rowStep=layout and 26 or 34
+    local btnH=layout and 22 or 28
+    local description=label(descY,"GameFontHighlightSmall","Scan bags for upgrades. Scores exclude effects and sets.")
     local apply,cycle,nextItem,input,refreshPreview
     local previousOrder,position
     local generation,follow=0,nil
@@ -495,22 +500,23 @@ function AO.GearPanel(panel,button,label,feedback)
         end
         return result
     end
-    local scanButton=button(panel,-218,"Scan bags","Compare carried gear. After an equip request, check the result without another equip.",function() return inspect(false) end)
-    cycle=button(panel,-218,"Balanced","Switch between Balanced, Melee, Caster and Survival. Scan again to compare.",function()
+    local scanButton=button(panel,topY,"Scan bags","Compare carried gear. After an equip request, check the result without another equip.",function() return inspect(false) end)
+    cycle=button(panel,topY,"Balanced","Switch between Balanced, Melee, Caster and Survival. Scan again to compare.",function()
         if pending then return "Scan to check the last change first." end
         goal=goal%#goals+1
         cycle:SetText(goals[goal])
         reset()
         return goals[goal].." selected. Scan bags to compare."
     end)
-    nextItem=button(panel,-252,"Next option","Review another independent swap. Recheck the goal and destination.",function() return inspect(true) end)
-    apply=button(panel,-252,"Equip item","Request one swap for the reviewed, bound item. No automatic retries.",equip)
+    nextItem=button(panel,topY-rowStep,"Next option","Review another independent swap. Recheck the goal and destination.",function() return inspect(true) end)
+    apply=button(panel,topY-rowStep,"Equip item","Request one swap for the reviewed, bound item. No automatic retries.",equip)
     for k,b in ipairs({scanButton,cycle,nextItem,apply}) do
-        b:SetSize(142,28)
+        b:SetSize(142,btnH)
         b:ClearAllPoints()
-        b:SetPoint("TOP",k%2==1 and -74 or 74,k<3 and -218 or -252)
+        b:SetPoint("TOP",host,"TOP",k%2==1 and -74 or 74,k<3 and topY or topY-rowStep)
     end
-    panel:SetScript("OnHide",reset)
+    if AO.NativeUI and AO.NativeUI.hook then AO.NativeUI.hook(panel,"OnHide",reset)
+    else panel:SetScript("OnHide",reset) end
     reset()
     return function(y)
         local function rewards()
@@ -546,13 +552,14 @@ function AO.GearPanel(panel,button,label,feedback)
                 item.item_id,item.result or "No comparison. Check the tooltip."))
             return scored.." scored, highest first. Base stats only. Check usability. Click again for next."
         end
-        input=CreateFrame("EditBox",nil,panel,"InputBoxTemplate")
-        input:SetSize(130,26)
-        input:SetPoint("TOP",-72,y)
+        input=CreateFrame("EditBox",nil,host,"InputBoxTemplate")
+        input:SetSize(132,btnH-2)
+        input:SetPoint("TOP",host,"TOP",-72,y-1)
         input:SetAutoFocus(false)
         input:SetMaxLetters(256)
         input:SetScript("OnTextChanged",reset)
         input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+        if AO.NativeUI and AO.NativeUI.placeholder then AO.NativeUI.placeholder(input,"Paste gear plan...") end
         local match=button(panel,y,"Match plan","Check all remaining gear swaps.",function()
             input:ClearFocus()
             if pending then return inspect(false) end
@@ -581,14 +588,14 @@ function AO.GearPanel(panel,button,label,feedback)
         refreshPreview=function()
             if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(match) then showPreview(match) end
         end
-        match:SetSize(142,28)
+        match:SetSize(142,btnH)
         match:ClearAllPoints()
-        match:SetPoint("TOP",74,y)
-        local reward=button(panel,y-34,"Quest rewards","Select a quest in the log. Click to cycle item choices against equipped gear. Uses cached base stats and the selected goal. No reward is claimed.",rewards)
-        for i,b in ipairs({reward,recipeHelp(panel,button,y-34)}) do
-            b:SetSize(142,28)
+        match:SetPoint("TOP",host,"TOP",74,y)
+        local reward=button(panel,y-rowStep,"Quest rewards","Select a quest in the log. Click to cycle item choices against equipped gear. Uses cached base stats and the selected goal. No reward is claimed.",rewards)
+        for i,b in ipairs({reward,recipeHelp(panel,button,y-rowStep)}) do
+            b:SetSize(142,btnH)
             b:ClearAllPoints()
-            b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,y-34)
+            b:SetPoint("TOP",host,"TOP",i==1 and -74 or 74,y-rowStep)
         end
     end
 end

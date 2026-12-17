@@ -21,6 +21,19 @@ do
     local n,offset=#labels,#buttons
     assert(start.text=="Route book" and paste.w==142 and start.w==142)
     start:click()
+    assert(lastBook and lastBook.template=="PortraitFrameTemplate" and lastBook.nativeTitle=="Route book")
+    assert(lastBook.parent==UIParent and lastBook.strata=="DIALOG" and lastBook.portraitAsset=="Interface\\Icons\\INV_Misc_Book_11")
+    assert(lastPill and lastPill.point=="TOPRIGHT" and lastPill.clamped==true and not lastPill.shown)
+    local hasBookSpecial=false
+    for _,s in ipairs(UISpecialFrames) do if s=="AzerothOperatorRouteBook" then hasBookSpecial=true end end
+    assert(hasBookSpecial)
+    -- Right-edge flip when panel sits near the right side of the screen.
+    panel.GetRight=function() return 1850 end
+    lastBook:Hide(); lastBook:Show()
+    assert(lastBook.point=="TOPRIGHT" and lastBook.relPt=="TOPLEFT" and lastBook.x==-8)
+    panel.GetRight=nil
+    lastBook:Hide(); lastBook:Show()
+    assert(lastBook.point=="TOPLEFT" and lastBook.relPt=="TOPRIGHT" and lastBook.x==8)
     local load,clear,back,forward,point,hide=unpack(buttons,offset+1)
     local title,coords,feedback=labels[n+3],labels[n+4],labels[n+5]
     local pins,arrows={},0
@@ -34,7 +47,6 @@ do
         local placed,removed,opened,centred={},0
         local library={
             AddWorldMapIconMap=function(_,ref,marker,map,x,y,level)
-                marker.plate.SetColorTexture=function(self,r) self.red=r end
                 placed[#placed+1]={map,x,y,level,marker.number.text,marker}
                 return nil
             end,
@@ -49,9 +61,12 @@ do
         assert(not opened)
         mapButton:click()
         assert(opened==101 and centred and #placed==2 and placed[2][2]==.012 and placed[2][5]=="2")
+        assert(placed[1][6].plate.w==22 and placed[1][6].plate.h==22 and placed[1][6].masks and #placed[1][6].masks==1)
+        assert(placed[1][6].ring and placed[1][6].ring.texture=="Interface\\Minimap\\MiniMap-TrackingBorder")
+        assert(placed[1][6].ring.w==31 and placed[1][6].ring.h==31)
         start:click()
         forward:click()
-        assert(placed[1][6].plate.red==0.08 and placed[2][6].plate.red==0.65)
+        assert(placed[1][6].plate.red==0.12 and placed[2][6].plate.red==0.78)
         clear:click()
         assert(removed==1 and not mapButton.enabled)
         planInput:SetText(code);load:click()
@@ -485,6 +500,7 @@ do
     end
     follow:click()
     assert(progress.text:find("2 x Silk",1,true) and #sent==4)
+    assert(lastPill.shown and lastPill.h>=38, "2-line tooltip pill must show before measuring height")
     hide:click()
     stacks[0][1].stackCount=5
     stacks[0][2]={itemID=2,stackCount=1}

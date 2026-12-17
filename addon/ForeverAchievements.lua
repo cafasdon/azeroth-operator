@@ -106,7 +106,7 @@ local function details(id)
     return title,summary,objectives(id)
 end
 
-function AO.AchievementPanel(panel,button)
+function AO.AchievementPanel(panel,button,y)
     local selected,page,guide
     local perPage=5
     local function readPage(advance)
@@ -159,6 +159,6 @@ function AO.AchievementPanel(panel,button)
         GameTooltip:Show()
         return selected and header or body
     end
-    guide=button(panel,-396,"Achievement guide","Review tracked achievements.",function() return display(true) end)
+    guide=button(panel,y or -396,"Achievement guide","Review tracked achievements.",function() return display(true) end)
     guide:SetScript("OnEnter",function() display(false) end)
 end

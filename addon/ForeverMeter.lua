@@ -46,7 +46,7 @@ local function readMana()
     return {current=current,maximum=maximum}
 end
 
-function AO.MeterPanel(panel,button,json,hex,forget)
+function AO.MeterPanel(panel,button,json,hex,forget,y)
     local stop,startInfo,startKey,last,history,control
     local ranks,before
     local function purchased()
@@ -145,7 +145,7 @@ function AO.MeterPanel(panel,button,json,hex,forget)
         stop=nil
         control:SetText("Record fights")
     end
-    control=button(panel,-466,"Record fights",
+    control=button(panel,y or -466,"Record fights",
         "Remember enables auto-start. Stop clears it for fights. Save damage, spell failures and the first 64 player spell successes per fight locally, up to 20 fights with the same gear. A new sample replaces older sessions. Reload or log out to save.",
         function()
             if stop then

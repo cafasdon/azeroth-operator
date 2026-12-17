@@ -519,65 +519,313 @@ if AO.family == "forever" then
     -- Keep the data path usable even on a client without the expected UI.
     local function createPanel(entered)
         if not CreateFrame or not UIParent or InCombatLockdown() then return end
-        local panel = CreateFrame("Frame", nil, UIParent)
-        panel:Hide()
-        local extra = AO.GearPanel and 200 or 0
-        local guideSpace = (AO.AchievementPanel and 38 or 0) + (AO.MeterPanel and 70 or 0)
-        local width, height = 334, 336 + extra + guideSpace
-        panel:SetSize(width, height)
+        local function playSound(key)
+            if type(PlaySound) ~= "function" then return end
+            local id = SOUNDKIT and SOUNDKIT[key]
+            if id then pcall(PlaySound, id) end
+        end
+        local function hookScript(widget, event, fn)
+            if type(widget.HookScript) == "function" then
+                widget:HookScript(event, fn)
+                return
+            end
+            local prev = widget.aoHooks and widget.aoHooks[event]
+                or (type(widget.GetScript) == "function" and widget:GetScript(event))
+            widget.aoHooks = widget.aoHooks or {}
+            local wrapped = function(...)
+                if prev then prev(...) end
+                fn(...)
+            end
+            widget.aoHooks[event] = wrapped
+            widget:SetScript(event, wrapped)
+        end
+        local function registerSpecial(name)
+            if type(UISpecialFrames) ~= "table" or type(name) ~= "string" then return end
+            for _, existing in ipairs(UISpecialFrames) do
+                if existing == name then return end
+            end
+            UISpecialFrames[#UISpecialFrames + 1] = name
+        end
+        local function applyPortrait(frame, texturePath)
+            local portrait = (frame.PortraitContainer and frame.PortraitContainer.portrait) or frame.portrait
+            if type(frame.SetPortraitToAsset) == "function" then
+                if pcall(frame.SetPortraitToAsset, frame, texturePath) then return true end
+            end
+            if portrait and type(SetPortraitToTexture) == "function" then
+                if pcall(SetPortraitToTexture, portrait, texturePath) then return true end
+            end
+            if type(frame.SetPortraitTextureRaw) == "function" then
+                if pcall(frame.SetPortraitTextureRaw, frame, texturePath) then
+                    if portrait and type(portrait.SetTexCoord) == "function" then
+                        portrait:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    end
+                    local host = frame.PortraitContainer or frame
+                    if portrait and type(host.CreateMaskTexture) == "function" and type(portrait.AddMaskTexture) == "function" then
+                        local mask = host:CreateMaskTexture()
+                        mask:SetAllPoints(portrait)
+                        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                        portrait:AddMaskTexture(mask)
+                    end
+                    return true
+                end
+            end
+            if portrait and type(portrait.SetTexture) == "function" then
+                portrait:SetTexture(texturePath)
+                return true
+            end
+            return false
+        end
+        local function movable(widget)
+            widget:SetMovable(true)
+            widget:SetClampedToScreen(true)
+            widget:EnableMouse(true)
+            widget:RegisterForDrag("LeftButton")
+            widget:SetScript("OnDragStart", function(self)
+                if not InCombatLockdown() then
+                    self.aoMoving = true
+                    self:StartMoving()
+                end
+            end)
+            widget:SetScript("OnDragStop", function(self)
+                self.aoMoving = false
+                self:StopMovingOrSizing()
+            end)
+            hookScript(widget, "OnHide", function()
+                if widget.aoMoving then
+                    widget.aoMoving = false
+                    widget:StopMovingOrSizing()
+                end
+            end)
+        end
+        local function createNativeWindow(name, parent, width, height, titleText, portraitIcon, openSound, closeSound)
+            local ok, win = pcall(CreateFrame, "Frame", name, parent, "PortraitFrameTemplate")
+            if not ok or not win then
+                win = CreateFrame("Frame", name, parent)
+            end
+            win:Hide()
+            win:SetSize(width, height)
+            win:SetFrameStrata("DIALOG")
+            if type(win.SetToplevel) == "function" then win:SetToplevel(true) end
+            local hasNativeTitle = false
+            if type(win.SetTitle) == "function" then
+                hasNativeTitle = pcall(win.SetTitle, win, titleText)
+            elseif win.TitleText and type(win.TitleText.SetText) == "function" then
+                win.TitleText:SetText(titleText)
+                hasNativeTitle = true
+            end
+            win.aoHasNativeTitle = hasNativeTitle
+            applyPortrait(win, portraitIcon)
+            -- Preserve Blizzard's native PortraitFrameTemplate art; paint a clean fallback only when Bg is absent.
+            if not win.Bg then
+                local bg = win:CreateTexture(nil, "BACKGROUND")
+                bg:SetAllPoints()
+                bg:SetColorTexture(0.09, 0.08, 0.07, 0.96)
+                local leather = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+                leather:SetAllPoints()
+                leather:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
+                leather:SetAlpha(0.85)
+                local rim = win:CreateTexture(nil, "BORDER")
+                rim:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
+                rim:SetSize(width, 2)
+                rim:SetColorTexture(0.72, 0.56, 0.30, 1)
+            end
+            movable(win)
+            -- Drag bar across the Blizzard title bar (between portrait and CloseButton) so native header drag works.
+            local dragBar = CreateFrame("Frame", nil, win)
+            dragBar:SetPoint("TOPLEFT", win, "TOPLEFT", 58, 0)
+            dragBar:SetPoint("TOPRIGHT", win, "TOPRIGHT", -30, 0)
+            dragBar:SetSize(width - 88, 24)
+            dragBar:EnableMouse(true)
+            dragBar:RegisterForDrag("LeftButton")
+            dragBar:SetScript("OnDragStart", function()
+                if not InCombatLockdown() then
+                    win.aoMoving = true
+                    win:StartMoving()
+                end
+            end)
+            dragBar:SetScript("OnDragStop", function()
+                win.aoMoving = false
+                win:StopMovingOrSizing()
+            end)
+            local base = type(win.GetFrameLevel) == "function" and win:GetFrameLevel() or 1
+            local content = CreateFrame("Frame", nil, win)
+            content:SetAllPoints()
+            if type(content.SetFrameLevel) == "function" then content:SetFrameLevel(base + 4) end
+            if type(dragBar.SetFrameLevel) == "function" then dragBar:SetFrameLevel(base + 6) end
+            if win.CloseButton then
+                if type(win.CloseButton.SetFrameLevel) == "function" and type(win.CloseButton.GetFrameLevel) == "function" then
+                    if win.CloseButton:GetFrameLevel() <= base + 6 then
+                        win.CloseButton:SetFrameLevel(base + 8)
+                    end
+                end
+                -- Override HideParentPanel -> HideUIPanel so clicking X stays combat-safe on non-UIPanel frames.
+                if type(win.CloseButton.SetScript) == "function" then
+                    win.CloseButton:SetScript("OnClick", function() win:Hide() end)
+                end
+            end
+            win.aoContent = content
+            win.aoBaseLevel = base
+            win.aoDragBar = dragBar
+            registerSpecial(name)
+            hookScript(win, "OnShow", function() playSound(openSound or "IG_CHARACTER_INFO_OPEN") end)
+            hookScript(win, "OnHide", function() playSound(closeSound or "IG_CHARACTER_INFO_CLOSE") end)
+            return win, content
+        end
+        local function addDivider(parent, y, width)
+            local line = parent:CreateTexture(nil, "ARTWORK")
+            line:SetSize(width or 296, 8)
+            line:SetPoint("TOP", parent, "TOP", 0, y)
+            line:SetTexture("Interface\\Common\\UI-TooltipDivider-Transparent")
+            line:SetAlpha(0.85)
+            return line
+        end
+        local function addInset(win, topY, h)
+            local ok, box = pcall(CreateFrame, "Frame", nil, win, "InsetFrameTemplate")
+            if not ok or not box then
+                box = CreateFrame("Frame", nil, win)
+            end
+            local winW = (type(win.GetWidth) == "function" and win:GetWidth()) or 344
+            box:SetSize(winW - 20, h)
+            box:SetPoint("TOPLEFT", win, "TOPLEFT", 10, topY)
+            box:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, topY)
+            if type(box.SetHeight) == "function" then box:SetHeight(h) end
+            if type(box.SetFrameLevel) == "function" then box:SetFrameLevel((win.aoBaseLevel or 1) + 1) end
+            if not box.Bg and not box.NineSlice then
+                local fill = box:CreateTexture(nil, "BACKGROUND")
+                fill:SetAllPoints()
+                fill:SetColorTexture(0.05, 0.04, 0.035, 0.72)
+            end
+            return box
+        end
+        local function addSectionHeading(content, y, text)
+            local head = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            head:SetPoint("TOPLEFT", content, "TOPLEFT", 20, y)
+            head:SetWidth(300)
+            if type(head.SetJustifyH) == "function" then head:SetJustifyH("LEFT") end
+            head:SetText(text)
+            addDivider(content, y - 13, 304)
+            return head
+        end
+        local function addPlaceholder(editBox, text)
+            local hint = editBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            hint:SetPoint("LEFT", editBox, "LEFT", 6, 0)
+            hint:SetPoint("RIGHT", editBox, "RIGHT", -6, 0)
+            if type(hint.SetJustifyH) == "function" then hint:SetJustifyH("LEFT") end
+            hint:SetText(text)
+            local function sync()
+                local current = editBox:GetText()
+                local focused = type(editBox.HasFocus) == "function" and editBox:HasFocus()
+                if focused or (current and current ~= "") then hint:Hide() else hint:Show() end
+            end
+            hookScript(editBox, "OnTextChanged", sync)
+            hookScript(editBox, "OnEditFocusGained", function() hint:Hide() end)
+            hookScript(editBox, "OnEditFocusLost", sync)
+            sync()
+            return hint
+        end
+        local function createTooltipPill(anchor)
+            local ok, pill = pcall(CreateFrame, "Frame", nil, anchor, _G and _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
+            if not ok or not pill then pill = CreateFrame("Frame", nil, anchor) end
+            pill:Hide()
+            pill:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 4, -4)
+            if type(pill.SetClampedToScreen) == "function" then pill:SetClampedToScreen(true) end
+            pill:SetSize(130, 22)
+            if type(pill.SetBackdrop) == "function" then
+                pill:SetBackdrop({
+                    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                    tile = true, tileSize = 16, edgeSize = 12,
+                    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+                })
+                if type(pill.SetBackdropColor) == "function" then pill:SetBackdropColor(0.06, 0.05, 0.04, 0.92) end
+                if type(pill.SetBackdropBorderColor) == "function" then pill:SetBackdropBorderColor(0.76, 0.62, 0.34, 0.95) end
+            else
+                local fill = pill:CreateTexture(nil, "BACKGROUND")
+                fill:SetAllPoints()
+                fill:SetColorTexture(0.06, 0.05, 0.04, 0.90)
+            end
+            return pill
+        end
+        AO.NativeUI = {
+            window = createNativeWindow,
+            inset = addInset,
+            divider = addDivider,
+            heading = addSectionHeading,
+            hook = hookScript,
+            sound = playSound,
+            movable = movable,
+            placeholder = addPlaceholder,
+            tooltipPill = createTooltipPill,
+        }
+
+        -- Compute dynamic vertical layout so every Blizzard InsetFrameTemplate fits cleanly.
+        local hasGear = AO.GearPanel ~= nil
+        local hasAch = AO.AchievementPanel ~= nil
+        local hasMeter = AO.MeterPanel ~= nil
+        local width = 344
+        local y = -66
+        local s1Top = y
+        local playY, refreshY, meterY, captureY
+        if hasMeter then
+            playY, refreshY, meterY, captureY = y - 24, y - 50, y - 76, y - 102
+            y = y - 132
+        else
+            refreshY, captureY = y - 24, y - 50
+            y = y - 80
+        end
+        local s1Height = s1Top - y
+        y = y - 6
+        local s2Top = y
+        local turnInY, pasteY, achY = y - 24, y - 50, y - 76
+        y = y - (hasAch and 106 or 80)
+        local s2Height = s2Top - y
+        y = y - 6
+        local s3Top = y
+        local gearTopY, planRowY, descY, feedbackY, s3Height
+        if hasGear then
+            gearTopY = y - 24
+            planRowY = y - 76
+            descY = y - 134
+            feedbackY = y - 194
+            s3Height = 234
+            y = y - s3Height
+        else
+            feedbackY = y - 12
+            s3Height = 46
+            y = y - s3Height
+        end
+        local footerTipY = y - 6
+        local footerBtnY = y - 24
+        local height = -footerBtnY + 34
+
+        local panel, content = createNativeWindow(
+            "AzerothOperatorPanel", UIParent, width, height,
+            "Azeroth Operator", "Interface\\Icons\\INV_Misc_Orb_01",
+            "IG_CHARACTER_INFO_OPEN", "IG_CHARACTER_INFO_CLOSE"
+        )
         panel:SetPoint("CENTER")
-        panel:SetFrameStrata("DIALOG")
-        local background = panel:CreateTexture(nil, "BACKGROUND")
-        background:SetAllPoints()
-        background:SetColorTexture(0.105, 0.081, 0.067, 0.98)
-        local leather = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
-        leather:SetAllPoints()
-        leather:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
-        leather:SetAlpha(0.68)
-        -- Paint the frame behind native controls without adding mouse targets.
-        local function plate(x, y, w, h, red, green, blue)
-            local piece = panel:CreateTexture(nil, "BORDER")
-            piece:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -y)
-            piece:SetSize(w, h)
-            piece:SetColorTexture(red, green, blue, 1)
-        end
-        local function rim(inset, size, r, g, b)
-            for _, x in ipairs({inset, width - inset - size}) do
-                plate(x, inset, size, height - inset * 2, r, g, b)
-            end
-            for _, y in ipairs({inset, height - inset - size}) do
-                plate(inset, y, width - inset * 2, size, r, g, b)
-            end
-        end
-        rim(0, 2, 0.18, 0.12, 0.06)
-        rim(2, 2, 0.83, 0.63, 0.32)
-        rim(4, 3, 0.39, 0.26, 0.13)
-        rim(8, 1, 0.64, 0.45, 0.24)
-        plate(9, 9, width - 18, 26, 0.34, 0.06, 0.06)
-        plate(9, 35, width - 18, 1, 0.87, 0.67, 0.35)
-        -- Recess the status below the title. The text also identifies each state.
-        plate(18, 37, width - 36, 38, 0.045, 0.035, 0.027)
-        plate(19, 75, width - 38, 1, 0.46, 0.34, 0.18)
-        for _, x in ipairs({16, width - 26}) do
-            plate(x, 17, 10, 10, 0.88, 0.64, 0.26)
-            plate(x + 2, 19, 6, 6, 0.16, 0.34, 0.52)
-        end
-        -- Draw the client's own action icons in their quickslot frames. Textures
-        -- have no click handlers, so the whole row remains one native button.
+
+        -- Three Blizzard InsetFrameTemplate recessed stone wells behind the interactive content layer.
+        addInset(panel, s1Top, s1Height)
+        addInset(panel, s2Top, s2Height)
+        addInset(panel, s3Top, s3Height)
+
+        -- Frame action icons cleanly inside standard 22px Blizzard UIPanelButtonTemplate buttons
+        -- so icons never overflow the button's metallic border caps.
         local function slot(parent, icon)
             local text = parent:GetFontString()
             text:ClearAllPoints()
-            text:SetPoint("LEFT", parent, "LEFT", 26, 0)
-            text:SetPoint("RIGHT", parent, "RIGHT", -5, 0)
+            text:SetPoint("LEFT", parent, "LEFT", 24, 0)
+            text:SetPoint("RIGHT", parent, "RIGHT", -6, 0)
+            local rim = parent:CreateTexture(nil, "BORDER")
+            rim:SetSize(16, 16)
+            rim:SetPoint("LEFT", parent, "LEFT", 6, 0)
+            rim:SetColorTexture(0.55, 0.43, 0.22, 0.95)
             local art = parent:CreateTexture(nil, "ARTWORK")
-            art:SetSize(17, 17)
-            art:SetPoint("LEFT", parent, "LEFT", 7, 0)
+            art:SetSize(14, 14)
+            art:SetPoint("CENTER", rim, "CENTER")
             art:SetTexture("Interface\\Icons\\" .. icon)
-            art:SetTexCoord(0.06, 0.94, 0.06, 0.94)
-            local trim = parent:CreateTexture(nil, "OVERLAY")
-            trim:SetSize(30, 30)
-            trim:SetPoint("CENTER", art, "CENTER")
-            trim:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+            art:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         end
         local icons = {
             ["Inventory refresh"]="INV_Misc_Bag_10", ["Capture now"]="INV_Misc_Book_09",
@@ -587,35 +835,36 @@ if AO.family == "forever" then
             ["Equip item"]="INV_Chest_Plate04", ["Match plan"]="INV_Misc_Note_01",
             ["Achievement guide"]="INV_Misc_Head_Dragon_01", ["Record fights"]="Ability_DualWield",
             ["Start bags + fights"]="INV_Misc_Bag_08", ["Remember"]="INV_Misc_PocketWatch_01",
-            ["Azeroth"]="INV_Misc_Orb_01", ["Quest rewards"]="INV_Misc_Gift_01", ["Recipe help"]="Trade_Engineering",
+            ["Quest rewards"]="INV_Misc_Gift_01", ["Recipe help"]="Trade_Engineering",
             ["Route book"]="INV_Misc_Book_11", ["Point"]="INV_Misc_Map_01",
+            ["Follow"]="INV_Misc_Spyglass_03", ["Map"]="INV_Misc_Map_01",
         }
-        local function movable(widget)
-            widget:SetMovable(true)
-            widget:SetClampedToScreen(true)
-            widget:EnableMouse(true)
-            widget:RegisterForDrag("LeftButton")
-            widget:SetScript("OnDragStart", function(self)
-                if not InCombatLockdown() then self:StartMoving() end
-            end)
-            widget:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-        end
-        movable(panel)
-        local function label(y, font, text)
-            local line = panel:CreateFontString(nil, "OVERLAY", font)
-            line:SetPoint("TOP", 0, y)
+        local function label(ly, font, text)
+            local line = content:CreateFontString(nil, "OVERLAY", font)
+            line:SetPoint("TOP", content, "TOP", 0, ly)
             line:SetWidth(302)
             line:SetText(text)
             return line
         end
-        label(-12, "GameFontNormalLarge", "|TInterface\\Icons\\INV_Misc_Orb_01:18|t  Azeroth Operator")
-        local status = label(-40, "GameFontHighlight", "")
-        local feedback = label(AO.GearPanel and -354 or -224, "GameFontHighlightSmall", "")
-        label(-272 - extra - guideSpace, "GameFontNormalSmall", "Reload or log out to save. Remember sets auto-start.")
-        local function button(parent, y, title, hint, action)
-            local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-            b:SetSize(290, 28)
-            b:SetPoint("TOP", 0, y)
+        -- Preserve core label slot order (1: header, 2: status, 3: feedback, 4: footer, 5: gear description).
+        addSectionHeading(content, s1Top - 6, "Session & Capture")
+        local status = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        if panel.aoHasNativeTitle then
+            status:SetPoint("TOPLEFT", content, "TOPLEFT", 64, -27)
+            status:SetWidth(268)
+        else
+            status:SetPoint("TOPLEFT", content, "TOPLEFT", 18, -32)
+            status:SetWidth(308)
+        end
+        if type(status.SetJustifyH) == "function" then status:SetJustifyH("LEFT") end
+        status:SetText("")
+        local feedback = label(feedbackY, "GameFontNormalSmall", "")
+        local footerTip = label(footerTipY, "GameFontDisableSmall", "Reload or log out to save. Remember sets auto-start.")
+        local function button(parent, by, title, hint, action)
+            local host = (parent == panel and content) or (parent and parent.aoContent) or parent
+            local b = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+            b:SetSize(290, 22)
+            b:SetPoint("TOP", host, "TOP", 0, by)
             b:SetText(title)
             if icons[title] then slot(b, icons[title]) end
             b:SetScript("OnEnter", function(self)
@@ -629,6 +878,7 @@ if AO.family == "forever" then
             b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
             b:SetScript("OnClick", function()
                 if InCombatLockdown() then notice("Available outside combat."); return end
+                playSound("IG_MAINMENU_OPTION_CHECKBOX_ON")
                 local ok, text = pcall(action)
                 if not ok then text = "This action is unavailable." end
                 if type(text) == "string" then feedback:SetText(text:gsub("[%c|]", " "):sub(1,180)) end
@@ -636,30 +886,30 @@ if AO.family == "forever" then
             end)
             return b
         end
-        local refreshButton = button(panel, -82, "Inventory refresh",
+        local refreshButton = button(panel, refreshY, "Inventory refresh",
             "Refresh bags, gear and bank visits. Keep the bank open until Pending clears. With Rewards enabled, keep shops open briefly to save prices. Excludes wallet. Click again to stop.", function()
                 local start = not session
                 toggle(start and "on" or "off")
                 if start and not session then return "Refresh unavailable. Check your inventory and try again." end
                 return session and "Refresh is on. Use Remember for auto-start." or "Refresh stopped. Last capture retained."
             end)
-        local manual = button(panel, -116, "Capture now", "Take one full snapshot without wallet and stop inventory refresh.", function()
+        local manual = button(panel, captureY, "Capture now", "Take one full snapshot without wallet and stop inventory refresh.", function()
             return manualExport("") and "Captured. Inventory refresh is off." or "Capture failed. Previous snapshot retained."
         end)
-        local wallet = button(panel, -116, "Include wallet", "Capture now with wallet information. Stops inventory refresh.", function()
+        local wallet = button(panel, captureY, "Include wallet", "Capture now with wallet information. Stops inventory refresh.", function()
             return manualExport("wallet") and "Capture finished. Check wallet availability in the companion." or "Capture failed."
         end)
         for i, b in ipairs({manual, wallet}) do
-            b:SetSize(142, 28)
+            b:SetSize(142, 22)
             b:ClearAllPoints()
-            b:SetPoint("TOP", i == 1 and -74 or 74, -116)
+            b:SetPoint("TOP", content, "TOP", i == 1 and -74 or 74, captureY)
         end
-        local route = button(panel, -150, "Next turn-in", "Send the next ready quest to TomTom. No movement.",
+        local route = button(panel, turnInY, "Next turn-in", "Send the next ready quest to TomTom. No movement.",
             function()
                 if AO.PauseRoute then AO.PauseRoute() end
                 return AO.NextTurnIn()
             end)
-        local paste = button(panel, -184, "TomTom Paste", "Open the TomTom window to review and paste your own route.", function()
+        local paste = button(panel, pasteY, "TomTom Paste", "Open the TomTom window to review and paste your own route.", function()
             if not (TomTomPaste and TomTomPaste:IsShown()) then SlashCmdList.TOMTOM_PASTE("") end
             if TomTomPaste and TomTomPaste:IsShown() then
                 if AO.PauseRoute then AO.PauseRoute() end
@@ -667,18 +917,27 @@ if AO.family == "forever" then
             end
             return "Review the route in TomTom before you paste."
         end)
-        local close = button(panel, -296 - extra - guideSpace, "Close", "Hide this menu.", function() end)
+        local close = button(panel, footerBtnY, "Close", "Hide this menu.", function() end)
         close:SetScript("OnClick", function() panel:Hide() end)
-        local launcher
+        local launcher, launcherPip, launcherGlow
         local planRow
-        if AO.GearPanel then planRow=AO.GearPanel(panel,button,label,feedback) end
-        if AO.AchievementPanel then AO.AchievementPanel(panel,button) end
-        local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte,function() forget("Fights") end)
-        if planRow then planRow(-394-guideSpace) end
-        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,height-88,function() return launcher end) end
+        if AO.GearPanel then planRow=AO.GearPanel(panel,button,label,feedback,{topY=gearTopY,descY=descY,host=content}) end
+        -- Decorative headings for sections 2 and 3 sit after core labels 1..5.
+        addSectionHeading(content, s2Top - 6, "Navigation & Guides")
+        if hasGear then
+            addSectionHeading(content, s3Top - 6, "Gear Review & Plans")
+            addDivider(content, descY + 6, 304)
+        end
+        if not panel.aoHasNativeTitle then
+            label(-8, "GameFontNormalLarge", "Azeroth Operator")
+        end
+        if AO.AchievementPanel then AO.AchievementPanel(panel,button,achY) end
+        local meter = AO.MeterPanel and AO.MeterPanel(panel,button,json,hexByte,function() forget("Fights") end,meterY)
+        if planRow then planRow(planRowY) end
+        if AO.RoutePanel then AO.RoutePanel(panel,button,paste,502,function() return launcher end,pasteY) end
         local play
         if meter then
-            play = button(panel, -432, "Start bags + fights",
+            play = button(panel, playY, "Start bags + fights",
                 "Start inventory refresh without wallet and record your fights locally. The first valid fight replaces earlier sessions. Remember starts both next login. Stop both also clears auto-start.", function()
                     if session and meter.active() then
                         stopInventory(true)
@@ -701,7 +960,7 @@ if AO.family == "forever" then
         end
         if AO.GearPanel and AO.QuestHelp then
             local preview
-            local help=button(panel,-150,"Quest help","Check the selected quest.",function()
+            local help=button(panel,turnInY,"Quest help","Check the selected quest.",function()
                 if AO.PauseRoute then AO.PauseRoute() end
                 return AO.QuestHelp(true,preview)
             end)
@@ -710,23 +969,23 @@ if AO.family == "forever" then
                 if GameTooltip then GameTooltip:Hide() end
             end)
             for i,b in ipairs({route,help}) do
-                b:SetSize(142,28)
+                b:SetSize(142,22)
                 b:ClearAllPoints()
-                b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,-150)
+                b:SetPoint("TOP",content,"TOP",i==1 and -74 or 74,turnInY)
             end
             help:SetScript("OnEnter",function(self)
                 if not GameTooltip then return end
                 local ok,title,text,point=pcall(AO.QuestHelp,false)
                 preview=ok and point or nil
                 GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-                GameTooltip:SetText(ok and text and title or "Quest help")
+                GameTooltip:SetText(ok and text and title or "Quest help", 1, 0.82, 0)
                 GameTooltip:AddLine(ok and (text or title) or "Quest data unavailable. Check the log.",1,1,1,true)
                 GameTooltip:Show()
             end)
         end
         local remember
         if meter then
-            remember=button(panel,-296-extra-guideSpace,"Remember",
+            remember=button(panel,footerBtnY,"Remember",
                 "Remember active features for this character. On login or reload, inventory refresh replaces the last export without wallet. The first new fight replaces earlier sessions. Click again to forget without stopping.",function()
                     if preference() then
                         AzerothOperatorAutoStart=nil
@@ -737,9 +996,9 @@ if AO.family == "forever" then
                     return "Auto-start saved for this character. Click Auto to forget."
                 end)
             for i,b in ipairs({remember,close}) do
-                b:SetSize(142,28)
+                b:SetSize(142,22)
                 b:ClearAllPoints()
-                b:SetPoint("TOP",panel,"TOP",i==1 and -74 or 74,-296-extra-guideSpace)
+                b:SetPoint("TOP",content,"TOP",i==1 and -74 or 74,footerBtnY)
             end
             -- SavedVariables are available by world entry. Run only once per UI load.
             local pending
@@ -775,27 +1034,118 @@ if AO.family == "forever" then
             else panel:RegisterEvent("PLAYER_ENTERING_WORLD") end
         end
         local tint = {Off="ffaaaaaa", On="ff80ff60", Pending="ffffd100", Incomplete="ffff6060"}
+        local pipColor = {On={0.32,0.92,0.34}, Pending={1.0,0.82,0.12}, Incomplete={0.96,0.30,0.28}}
         redraw = function()
             local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
-            local shops=shopVisits and ("   Shops: "..#shopVisits) or ""
-            status:SetText("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. shops .. "\nLast capture: " .. (lastCapture or "None this session"))
+            local shops=shopVisits and ("  Shops: "..#shopVisits) or ""
+            status:SetText("Refresh: |c" .. tint[state] .. state .. "|r  Banks: " .. capturedBanks .. shops .. "\nLast capture: " .. (lastCapture or "None this session"))
             refreshButton:SetText(session and "Stop inventory refresh" or "Start inventory refresh")
             if play then
                 remember:SetText(preference() and "Auto: "..preference() or "Remember")
                 play:SetText(session and meter.active() and "Stop bags + fights"
                     or session and "Add fight recorder" or meter.active() and "Add inventory refresh" or "Start bags + fights")
             end
+            if launcherPip then
+                local col = pipColor[state] or (meter and meter.active() and pipColor.On)
+                if col then
+                    if type(launcherPip.SetVertexColor) == "function" then
+                        launcherPip:SetVertexColor(col[1], col[2], col[3], 1)
+                    else
+                        launcherPip:SetColorTexture(col[1], col[2], col[3], 1)
+                    end
+                    launcherPip:Show()
+                else
+                    launcherPip:Hide()
+                end
+            end
+            if launcherGlow then
+                if panel:IsShown() then launcherGlow:Show() else launcherGlow:Hide() end
+            end
             route:SetEnabled(type(AO.NextTurnIn) == "function")
             paste:SetEnabled(SLASH_TOMTOM_PASTE1 == "/ttpaste" and type(SlashCmdList.TOMTOM_PASTE) == "function")
         end
+        hookScript(panel, "OnShow", function() if launcherGlow then launcherGlow:Show() end end)
+        hookScript(panel, "OnHide", function() if launcherGlow then launcherGlow:Hide() end end)
         updatePanel()
-        launcher = button(UIParent, -175, "Azeroth", "Click to open your companion. Drag to move.", function()
-            if panel:IsShown() then panel:Hide() else panel:Show() end
-        end)
-        launcher:SetSize(112, 27)
-        launcher:ClearAllPoints()
+        -- Native Blizzard minimap-style circular medallion launcher (exact TrackingBorder geometry).
+        launcher = CreateFrame("Button", "AzerothOperatorLauncher", UIParent)
+        launcher:SetSize(32, 32)
         launcher:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -38, -186)
+        launcher:SetFrameStrata("MEDIUM")
+        launcher:SetText("Azeroth")
+        local lText = launcher:GetFontString()
+        if lText and type(lText.Hide) == "function" then lText:Hide() end
+        local lBg = launcher:CreateTexture(nil, "BACKGROUND")
+        lBg:SetSize(25, 25)
+        lBg:SetPoint("TOPLEFT", launcher, "TOPLEFT", 2, -4)
+        lBg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        local lIcon = launcher:CreateTexture(nil, "ARTWORK")
+        lIcon:SetSize(20, 20)
+        lIcon:SetPoint("TOPLEFT", launcher, "TOPLEFT", 6, -5)
+        lIcon:SetTexture("Interface\\Icons\\INV_Misc_Orb_01")
+        lIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if type(launcher.CreateMaskTexture) == "function" and type(lIcon.AddMaskTexture) == "function" then
+            local lMask = launcher:CreateMaskTexture()
+            lMask:SetAllPoints(lIcon)
+            lMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            lIcon:AddMaskTexture(lMask)
+        end
+        local lBorder = launcher:CreateTexture(nil, "OVERLAY", nil, 1)
+        lBorder:SetSize(54, 54)
+        lBorder:SetPoint("TOPLEFT", launcher, "TOPLEFT", 0, 0)
+        lBorder:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        launcherGlow = launcher:CreateTexture(nil, "OVERLAY", nil, 2)
+        launcherGlow:SetAllPoints()
+        launcherGlow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+        if type(launcherGlow.SetVertexColor) == "function" then launcherGlow:SetVertexColor(1, 0.85, 0.35, 0.65) end
+        if type(launcherGlow.SetBlendMode) == "function" then launcherGlow:SetBlendMode("ADD") end
+        launcherGlow:Hide()
+        launcherPip = launcher:CreateTexture(nil, "OVERLAY", nil, 3)
+        launcherPip:SetSize(9, 9)
+        launcherPip:SetPoint("BOTTOMRIGHT", launcher, "BOTTOMRIGHT", -1, 1)
+        if type(launcher.CreateMaskTexture) == "function" and type(launcherPip.AddMaskTexture) == "function" then
+            launcherPip:SetColorTexture(1, 1, 1, 1)
+            local pMask = launcher:CreateMaskTexture()
+            pMask:SetAllPoints(launcherPip)
+            pMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            launcherPip:AddMaskTexture(pMask)
+        else
+            launcherPip:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        end
+        launcherPip:Hide()
+        if type(launcher.SetHighlightTexture) == "function" then
+            launcher:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+        end
+        local function resetIcon()
+            lIcon:ClearAllPoints()
+            lIcon:SetPoint("TOPLEFT", launcher, "TOPLEFT", 6, -5)
+        end
+        launcher:SetScript("OnMouseDown", function(_, mouseButton)
+            if mouseButton and mouseButton ~= "LeftButton" then return end
+            lIcon:ClearAllPoints()
+            lIcon:SetPoint("TOPLEFT", launcher, "TOPLEFT", 7, -6)
+        end)
+        launcher:SetScript("OnMouseUp", resetIcon)
+        launcher:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText("Azeroth Operator", 1, 0.82, 0)
+            local state = not session and "Off" or session.dirty and "Pending" or session.failed and "Incomplete" or "On"
+            local extraLine = meter and meter.active() and "   Fights: On" or ""
+            GameTooltip:AddLine("Refresh: |c" .. tint[state] .. state .. "|r   Banks: " .. capturedBanks .. extraLine, 0.9, 0.88, 0.80, true)
+            GameTooltip:AddLine("Click to open your companion. Drag to move.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        launcher:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        launcher:SetScript("OnClick", function()
+            if InCombatLockdown() then notice("Available outside combat."); return end
+            if panel:IsShown() then panel:Hide() else panel:Show() end
+            updatePanel()
+        end)
         movable(launcher)
+        hookScript(launcher, "OnDragStop", resetIcon)
+        hookScript(launcher, "OnHide", resetIcon)
+        updatePanel()
     end
     pcall(function()
         if not InCombatLockdown() then return createPanel() end

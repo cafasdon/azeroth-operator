@@ -63,7 +63,7 @@ class DocConsistencyTests(unittest.TestCase):
 
     def test_live_qualification_checklist_exists_and_covers_core_checks(self):
         checklist = (ROOT / 'docs/forever-live-qualification-checklist.md').read_text(encoding='utf-8')
-        for needle in ('0.98.0-dev', '16001', 'Baganator', 'COMBAT_LOG_EVENT_UNFILTERED', 'Route book', 'payloadMark'):
+        for needle in ('0.98.3-dev', '16001', 'Baganator', 'COMBAT_LOG_EVENT_UNFILTERED', 'Route book', 'payloadMark'):
             self.assertIn(needle, checklist)
 
 

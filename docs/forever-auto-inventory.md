@@ -1,6 +1,6 @@
 # Inventory refresh in the Forever addon
 
-16 December 2026 · 0.98.0-dev · interface 16001
+17 December 2026 · 0.98.3-dev · interface 16001
 
 With **Azeroth Operator Rewards** enabled, the add-on reads the game's
 completed quest IDs outside combat. It saves positive flags alongside the
@@ -55,9 +55,7 @@ Both readings must match. The next refresh discards the old reading if the check
 From 0.97.0-dev, the Rewards side store also records a 124-bit content mark of the matching character export so desktop Sim rejects mixed saves from the same second.
 The Quest rewards button skips failed quests and points you back to the quest log.
 
-After the updated addon loads, click **Azeroth** below the minimap outside
-combat. Drag the button or panel to move it. Hover for help. No typed
-commands are necessary.
+After the updated addon loads, click the circular **Azeroth** orb medallion below the minimap outside combat (a small coloured dot shows when refresh or fight recording is active). Drag the orb or window title bar to move it, press **Escape** or click the corner **X** to close, and hover for help. Both the main companion window and **Route book** use native Blizzard portrait frames with recessed section panels. No typed commands are necessary.
 
 Choose **Start bags + fights** to start inventory refresh and the optional
 [fight recorder](forever-fight-meter.md) together. This needs **Azeroth

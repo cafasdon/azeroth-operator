@@ -1,6 +1,6 @@
 # Forever 16001 Live Qualification Checklist (15 Minutes)
 
-Target build: **AzerothOperator `0.98.0-dev`** (interface `16001`), with side stores **AzerothOperatorMeter** (`0.61.0-dev`) and **AzerothOperatorRewards** (`0.69.0-dev`).
+Target build: **AzerothOperator `0.98.3-dev`** (interface `16001`), with side stores **AzerothOperatorMeter** (`0.61.0-dev`) and **AzerothOperatorRewards** (`0.69.0-dev`).
 Run this checklist in a normal interactive Forever session. Do not use any automated input or scripted client calls.
 
 ## 1. Install and Clean Login (2 min)
@@ -8,7 +8,7 @@ Run this checklist in a normal interactive Forever session. Do not use any autom
 - [ ] Run `.venv/Scripts/python.exe -B -m tools.verify_installed_addon --client "<Forever client>" --manifest "<manifest.json>"` and confirm `4/4` files match the release manifest.
 - [ ] Run `.venv/Scripts/python.exe -B -m deploy.install_meter --client "<Forever client>" --verify` and `.venv/Scripts/python.exe -B -m deploy.install_meter --client "<Forever client>" --rewards --verify` and confirm both side stores match.
 - [ ] Log in on a Forever character with `AzerothOperator`, `AzerothOperatorMeter`, `AzerothOperatorRewards`, `TomTom`, `Questie`, and `Baganator` (if used) enabled.
-- [ ] Confirm **zero Lua errors** on login and that the **Azeroth** button appears below the minimap.
+- [ ] Confirm **zero Lua errors** on login and that the circular **Azeroth** orb medallion appears below the minimap, opens the native Blizzard portrait frame cleanly, and closes with **Escape** or the top-right **X**.
 
 ## 2. Capture, Bank and Side Stores (3 min)
 

@@ -363,46 +363,113 @@ local function point(row,index,count,radius,clearRadius)
 end
 
 local function openBook(panel,button,height,launcher)
-    local book=CreateFrame("Frame",nil,panel)
-    book:SetSize(318,height)
-    book:SetPoint("TOP",0,-79)
-    book:SetFrameStrata("FULLSCREEN_DIALOG")
-    book:EnableMouse(true)
-    local border=book:CreateTexture(nil,"BACKGROUND")
-    border:SetAllPoints()
-    border:SetColorTexture(0.83,0.63,0.32,1)
-    local plate=book:CreateTexture(nil,"BORDER")
-    plate:SetSize(314,height-4)
-    plate:SetPoint("CENTER")
-    plate:SetColorTexture(0.10,0.07,0.05,1)
-    local leather=book:CreateTexture(nil,"ARTWORK")
-    leather:SetSize(314,height-4)
-    leather:SetPoint("CENTER")
-    leather:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
+    local ui=AO.NativeUI
+    local width=344
+    height=math.max(502,height or 502)
+    local book,content
+    local function placeBeside()
+        if book.aoUserDragged then return end
+        book:ClearAllPoints()
+        local right=type(panel.GetRight)=="function" and panel:GetRight()
+        local screenW=UIParent and type(UIParent.GetWidth)=="function" and UIParent:GetWidth()
+        if right and screenW and right+width+12>screenW then
+            book:SetPoint("TOPRIGHT",panel,"TOPLEFT",-8,0)
+        else
+            book:SetPoint("TOPLEFT",panel,"TOPRIGHT",8,0)
+        end
+    end
+    if ui and ui.window then
+        book,content=ui.window("AzerothOperatorRouteBook",UIParent or panel,width,height,
+            "Route book","Interface\\Icons\\INV_Misc_Book_11",
+            "IG_ABILITY_OPEN","IG_ABILITY_CLOSE")
+        placeBeside()
+        ui.hook(book,"OnDragStart",function() if book.aoMoving then book.aoUserDragged=true end end)
+        if book.aoDragBar then ui.hook(book.aoDragBar,"OnDragStart",function() if book.aoMoving then book.aoUserDragged=true end end) end
+        ui.inset(book,-66,82)
+        ui.inset(book,-154,156)
+        ui.inset(book,-316,118)
+    else
+        book=CreateFrame("Frame","AzerothOperatorRouteBook",UIParent or panel)
+        book:SetSize(width,height)
+        book:SetPoint("TOP",panel,"TOP",0,-79)
+        book:SetFrameStrata("DIALOG")
+        book:EnableMouse(true)
+        local leather=book:CreateTexture(nil,"BACKGROUND")
+        leather:SetAllPoints()
+        leather:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
+        content=book
+    end
     local function line(y,font,text)
-        local label=book:CreateFontString(nil,"OVERLAY",font)
-        label:SetPoint("TOP",0,y)
-        label:SetWidth(290)
+        local label=content:CreateFontString(nil,"OVERLAY",font)
+        label:SetPoint("TOP",content,"TOP",0,y)
+        label:SetWidth(300)
         label:SetText(text)
         return label
     end
-    line(-10,"GameFontNormalLarge","Route book")
-    line(-36,"GameFontHighlightSmall","Paste a route, checklist or talent path.")
-    local input=CreateFrame("EditBox",nil,book,"InputBoxTemplate")
-    input:SetSize(277,24)
-    input:SetPoint("TOP",3,-54)
+    -- Preserve label order (n+1..n+9) for route tests while using Blizzard native headings.
+    if ui and ui.heading then
+        ui.heading(content,-72,"Import Route")
+    else
+        line(-10,"GameFontNormalLarge","Route book")
+    end
+    local subtitle=content:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    if book.aoHasNativeTitle then
+        subtitle:SetPoint("TOPLEFT",content,"TOPLEFT",64,-34)
+        subtitle:SetWidth(264)
+    else
+        subtitle:SetPoint("TOPLEFT",content,"TOPLEFT",18,-34)
+        subtitle:SetWidth(308)
+    end
+    if type(subtitle.SetJustifyH)=="function" then subtitle:SetJustifyH("LEFT") end
+    subtitle:SetText("Paste a route, checklist or talent path.")
+    local input=CreateFrame("EditBox",nil,content,"InputBoxTemplate")
+    input:SetSize(284,20)
+    input:SetPoint("TOP",content,"TOP",3,-91)
     input:SetAutoFocus(false)
     input:SetMaxLetters(8193)
     input:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    local title=line(-122,"GameFontNormal","")
-    local coords=line(-178,"GameFontHighlightSmall","")
-    local feedback=line(-272,"GameFontHighlightSmall","")
-    local heading=line(-310,"GameFontNormal","Coming up")
-    local upcoming=line(-334,"GameFontHighlightSmall","")
-    local state=line(78-height,"GameFontHighlightSmall","")
+    local title=line(-178,"GameFontNormal","")
+    local coords=line(-204,"GameFontHighlightSmall","")
+    local feedback=line(-274,"GameFontNormalSmall","")
+    local heading=line(-322,"GameFontNormal","Coming up")
+    if ui and ui.divider then ui.divider(content,-337,304) end
+    local upcoming=line(-344,"GameFontHighlightSmall","")
+    local state=line(-440,"GameFontHighlightSmall","")
     local anchor=type(launcher)=="function" and launcher() or launcher
-    local progress=anchor:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    progress:SetPoint("TOP",anchor,"BOTTOM",0,-2)
+    local pill=ui and ui.tooltipPill and ui.tooltipPill(anchor)
+    local progressHost=pill or anchor
+    local progress=progressHost:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    if pill then
+        progress:SetPoint("CENTER",pill,"CENTER",0,0)
+        progress:SetWidth(156)
+    else
+        progress:SetPoint("TOP",anchor,"BOTTOM",0,-4)
+    end
+    local function setProgress(text)
+        progress:SetText(text)
+        if not pill then return end
+        if text and text~="" then
+            -- Show before measuring so live WoW computes laid-out wrapped FontString height.
+            pill:Show()
+            local sw=type(progress.GetStringWidth)=="function" and progress:GetStringWidth() or 110
+            local sh=type(progress.GetStringHeight)=="function" and progress:GetStringHeight() or 14
+            pill:SetSize(math.max(88,math.min(176,math.ceil(sw)+18)),math.max(22,math.ceil(sh)+10))
+        else
+            pill:Hide()
+        end
+    end
+    if ui and ui.heading then ui.heading(content,-160,"Active Stop") end
+    if ui and ui.window and not book.aoHasNativeTitle then
+        line(-8,"GameFontNormalLarge","Route book")
+    end
+    if ui and ui.hook then
+        ui.hook(book,"OnHide",function() input:ClearFocus() end)
+        ui.hook(book,"OnShow",placeBeside)
+    end
+    local function bookVisible()
+        if type(book.IsVisible)=="function" then return book:IsVisible() end
+        return book:IsShown()
+    end
     local rows,index,back,nextStop,send,follow
     local following,turned,watching=false,{},false
     local counts,more,page,shopIndex,shopOpen
@@ -441,7 +508,7 @@ local function openBook(panel,button,height,launcher)
                 local ok,name=pcall(itemName,first.id)
                 hint="\n"..(first.count-(counts[first.id] or 0)).." x "..(ok and name or "#"..first.id)
             end
-            progress:SetText(following and ("Bags: "..status..hint) or "")
+            setProgress(following and ("Bags: "..status..hint) or "")
         end
         local pages=math.max(1,math.ceil(#missing/3))
         if not page or page>pages then page=1 end
@@ -463,7 +530,7 @@ local function openBook(panel,button,height,launcher)
     local plan
     local function showPath()
         local ok,done,level=pcall(AO.ReadTalentPath,plan)
-        progress:SetText("")
+        setProgress("")
         more:Hide()
         state:SetText("Guidance only. Spend points in Talents. Check after each change.")
         if not ok or not done then
@@ -472,7 +539,7 @@ local function openBook(panel,button,height,launcher)
             feedback:SetText(ok and level or "Full ranks unavailable. Check again.")
             heading:SetText("")
             upcoming:SetText("")
-            if following then progress:SetText("Talents: check path") end
+            if following then setProgress("Talents: check path") end
             return
         end
         local step=plan.steps[done+1]
@@ -489,7 +556,7 @@ local function openBook(panel,button,height,launcher)
         end
         upcoming:SetText(table.concat(lines,"\n"))
         if following then
-            progress:SetText(node and ("Level "..math.max(step.level,level).."\n"..node.name.." "..step.rank) or "Talent path complete")
+            setProgress(node and ("Level "..math.max(step.level,level).."\n"..node.name.." "..step.rank) or "Talent path complete")
         end
     end
     local function nextSpot()
@@ -507,6 +574,17 @@ local function openBook(panel,button,height,launcher)
         for _,marker in ipairs(markers) do marker:Hide() end
         pinLibrary=nil
     end
+    local function stylePin(marker,active)
+        local r,g,b=active and 0.78 or 0.12,active and 0.16 or 0.10,active and 0.12 or 0.08
+        if type(marker.plate.SetVertexColor)=="function" then
+            marker.plate:SetVertexColor(r,g,b,0.96)
+        else
+            marker.plate:SetColorTexture(r,g,b,0.96)
+        end
+        if marker.ring and type(marker.ring.SetVertexColor)=="function" then
+            marker.ring:SetVertexColor(active and 1 or 0.80,active and 0.86 or 0.68,active and 0.36 or 0.48,1)
+        end
+    end
     local function drawRoute()
         local pins=LibStub and LibStub("HereBeDragons-Pins-2.0",true)
         if not pins then return 0 end
@@ -517,15 +595,30 @@ local function openBook(panel,button,height,launcher)
             if not marker then
                 marker=CreateFrame("Frame",nil,UIParent)
                 marker:Hide()
-                marker:SetSize(24,24)
+                marker:SetSize(26,26)
                 marker.plate=marker:CreateTexture(nil,"BACKGROUND")
-                marker.plate:SetAllPoints()
-                marker.number=marker:CreateFontString(nil,"OVERLAY","GameFontNormal")
+                marker.plate:SetSize(22,22)
+                marker.plate:SetPoint("CENTER")
+                if type(marker.CreateMaskTexture)=="function" and type(marker.plate.AddMaskTexture)=="function" then
+                    marker.plate:SetColorTexture(1,1,1,1)
+                    local mMask=marker:CreateMaskTexture()
+                    mMask:SetAllPoints(marker.plate)
+                    mMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+                    marker.plate:AddMaskTexture(mMask)
+                else
+                    marker.plate:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+                end
+                marker.ring=marker:CreateTexture(nil,"OVERLAY")
+                marker.ring:SetSize(31,31)
+                marker.ring:SetPoint("CENTER",marker.plate,"CENTER")
+                marker.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+                marker.ring:SetTexCoord(0,0.6,0,0.6)
+                marker.number=marker:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
                 marker.number:SetPoint("CENTER")
                 marker.number:SetText(tostring(i))
                 markers[i]=marker
             end
-            marker.plate:SetColorTexture(i==index and 0.65 or 0.08,0.08,0.05,0.95)
+            stylePin(marker,i==index)
             if pins:AddWorldMapIconMap(markers,marker,row.map,row.x,row.y,3)~=false then placed=placed+1 end
         end
         return placed
@@ -560,13 +653,13 @@ local function openBook(panel,button,height,launcher)
         nextStop:SetEnabled(row~=nil and index<#rows)
         if pinLibrary then
             for i,marker in ipairs(markers) do
-                marker.plate:SetColorTexture(i==index and 0.65 or 0.08,0.08,0.05,0.95)
+                stylePin(marker,i==index)
             end
         end
         mapButton:SetEnabled(row~=nil and not row.checklist)
         send:SetEnabled(row~=nil or plan~=nil)
         send:SetText(plan and "Check" or row and row.checklist and "Shop list" or "Point")
-        progress:SetText(following and rows and ("Route %d/%d"):format(index,#rows) or "")
+        setProgress(following and rows and ("Route %d/%d"):format(index,#rows) or "")
         follow:SetEnabled(watching or (row~=nil and not row.checks))
         follow:SetText(following and "Pause" or (plan or row and row.checklist) and "Watch" or "Follow")
         if plan then showPath();return end
@@ -753,13 +846,13 @@ local function openBook(panel,button,height,launcher)
         if not watching then return end
         closeShop()
         if plan then
-            if following or book:IsShown() then showPath() end
+            if following or bookVisible() then showPath() end
             return
         end
         if event=="QUEST_TURNED_IN" and (not issecretvalue or not issecretvalue(id)) and type(id)=="number" then
             turned[id]=true
         end
-        if not following and rows[1].stock and book:IsShown() and not InCombatLockdown() then
+        if not following and rows[1].stock and bookVisible() and not InCombatLockdown() then
             scan()
             showStock(rows[index])
         end
@@ -776,12 +869,12 @@ local function openBook(panel,button,height,launcher)
     end
     local function half(x,y,name,hint,action)
         local b=button(book,y,name,hint,action)
-        b:SetSize(142,28)
+        b:SetSize(142,22)
         b:ClearAllPoints()
-        b:SetPoint("TOP",x,y)
+        b:SetPoint("TOP",content,"TOP",x,y)
         return b
     end
-    half(-74,-86,"Load","Preview the stops in order. No pin is sent.",function()
+    half(-74,-118,"Load","Preview the stops in order. No pin is sent.",function()
         input:ClearFocus()
         reset()
         rows,index=AO.ParseRouteBook(input:GetText()),1
@@ -818,32 +911,32 @@ local function openBook(panel,button,height,launcher)
             watching and "Follow quest progress or use Point for one stop." or
             rows and "Use Point to select this stop in TomTom." or "Invalid route. Copy the entire route code again.")
     end)
-    half(74,-86,"Clear","Forget the route. Existing TomTom pins stay on the map.",function()
+    half(74,-118,"Clear","Forget the route. Existing TomTom pins stay on the map.",function()
         input:ClearFocus()
         input:SetText("")
         rows=nil
         preview("Route cleared.")
     end)
-    back=half(-74,-200,"Back","Preview the previous stop without changing TomTom.",function()
+    back=half(-74,-222,"Back","Preview the previous stop without changing TomTom.",function()
         following=false
         index,page=index-1,1
         scan()
         preview("Preview only. Click Point for directions.")
     end)
-    nextStop=half(74,-200,"Next","Preview the next stop without changing TomTom.",function()
+    nextStop=half(74,-222,"Next","Preview the next stop without changing TomTom.",function()
         following=false
         index,page=index+1,1
         scan()
         preview("Preview only. Click Point for directions.")
     end)
-    send=half(-74,-234,"Point","Send this stop to TomTom. No movement.",function()
+    send=half(-74,-248,"Point","Send this stop to TomTom. No movement.",function()
         if plan then showPath() elseif rows[index].checklist then showShop() else dispatch() end
     end)
     send:SetScript("OnEnter",function()
         if rows and rows[index].checklist then showShop();return end
         if GameTooltip then
             GameTooltip:SetOwner(send,"ANCHOR_RIGHT")
-            GameTooltip:SetText(plan and "Check" or "Point")
+            GameTooltip:SetText(plan and "Check" or "Point",1,0.82,0)
             GameTooltip:AddLine(plan and "Compare your current ranks with the planned path." or "Send this stop to TomTom. No movement.",1,1,1,true)
             GameTooltip:Show()
         end
@@ -852,9 +945,9 @@ local function openBook(panel,button,height,launcher)
         closeShop()
         if GameTooltip then GameTooltip:Hide() end
     end)
-    local close=half(-74,44-height,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
+    local close=half(-74,-470,"Close","Return to Azeroth. Keep the route until reload or logout.",function() end)
     close:SetScript("OnClick",function() input:ClearFocus(); book:Hide() end)
-    follow=half(74,-234,"Follow","Plain routes advance within 8 yards. Other routes follow quest or bag updates. Works with the book closed. No movement.",function()
+    follow=half(74,-248,"Follow","Plain routes advance within 8 yards. Other routes follow quest or bag updates. Works with the book closed. No movement.",function()
         following=not following
         if plan then preview("");return end
         if following and not rows[1].checks then followArrival()
@@ -871,27 +964,32 @@ local function openBook(panel,button,height,launcher)
         page=page+1
         showStock(rows[index])
     end)
-    mapButton=half(74,44-height,"Map","Open the game map at this stop. Show numbered route pins with TomTom or HereBeDragons. Clear removes the numbers.",showMap)
-    book:SetScript("OnShow",function()
+    mapButton=half(74,-470,"Map","Open the game map at this stop. Show numbered route pins with TomTom or HereBeDragons. Clear removes the numbers.",showMap)
+    local function onBookShow()
         if plan then showPath() elseif rows and rows[1].stock then scan(); showStock(rows[index]) end
-    end)
+    end
+    if ui and ui.hook then ui.hook(book,"OnShow",onBookShow) else book:SetScript("OnShow",onBookShow) end
     input:SetScript("OnTextChanged",function()
         reset()
         preview("Load to preview this route.")
     end)
+    if ui and ui.placeholder then ui.placeholder(input,"Paste route, checklist or talent path...") end
     preview("Routes last until reload or logout.")
     return book
 end
 
-function AO.RoutePanel(panel,button,paste,height,launcher)
+function AO.RoutePanel(panel,button,paste,height,launcher,y)
     local book
-    local launch=button(panel,-184,"Route book","Paste a desktop route, bag checklist or talent path.",function()
+    local rowY=y or -184
+    local host=panel and panel.aoContent or panel
+    local btnH=y and 22 or 28
+    local launch=button(panel,rowY,"Route book","Paste a desktop route, bag checklist or talent path.",function()
         book=book or openBook(panel,button,height,launcher)
         book:Show()
     end)
     for i,b in ipairs({paste,launch}) do
-        b:SetSize(142,28)
+        b:SetSize(142,btnH)
         b:ClearAllPoints()
-        b:SetPoint("TOP",i==1 and -74 or 74,-184)
+        b:SetPoint("TOP",host,"TOP",i==1 and -74 or 74,rowY)
     end
 end

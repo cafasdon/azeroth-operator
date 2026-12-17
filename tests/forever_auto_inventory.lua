@@ -42,57 +42,143 @@ local function tick() assert(#timers==1); table.remove(timers,1)() end
 for _,file in ipairs({"Adapter.lua","Collectors.lua"}) do
     assert(loadfile(file))("AzerothOperator", AO)
 end
-local buttons, labels, plates = {}, {}, {}
+local buttons, labels, plates, insets, sounds = {}, {}, {}, {}, {}
+UISpecialFrames = {}
+BackdropTemplateMixin = {}
+SOUNDKIT = {
+    IG_CHARACTER_INFO_OPEN = 839,
+    IG_CHARACTER_INFO_CLOSE = 840,
+    IG_ABILITY_OPEN = 836,
+    IG_ABILITY_CLOSE = 837,
+    IG_MAINMENU_OPTION_CHECKBOX_ON = 856,
+}
+function PlaySound(id) sounds[#sounds+1] = id end
 local rejectedEvent
 local function noop() end
 local function widget()
-    local frame={scripts={},enabled=true,shown=true}
+    local frame={scripts={},enabled=true,shown=true,level=1}
     for _,method in ipairs({"SetSize","SetPoint","SetFrameStrata","SetAllPoints","SetColorTexture","SetMovable",
         "SetClampedToScreen","EnableMouse","RegisterForDrag","SetWidth","SetOwner","ClearAllPoints",
-        "SetAlpha","SetTexCoord"}) do
+        "SetAlpha","SetTexCoord","SetJustifyH","SetBlendMode","AddMaskTexture","SetBackdropColor",
+        "SetBackdropBorderColor"}) do
         frame[method]=noop
     end
     function frame:SetScript(kind, fn) self.scripts[kind]=fn end
+    function frame:GetScript(kind) return self.scripts[kind] end
+    function frame:HookScript(kind, fn)
+        local prev = self.scripts[kind]
+        self.scripts[kind] = function(...)
+            if prev then prev(...) end
+            fn(...)
+        end
+    end
     function frame:RegisterEvent(event)
         if event==rejectedEvent then return false end
         events[event]=self.scripts.OnEvent
     end
     function frame:UnregisterAllEvents() events={} end
     function frame:SetSize(w,h) self.w,self.h=w,h end
-    function frame:SetPoint(_,_,_,x,y) self.x,self.y=x,y end
+    function frame:GetWidth() return self.w or 0 end
+    function frame:SetHeight(h) self.h=h end
+    function frame:SetFrameStrata(s) self.strata=s end
+    function frame:SetClampedToScreen(v) self.clamped=v end
+    function frame:SetToplevel(v) self.toplevel=v end
+    function frame:GetFrameLevel() return self.level end
+    function frame:SetFrameLevel(n) self.level=n end
+    function frame:SetHighlightTexture(tex, mode) self.highlight, self.highlightMode = tex, mode end
+    function frame:SetBackdrop(cfg) self.backdrop = cfg end
+    function frame:SetVertexColor(r,g,b,a) self.red,self.green,self.blue,self.alpha=r,g,b,a end
+    function frame:GetStringWidth()
+        if self.ownerFrame and not self.ownerFrame.shown then return 0 end
+        return #(self.text or "") * 6
+    end
+    function frame:GetStringHeight()
+        if self.ownerFrame and not self.ownerFrame.shown then return 0 end
+        return (self.text and self.text:find("\n",1,true)) and 28 or 14
+    end
+    function frame:CreateMaskTexture()
+        local m = widget()
+        self.masks = self.masks or {}
+        self.masks[#self.masks+1] = m
+        return m
+    end
+    function frame:SetPoint(pt,rel,relPt,x,y)
+        self.point,self.rel,self.relPt=pt,rel,relPt
+        if type(rel)=="number" then self.x,self.y=rel,relPt else self.x,self.y=x,y end
+    end
     function frame:GetFontString()
         self.caption=self.caption or widget()
         return self.caption
     end
     function frame:SetTexture(path) self.texture=path end
-    function frame:CreateTexture(_,layer)
+    function frame:CreateTexture(_,layer,_,sub)
         local texture=widget()
         self[layer]=texture
+        if layer=="OVERLAY" and sub==1 then self.OVERLAY_BORDER=texture end
+        if layer=="OVERLAY" and sub==2 then self.OVERLAY_GLOW=texture end
+        if layer=="OVERLAY" and sub==3 then self.OVERLAY_PIP=texture end
         if layer=="BORDER" then plates[#plates+1]=texture end
         return texture
     end
-    function frame:CreateFontString() local f=widget(); labels[#labels+1]=f; return f end
+    function frame:CreateFontString() local f=widget(); f.ownerFrame=self; labels[#labels+1]=f; return f end
     function frame:SetText(value)
         self.text=value
         if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
     end
     function frame:GetText() return self.text or "" end
-    frame.ClearFocus,frame.SetAutoFocus,frame.SetMaxLetters=noop,noop,noop
+    function frame:HasFocus() return self.focused == true end
+    function frame:SetFocus()
+        self.focused = true
+        if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+    end
+    function frame:ClearFocus()
+        self.focused = false
+        if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+    end
+    frame.SetAutoFocus,frame.SetMaxLetters=noop,noop
     function frame:SetEnabled(value) self.enabled=value end
     function frame:AddLine(value) self.hint=value end
     function frame:StartMoving() self.moving=true end
     function frame:StopMovingOrSizing() self.moving=false end
-    function frame:Show() self.shown=true end
-    function frame:Hide() self.shown=false end
+    function frame:Show()
+        local was=self.shown
+        self.shown=true
+        if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    function frame:Hide()
+        local was=self.shown
+        self.shown=false
+        if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+    end
     function frame:IsShown() return self.shown end
+    function frame:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
     function frame:click() assert(self.enabled); self.scripts.OnClick(self) end
     return frame
 end
 UIParent,GameTooltip=widget(),widget()
-local panel,planInput
-function CreateFrame(kind,_,parent)
+UIParent:SetSize(1920,1080)
+local panel,planInput,lastBook,lastPill
+function CreateFrame(kind,name,parent,template)
     local f=widget()
-    if kind=="Button" then buttons[#buttons+1]=f elseif kind=="EditBox" then planInput=f elseif parent==UIParent then panel=f end
+    f.name,f.parent,f.template=name,parent,template
+    if template=="PortraitFrameTemplate" then
+        f.Bg=widget()
+        f.PortraitContainer={portrait=widget(),CreateMaskTexture=f.CreateMaskTexture}
+        f.CloseButton=widget()
+        f.CloseButton.level=510
+        function f:SetTitle(t) self.nativeTitle=t end
+        function f:SetPortraitToAsset(p) self.portraitAsset=p end
+    elseif template=="InsetFrameTemplate" then
+        f.Bg=widget()
+        f.NineSlice=widget()
+        insets[#insets+1]=f
+    elseif template=="BackdropTemplate" then
+        lastPill=f
+    end
+    if name=="AzerothOperatorRouteBook" then lastBook=f end
+    if kind=="Button" then buttons[#buttons+1]=f
+    elseif kind=="EditBox" then planInput=f
+    elseif name=="AzerothOperatorPanel" or (parent==UIParent and not name and not panel) then panel=f end
     return f
 end
 local realNextTurnIn=AO.NextTurnIn
@@ -112,7 +198,8 @@ if not combat then
     assert(loadfile("Core.lua"))("AzerothOperator",brokenAO)
     assert(orphan==0)
     CreateFrame,SlashCmdList=origCF,origSlash
-    buttons,labels,plates,events={},{},{},{}
+    buttons,labels,plates,insets,events,sounds={},{},{},{},{},{}
+    UISpecialFrames={}
 end
 assert(loadfile("Core.lua"))("AzerothOperator", AO)
 if combat then
@@ -136,24 +223,67 @@ local remember=assert(buttons[20])
 assert(remember.text=="Remember" and not AzerothOperatorAutoStart)
 assert(#timers==0 and not next(events))
 assert(launcher and launcher.text=="Azeroth" and not panel.shown and not paste.enabled and not route.enabled)
-assert(panel.BACKGROUND.texture=="Interface\\DialogFrame\\UI-DialogBox-Background")
+-- Native Blizzard PortraitFrameTemplate, InsetFrameTemplate and circular minimap medallion checks.
+assert(panel.template=="PortraitFrameTemplate" and panel.name=="AzerothOperatorPanel" and panel.strata=="DIALOG")
+assert(panel.nativeTitle=="Azeroth Operator" and panel.portraitAsset=="Interface\\Icons\\INV_Misc_Orb_01")
+assert(panel.toplevel==true and #UISpecialFrames==1 and UISpecialFrames[1]=="AzerothOperatorPanel")
+assert(#insets==3 and panel.aoContent and panel.aoContent.level>insets[1].level)
+assert(panel.aoDragBar and panel.aoDragBar.level>panel.aoContent.level and panel.CloseButton.level>panel.aoDragBar.level)
+-- Ensure Gear Review description and feedback have >= 58px vertical separation and fit inside Inset 3.
+assert(labels[5].y - labels[3].y >= 58, "description/feedback overlap risk")
+assert(launcher.w==32 and launcher.h==32 and launcher.caption and not launcher.caption.shown)
+assert(launcher.BACKGROUND.texture=="Interface\\Minimap\\UI-Minimap-Background")
+assert(launcher.ARTWORK.texture=="Interface\\Icons\\INV_Misc_Orb_01" and launcher.ARTWORK.w==20)
+assert(launcher.OVERLAY_BORDER.texture=="Interface\\Minimap\\MiniMap-TrackingBorder" and launcher.OVERLAY_BORDER.w==54)
+assert(launcher.OVERLAY_GLOW.texture=="Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+assert(launcher.highlight=="Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight" and launcher.highlightMode=="ADD")
+assert(not launcher.OVERLAY_GLOW.shown and not launcher.OVERLAY_PIP.shown)
+-- Right-click does not nudge; left-click nudges and drag-stop restores icon cleanly.
+launcher.scripts.OnMouseDown(launcher, "RightButton"); assert(launcher.ARTWORK.x==6 and launcher.ARTWORK.y==-5)
+launcher.scripts.OnMouseDown(launcher, "LeftButton"); assert(launcher.ARTWORK.x==7 and launcher.ARTWORK.y==-6)
+launcher.scripts.OnDragStart(launcher); assert(launcher.moving)
+launcher.scripts.OnDragStop(launcher); assert(not launcher.moving and launcher.ARTWORK.x==6 and launcher.ARTWORK.y==-5)
+-- Drag bar moves panel and OnHide stops movement cleanly.
+panel:Show()
+panel.aoDragBar.scripts.OnDragStart(panel.aoDragBar); assert(panel.moving)
+panel.CloseButton:click(); assert(not panel.shown and not panel.moving)
+-- Placeholder stays hidden while EditBox has keyboard focus even when cleared to empty.
+local planHint = labels[#labels]
+assert(planHint.text:find("gear plan", 1, true) and planHint.shown)
+planInput:SetFocus(); assert(not planHint.shown)
+planInput:SetText("abc"); assert(not planHint.shown)
+planInput:SetText(""); assert(not planHint.shown)
+planInput:ClearFocus(); assert(planHint.shown)
 for _,b in ipairs(buttons) do
-    if b~=close then
-        assert(b.caption and b.caption.x==-5)
-        assert(b.ARTWORK and b.ARTWORK.texture:find("Interface\\Icons\\",1,true)==1,b.text)
-        assert(b.OVERLAY.texture=="Interface\\Buttons\\UI-Quickslot2")
+    if b~=close and b~=launcher then
+        assert(b.h==22, b.text)
+        assert(b.caption and b.caption.x==-6, b.text)
+        assert(b.ARTWORK and b.ARTWORK.texture:find("Interface\\Icons\\",1,true)==1, b.text)
+        assert(b.ARTWORK.w==14 and b.ARTWORK.h==14, b.text)
+        assert(b.BORDER and b.BORDER.w==16 and b.BORDER.h==16 and b.BORDER.h<b.h, b.text)
     end
 end
-assert(#plates>0)
-for _,piece in ipairs(plates) do
-    assert(piece.x>=0 and piece.y<=0 and piece.x+piece.w<=panel.w and piece.h-piece.y<=panel.h)
+-- Fallback window creation (and no-HookScript fallback) still succeeds cleanly when PortraitFrameTemplate is unavailable.
+do
+    local origCF=CreateFrame
+    function CreateFrame(kind,name,parent,template)
+        if template=="PortraitFrameTemplate" then error("template missing") end
+        local f=origCF(kind,name,parent,template)
+        f.HookScript=nil
+        return f
+    end
+    local fb=AO.NativeUI.window("AzerothFallbackTest",nil,300,200,"Fallback","Interface\\Icons\\INV_Misc_Orb_01")
+    CreateFrame=origCF
+    assert(fb and fb.BACKGROUND and fb.BACKGROUND.texture=="Interface\\DialogFrame\\UI-DialogBox-Background")
+    assert(not fb.aoHasNativeTitle and fb.w==300 and fb.h==200)
 end
 launcher.scripts.OnEnter(launcher); assert(GameTooltip.shown and GameTooltip.hint:find("Drag"))
 launcher.scripts.OnLeave(); assert(not GameTooltip.shown)
-launcher.scripts.OnDragStart(launcher); assert(launcher.moving)
-launcher.scripts.OnDragStop(launcher); assert(not launcher.moving)
-launcher:click(); assert(panel.shown and labels[2].text:find("|cffaaaaaaOff|r",1,true))
-close:click(); assert(not panel.shown)
+local soundCount=#sounds
+launcher:click(); assert(panel.shown and launcher.OVERLAY_GLOW.shown and labels[2].text:find("|cffaaaaaaOff|r",1,true))
+assert(sounds[soundCount+1]==SOUNDKIT.IG_CHARACTER_INFO_OPEN)
+close:click(); assert(not panel.shown and not launcher.OVERLAY_GLOW.shown)
+assert(sounds[#sounds]==SOUNDKIT.IG_CHARACTER_INFO_CLOSE)
 local calls,imports=0,0
 AO.NextTurnIn=function() calls=calls+1; return "Ready | guard" end
 SLASH_TOMTOM_PASTE1="/ttpaste"
@@ -170,6 +300,7 @@ toggle("status"); assert(not next(events) and not AzerothOperatorExport and read
 combat=true; toggle("on"); assert(not next(events) and reads==0)
 combat=false; refresh:click(); assert(AzerothOperatorExport,notice)
 assert(refresh.text=="Stop inventory refresh" and labels[2].text:find("|cff80ff60On|r",1,true))
+assert(launcher.OVERLAY_PIP.shown and launcher.OVERLAY_PIP.green==0.92)
 refresh.scripts.OnEnter(refresh)
 assert(GameTooltip.text=="Stop inventory refresh")
 refresh.scripts.OnLeave()
