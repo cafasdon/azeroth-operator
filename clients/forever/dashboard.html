@@ -552,7 +552,7 @@ function today(v){
  const top=leads[0],left=stops.length-done.size;
  const talentLine=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_spent)} talents spent · ${fmt(t.next_rank_options?.length)} next ranks`;
  const bagLine=!bags?'Bags not captured':`${fmt(bags.free_slots)} / ${fmt(bags.total_slots)} bag slots free`;
- return `<section class="hero">${hills}${compass}<div><div class="label mint">${s&&typeof verbBadge==='function'?verbBadge('turnin')+' ':''}Next stop · ${left} remaining</div>
+ return `${typeof referenceHealthBanner==='function'?referenceHealthBanner():''}<section class="hero">${hills}${compass}<div><div class="label mint">${s&&typeof verbBadge==='function'?verbBadge('turnin')+' ':''}Next stop · ${left} remaining</div>
  <h2>${s?esc(s.label):stops.length?'Route checked off':'Review your quest log'}</h2>
  <p>${s?esc(s.zone)+' · '+fmt(s.x_percent)+', '+fmt(s.y_percent)+'<br>'+s.quests.map(q=>esc(q.title)).join(' · '):stops.length?'All listed stops checked off. Confirm turn-ins in game.':nice(R.status)}</p>
  ${btn('Open route →','tab2','go')} ${s?btn('Copy pin','copy'+index):''}<div id="message" role="status"></div></div></section>
@@ -566,6 +566,7 @@ function today(v){
  ${quickOutfitCard()}
  ${questWatch()}
  ${typeof todayStatusCard==='function'?todayStatusCard():''}
+ ${typeof flightSuggestionCard==='function'?flightSuggestionCard(data.route?.flightSuggestion||data.trip?.flightSuggestion,data.route?.flightSuggestion?'copyFlightRoute':'copyFlightTrip'):''}
  <section class="tools">${trackedIds.length?btn('Tracked items · '+targetSummary(),'watchOpen','go'):''}${btn(R.status==='no_quest_observation'?'Quest log unavailable':"Quest help · "+data.quests.length,"tab5")}${btn(craftOrderCount()?"Resume crafts · "+craftOrderCount():"Plan crafts · "+(data.crafts?.recipes?.length||0),"tab6")}${btn("Find an item","findItem")}${btn("Achievements","showGoals")}</section>
  <section><div class="pair"><h3>Quest turn-ins</h3><b class="sky">${R.ready_count} ready · ${stops.length} stops</b></div>
  <div class="track">${stops.map((_,i)=>`<i class="${done.has(i)?'done':''}"></i>`).join('')}</div>
@@ -739,7 +740,7 @@ function gear(v){
  <p>${c.sources.map(s=>esc(src(s))).join(' / ')}${unscored?(c.effects_unscored?' · effects or set excluded':' · equipped effect or set excluded'):''}</p>${mappedSource(c.lead)} ${targetButton(c.item_id)} ${pinButtons(c)}${recipeActions(c.item_id)}${book['i'+c.item_id]?.name===c.name?lookup('i'+c.item_id):''}`}).join('')}</details>`;
  }).join('');
  return `<section><div class="pair"><h2>Gear planner</h2>${data.ownedReview?.plans?.[preset]?.unscored?'<strong class="gold">Owned gain hidden · effect unscored</strong>':`<strong class="mint">${owned.status==='ranked'?signed(owned.gain)+' owned points':'No owned score'}</strong>`}</div>
- ${controls(v)}${ownedPanel()}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
+ ${controls(v)}${typeof roleMetricsCard==='function'?roleMetricsCard(preset):''}${ownedPanel()}<details><summary>Score weights and limits</summary><p>${Object.entries(v.weights||{}).map(([k,n])=>nice(k.replace('ITEM_MOD_','').replace('_SHORT','').replace('RESISTANCE0_NAME','ARMOUR').toLowerCase())+' × '+n).join(' · ')}</p>
  <small>Weighted observations only. Missing stats earn no points. Each slot compares against saved gear independently. Point gains are hidden when an item or equipped piece has unscored effects or set bonuses. No set, proc, training, availability or full build guarantee.</small></details></section>
  ${outfit(v)}<section id="choices"><div class="tools"><label>Slot<select id="slot">${opts([[0,'All slots'],...rows.map(r=>[r.slot,names[r.slot]])],slot)}</select></label>
  <label>Source<select id="method">${opts([['','All sources'],['drop','Drops'],['crafted','Crafting'],['quest','Quests'],['soldBy','Vendors'],['pvp','PvP'],['rep','Reputation'],['mapped','Mapped Guide leads'],['unknown','No catalogue source']],method)}</select></label>
@@ -749,7 +750,12 @@ function gear(v){
 }
 let tripIndex=0;
 const tripDone=new Set();
-function route(){return gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)}
+function route(){
+ const rFlight=data.route?.flightSuggestion,tFlight=data.trip?.flightSuggestion;
+ const sameFlight=rFlight&&tFlight&&rFlight.originHub?.npcId===tFlight.originHub?.npcId&&rFlight.destinationHub?.npcId===tFlight.destinationHub?.npcId;
+ const flightsHtml=typeof flightSuggestionCard==='function'?flightSuggestionCard(rFlight,'copyFlightRoute')+(sameFlight?'':flightSuggestionCard(tFlight,'copyFlightTrip')):'';
+ return (typeof referenceHealthBanner==='function'?referenceHealthBanner():'')+flightsHtml+gearChecklist()+targetPanel()+trailPanel(stops,done,stop,false)
+}
 const localAtlas=new Map();
 const atlasReads=new Map(),atlasWrites=new Set(),atlasNotes=new Map(),atlasCorrupt=new Set();
 function atlasStore(map,value){
@@ -5339,6 +5345,9 @@ ${f.failures?`<details><summary>Spell failures · ${f.ranks_match?'talents match
  ${recordedCasts(f)}
  ${measuredPanel(f)}
  ${spellBacktestPanel(rows)}
+ ${m?.physicalSummary&&m.physicalSummary.total_damage>0&&(m.physicalSummary.white_melee_damage>0||m.physicalSummary.ranged_damage>0)?`<article id="physicalSummary"><div class="pair"><h3>Physical breakdown · ${fmt(m.physicalSummary.fights)} ${m.physicalSummary.fights===1?'fight':'fights'}</h3>${tag(fmt(m.physicalSummary.total_dps)+' DPS')}</div>
+  <div class="pair"><span>White melee · ${fmt(100*m.physicalSummary.white_melee_share)}%</span><span>Abilities · ${fmt(100*m.physicalSummary.ability_share)}%</span><span>Ranged · ${fmt(100*m.physicalSummary.ranged_share)}%</span></div>
+  <small>${fmt(m.physicalSummary.swings)} swings · ${fmt(m.physicalSummary.glancing_hits)} glancing (${fmt(100*m.physicalSummary.glancing_rate)}%) · ${fmt(m.physicalSummary.dodge_parry_count)} dodge/parry · ${fmt(m.physicalSummary.missed_swings)} missed</small></article>`:''}
  ${historyPanel()}
  <small>Direct player events only. Includes overkill. Duration uses time in combat. Gear matches the save. Buffs, talents and targets can differ.</small></section>
  ${test?`<section><h3>How close was the estimate?</h3>
@@ -8678,6 +8687,77 @@ function todayStatusCard(){
  if(!notes.length)return '';
  return `<section id="todayStatus"><div class="pair"><h3>Character status</h3>${btn('Open Character','tab4')}</div><div class="list">${notes.map(n=>`<div>${n}</div>`).join('')}</div></section>`
 }
+const referenceWarningText={
+ world_cache_missing:'Pinned world cache is missing — route stops and Guide leads are degraded until built.',
+ world_cache_invalid_or_changed:'Pinned world cache checksum or format changed — rebuild before trusting route pins.',
+ world_cache_unreadable:'Pinned world cache could not be read.',
+ world_cache_unavailable:'Pinned world cache is unavailable.',
+ area_table_missing:'Optional QuestieDB area table is missing — zone mapping is reduced.',
+ area_table_checksum_or_format_mismatch:'Optional QuestieDB area table checksum changed — zone pins disabled.',
+ area_table_empty:'Optional QuestieDB area table is empty.',
+ area_table_unreadable:'Optional QuestieDB area table could not be read.',
+ dungeon_table_missing:'Optional QuestieDB dungeon table is missing — dungeon entrance pins are unavailable.',
+ dungeon_table_checksum_or_format_mismatch:'Optional QuestieDB dungeon table checksum changed — dungeon entrance pins disabled.',
+ dungeon_table_empty:'Optional QuestieDB dungeon table is empty.',
+ dungeon_table_unreadable:'Optional QuestieDB dungeon table could not be read.'
+};
+function referenceHealthBanner(){
+ const h=data?.referenceHealth;
+ if(!h||!Array.isArray(h.warnings)||!h.warnings.length)return '';
+ return `<section id="referenceHealth" class="warnBox" role="status"><div class="pair"><h3>Reference data warning</h3>${tag(h.warnings.length+(h.warnings.length===1?' check failed':' checks failed'))}</div>
+ <div class="list">${h.warnings.map(w=>`<div><small>${esc(Object.hasOwn(referenceWarningText,w)?referenceWarningText[w]:w)}</small></div>`).join('')}</div>
+ <small>Pinned local references only. Rebuild or verify your local QuestieDB reference files, then refresh the desk.</small></section>`
+}
+function flightSuggestionCard(flight,copyAct='copyFlightRoute'){
+ if(!flight||!flight.originHub||!flight.destinationHub)return '';
+ const o=flight.originHub,d=flight.destinationHub;
+ const contLabel=flight.continentMatch===true?'Same continent':flight.continentMatch===false?'Cross-continent':'Continent unknown';
+ const cmd=flight.mapPin?.command||'';
+ const pinBtn=cmd?btn('Copy flight master pin',copyAct):'';
+ return `<section class="flightCard" data-flight-card><div class="pair"><h3>Flight path suggestion · ${esc(flight.originZone||o.zone)} → ${esc(flight.destinationZone||d.zone)}</h3>${tag(contLabel)}</div>
+ <p><b>${esc(o.name)}</b> (${esc(o.zone)}${o.inZone?'':' · nearby hub'}) → <b>${esc(d.name)}</b> (${esc(d.zone)}${d.inZone?'':' · nearby hub'})</p>
+ ${pinBtn?`<div class="tools">${pinBtn}<span data-flight-status role="status"></span></div><input data-flight-cmd readonly hidden value="${esc(cmd)}" aria-label="Flight master TomTom command">`:''}<small>${esc(flight.label||'Advisory flight-path suggestion; verify discovered flight points in game')}</small></section>`
+}
+function roleMetricsCard(goal){
+ if(goal!=='tank'&&goal!=='healer')return '';
+ const m=data?.roleMetrics?.[goal];
+ if(!m)return '';
+ const statsHtml=goal==='tank'
+  ?`<article><div class="label">Effective health</div><div class="num mint">${fmt(m.effective_health)}</div><small>Armor + Stamina baseline</small></article>
+   <article><div class="label">Mitigation & avoidance</div><div class="num gold">${fmt(m.mitigation_pct)}% / ${fmt(m.avoidance_pct)}%</div><small>Armor mitigation / combat table</small></article>
+   <article><div class="label">TPS index</div><div class="num sky">${fmt(m.tps_index)}</div><small>Baseline Defensive threat index</small></article>`
+  :`<article><div class="label">Effective HPS index</div><div class="num mint">${fmt(m.effective_hps_index)}</div><small>Canonical 2.5s direct heal</small></article>
+   <article><div class="label">Mana pool & MP5</div><div class="num sky">${fmt(m.mana_pool)} · ${fmt(m.mp5_effective)} MP5</div><small>Direct MP5 + 30% Spirit</small></article>
+   <article><div class="label">Est. time to OOM</div><div class="num gold">${m.seconds_to_oom_index>=3600?'Sustainable':fmt(m.seconds_to_oom_index)+' s'}</div><small>Sustained cast pace index</small></article>`;
+ const assumptions=Array.isArray(m.assumptions)?m.assumptions:[];
+ return `<section id="roleMetrics"><div class="pair"><h3>${goal==='tank'?'Tank':'Healer'} role metrics · Level ${L}</h3>${tag('Saved gear estimate · unverified')}</div>
+ <div class="grid">${statsHtml}</div>
+ ${assumptions.length?`<details><summary>Model assumptions</summary><div class="list">${assumptions.map(a=>`<small>${esc(a)}</small>`).join('')}</div></details>`:''}</section>`
+}
+function collectionsPvpPanel(){
+ const cp=data?.character?.collections_pvp;
+ if(!cp)return '';
+ const {mounts,toys,pvp,battlefield_queues:bq}=cp;
+ if(!mounts?.observed&&!toys?.observed&&!pvp?.observed&&!bq?.observed)return '';
+ const parts=[];
+ if(mounts?.observed)parts.push(`${fmt(mounts.collected_count)} mounts`);
+ if(toys?.observed)parts.push(`${fmt(toys.collected_count)} toys`);
+ if(pvp?.observed)parts.push(`PvP Rank ${fmt(pvp.rank)}`);
+ if(bq?.observed)parts.push(`${fmt(bq.active_count)} active ${bq.active_count===1?'queue':'queues'}`);
+ return `<details id="collectionsPvp"><summary>Collections & PvP · ${esc(parts.join(' · '))}</summary>
+ <div class="grid">
+ ${mounts?.observed?`<article><div class="label">Mounts</div><div class="num mint">${fmt(mounts.collected_count)}${mounts.catalogue_count!=null?' <small>/ '+fmt(mounts.catalogue_count)+'</small>':''}</div>
+  <small>${fmt(mounts.usable_count)} usable · ${fmt(mounts.favorite_count)} favorites</small>
+  ${mounts.sample?.length?`<div class="list">${mounts.sample.slice(0,12).map(x=>`<div class="pair"><small>${esc(x.name)}</small>${x.favorite?tag('Fav'):x.usable?tag('Usable'):''}</div>`).join('')}</div>`:''}</article>`:''}
+ ${toys?.observed?`<article><div class="label">Toys (${esc(toys.coverage||'filtered')})</div><div class="num sky">${fmt(toys.collected_count)} <small>of ${fmt(toys.displayed_count)} shown</small></div>
+  <small>Filtered journal view only · ${fmt(toys.favorite_count)} favorites</small></article>`:''}
+ ${pvp?.observed?`<article><div class="label">PvP progression</div><div class="num gold">Rank ${fmt(pvp.rank)}${pvp.max_rank!=null?' <small>/ '+fmt(pvp.max_rank)+'</small>':''}</div>
+  <small>${[pvp.rank_points!=null?fmt(pvp.rank_points)+(pvp.next_rank_threshold!=null?' / '+fmt(pvp.next_rank_threshold)+' pts':''):'',pvp.current_week_max_rank!=null?'week cap R'+fmt(pvp.current_week_max_rank):'',pvp.reported_season_id!=null?'Season '+fmt(pvp.reported_season_id):''].filter(Boolean).join(' · ')}</small></article>`:''}
+ ${bq?.observed?`<article><div class="label">Battlefield queues</div><div class="num">${fmt(bq.active_count)} <small>active of ${fmt(bq.reported_slot_count)} slots</small></div>
+  <div class="row">${(bq.slots||[]).map(s=>tag('Slot '+s.slot+' · '+s.status)).join('')}</div>
+  <small>Passive snapshot only · no queue actions.</small></article>`:''}
+ </div></details>`
+}
 function character(){
  const t=data.talents||{};
  const talentSummary=!t.trees?'Talents unavailable':t.points_spent>=51?'All 51 points spent':`${fmt(t.points_available)} points available${t.next_point_level?' · next allocation at level '+fmt(t.next_point_level):''}`;
@@ -8688,6 +8768,7 @@ function character(){
  ${reputationPanel()}
  ${mailPanel()}
  ${equipmentAuditPanel()}
+ ${collectionsPvpPanel()}
  ${accountStockPanel()}
  ${bagReviewPanel()}
  ${companionPrefsPanel()}
@@ -8856,6 +8937,29 @@ document.addEventListener('click',e=>{
   else for(const r of siblingAddonRows())if(r.hint&&r.enabled!==false)companionPrefs.suppress_override[r.key]='force_hide';
   saveCompanionPrefs();render();
   const p=$('companionPrefs');if(p){p.open=true;p.scrollIntoView({block:'nearest'})}
+  return
+ }
+ if(act==='copyFlightRoute'||act==='copyFlightTrip'){
+  const flight=act==='copyFlightRoute'?data.route?.flightSuggestion:data.trip?.flightSuggestion;
+  const cmd=flight?.mapPin?.command;
+  if(cmd){
+   const card=e.target.closest('[data-flight-card]');
+   const st=card?.querySelector('[data-flight-status]');
+   const inp=card?.querySelector('[data-flight-cmd]');
+   if($('paste'))$('paste').value=cmd;
+   (async()=>{
+    try{
+     await navigator.clipboard.writeText(cmd);
+     if(st)st.textContent='Copied for TomTom Paste';
+     if($('message'))$('message').textContent='Copied for TomTom Paste';
+    }catch{
+     if(inp){inp.hidden=false;inp.value=cmd;inp.select()}
+     else if($('paste')){$('paste').value=cmd;$('paste').select()}
+     if(st)st.textContent='Press Ctrl+C to copy';
+     if($('message'))$('message').textContent='Press Ctrl+C to copy';
+    }
+   })();
+  }
   return
  }
  if(act==='priceOrder'){preferCost=!preferCost;render();$('prices').scrollIntoView({block:'center'});return}

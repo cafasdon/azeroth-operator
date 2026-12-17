@@ -706,6 +706,136 @@ def owned_auctions_summary(snapshot):
     }
 
 
+def collections_pvp_summary(snapshot):
+    """Build bounded, path-free read-only summary of captured mount/toy/PvP/queue sections."""
+    sections = snapshot.get('sections') or {}
+
+    def _ascii_int(k):
+        s = str(k)
+        return int(s) if s.isascii() and s.isdigit() else None
+
+    mounts_raw = sections.get('mount_collection')
+    if isinstance(mounts_raw, dict) and isinstance(mounts_raw.get('entries'), dict):
+        entries = []
+        usable_count = 0
+        favorite_count = 0
+        for key, row in mounts_raw['entries'].items():
+            if not isinstance(row, dict):
+                continue
+            name = _clean_text(row.get('name'), 256)
+            if name is None:
+                continue
+            usable = row.get('usable') is True
+            fav = row.get('favorite') is True
+            if usable:
+                usable_count += 1
+            if fav:
+                favorite_count += 1
+            entries.append({
+                'id': _ascii_int(key),
+                'name': name,
+                'usable': usable,
+                'favorite': fav,
+            })
+        entries.sort(key=lambda r: (not r['favorite'], not r['usable'], r['name'].casefold()))
+        cat_count = mounts_raw.get('catalogue_count')
+        mounts = {
+            'observed': True,
+            'catalogue_count': cat_count if type(cat_count) is int and cat_count >= 0 else None,
+            'collected_count': len(entries),
+            'usable_count': usable_count,
+            'favorite_count': favorite_count,
+            'sample': entries[:32],
+            'truncated': len(entries) > 32,
+        }
+    else:
+        mounts = {'observed': False, 'catalogue_count': None, 'collected_count': 0, 'usable_count': 0,
+                  'favorite_count': 0, 'sample': [], 'truncated': False}
+
+    toys_raw = sections.get('toy_collection_view')
+    if isinstance(toys_raw, dict) and isinstance(toys_raw.get('entries'), dict):
+        collected = []
+        favorite_count = 0
+        for key, row in toys_raw['entries'].items():
+            if not isinstance(row, dict):
+                continue
+            name = _clean_text(row.get('name'), 256)
+            if name is None:
+                continue
+            if row.get('collected') is True:
+                fav = row.get('favorite') is True
+                if fav:
+                    favorite_count += 1
+                collected.append({
+                    'id': _ascii_int(key),
+                    'name': name,
+                    'favorite': fav,
+                })
+        collected.sort(key=lambda r: (not r['favorite'], r['name'].casefold()))
+        disp = toys_raw.get('displayed_count')
+        toys = {
+            'observed': True,
+            'coverage': _clean_text(toys_raw.get('coverage'), 64) or 'filtered_journal',
+            'displayed_count': disp if type(disp) is int and disp >= 0 else len(toys_raw['entries']),
+            'collected_count': len(collected),
+            'favorite_count': favorite_count,
+            'sample': collected[:32],
+            'truncated': len(collected) > 32,
+        }
+    else:
+        toys = {'observed': False, 'coverage': None, 'displayed_count': 0, 'collected_count': 0,
+                'favorite_count': 0, 'sample': [], 'truncated': False}
+
+    pvp_raw = sections.get('player_pvp_progression')
+    if isinstance(pvp_raw, dict) and type(pvp_raw.get('rank')) is int and pvp_raw['rank'] >= 0:
+        def _opt_int(k):
+            v = pvp_raw.get(k)
+            return v if type(v) is int and v >= 0 else None
+        pvp = {
+            'observed': True,
+            'rank': _opt_int('rank'),
+            'rank_points': _opt_int('rank_points'),
+            'next_rank_threshold': _opt_int('next_rank_threshold'),
+            'max_rank': _opt_int('max_rank'),
+            'current_week_max_rank': _opt_int('current_week_max_rank'),
+            'previous_week_max_rank': _opt_int('previous_week_max_rank'),
+            'reported_season_id': _opt_int('reported_season_id'),
+        }
+    else:
+        pvp = {'observed': False}
+
+    queues_raw = sections.get('battlefield_queue_slots')
+    if isinstance(queues_raw, dict) and isinstance(queues_raw.get('entries'), dict):
+        slots = []
+        active_count = 0
+        for key in sorted(queues_raw['entries'], key=lambda k: (_ascii_int(k) is None, _ascii_int(k) or 0)):
+            row = queues_raw['entries'][key]
+            if not isinstance(row, dict):
+                continue
+            status = row.get('reported_status')
+            if status not in ('none', 'queued', 'confirm', 'active', 'locked'):
+                continue
+            if status != 'none':
+                active_count += 1
+            slots.append({'slot': _ascii_int(key), 'status': status})
+        slot_count = queues_raw.get('reported_slot_count')
+        battlefield_queues = {
+            'observed': True,
+            'reported_slot_count': slot_count if type(slot_count) is int and slot_count >= 0 else len(slots),
+            'active_count': active_count,
+            'slots': slots[:32],
+        }
+    else:
+        battlefield_queues = {'observed': False, 'reported_slot_count': 0, 'active_count': 0, 'slots': []}
+
+    return {
+        'mounts': mounts,
+        'toys': toys,
+        'pvp': pvp,
+        'battlefield_queues': battlefield_queues,
+    }
+
+
 def character_status(snapshot, *, world=None, enchant_names=None):
     """Build report['character'] from already-captured Forever snapshot sections."""
     sections = snapshot.get('sections') or {}
@@ -720,6 +850,7 @@ def character_status(snapshot, *, world=None, enchant_names=None):
         'durability': durability_summary(snapshot),
         'enchants': enchants_audit(snapshot, enchant_names=enchant_names),
         'owned_auctions': owned_auctions_summary(snapshot),
+        'collections_pvp': collections_pvp_summary(snapshot),
         'wallet_copper': wallet_copper,
     }
 

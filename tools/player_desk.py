@@ -3,8 +3,10 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import secrets
+import stat
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -118,18 +120,19 @@ def owned_review(raw,views,swaps,snapshot=None,*,unscored=(),unique=(),limit_cat
         stats={}
         rows=[]
         has_unscored=False
+        gains={goal:Decimal(0) for goal in finder.PRESETS}
         for slot,old,new in changes:
             rows.append(dict(slot=slot,before=describe(old),after=describe(new)))
             for location,sign in ((old,-1),(new,1)):
                 if location:
                     if raw[location][0]['item_id'] in unscored:
                         has_unscored=True
-                    for token,value in raw[location][0]['native_stats'].items():
+                    native=raw[location][0]['native_stats']
+                    for token,value in native.items():
                         stats[token]=stats.get(token,Decimal(0))+sign*Decimal(str(value))
-        gains={goal:float(sum(value*weights.get('ITEM_MOD_SPELL_POWER_SHORT' if token=='ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' and token not in weights else token,0)
-                              for token,value in stats.items()))
-               for goal,weights in finder.PRESETS.items()}
-        out=dict(rows=rows,gains=gains,stats={k:float(v) for k,v in sorted(stats.items()) if v})
+                    for goal,weights in finder.PRESETS.items():
+                        gains[goal]+=sign*level_gear.score_stats(native,weights)
+        out=dict(rows=rows,gains={goal:float(v) for goal,v in gains.items()},stats={k:float(v) for k,v in sorted(stats.items()) if v})
         if has_unscored:
             out['unscored']=True
         return out
@@ -209,6 +212,7 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         ids.update(int(key) for f in fights for key in f.get('failures',{}))
         ids.update(c['id'] for f in fights for c in f.get('casts',{}).values())
         meter['names']={str(s['id']):s['name'] for s in catalogue['spellIcons'] if s['id'] in ids and s.get('name')}
+        meter['physicalSummary']=fight_meter.physical_summary(fights)
     del catalogue
     views={}
     swaps=[]
@@ -239,18 +243,36 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
             for x in g['options']]) for g in lab['jewellery']]))
     pins=companion_routes.gear_pins(pin_views,
         LOCAL/'world-reference/forever-world.jsonl',source.export.parents[4]/'Interface/AddOns')
-    from tools import quest_guide, desk_library
+    from tools import quest_guide, desk_library, flight_routes
+    world_path=LOCAL/'world-reference/forever-world.jsonl'
+    addons=source.export.parents[4]/'Interface/AddOns'
+    world_warning=None
     try:
-        world=companion_routes.World(LOCAL/'world-reference/forever-world.jsonl')
-    except (OSError,ValueError):
+        world=companion_routes.World(world_path)
+    except (OSError,ValueError) as error:
         world=None
+        world_warning=companion_routes._classify_read_error(
+            world_path,error,'world_cache',mismatch='world_cache_invalid_or_changed')
+    area_path=addons/companion_routes.MAP_REL
+    area_warning=None
     try:
-        areas=companion_routes._areas(source.export.parents[4]/'Interface/AddOns/QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua')
-    except (OSError,ValueError):
+        areas=companion_routes._areas(area_path)
+        if not areas:
+            area_warning='area_table_empty'
+    except (OSError,ValueError) as error:
         areas={}
-    continents=companion_routes._continents(LOCAL/'world-reference/forever-world.jsonl',areas)
+        area_warning=companion_routes._classify_read_error(area_path,error,'area_table')
+    continents=companion_routes._continents(world_path,areas)
     quests,points=quest_guide.guide(snapshot,world,areas,continents)
     trip=quest_guide.itinerary(snapshot,quests,points,continents)
+    if world is not None and trip.get('steps'):
+        stats=snapshot['sections'].get('stats')
+        trip_flight=flight_routes.suggest_flight(
+            snapshot['sections'].get('player_map_position') or {},
+            trip['steps'],world.records,areas,continents,
+            faction=stats.get('faction') if isinstance(stats,dict) else None)
+        if trip_flight is not None:
+            trip['flightSuggestion']=trip_flight
     pins.update(points)
     compare=(lambda recipes: spell_gear.crafted_choices(snapshot,recipes,completed=completed)) if lab.get('spells') else None
     crafts=desk_crafts.guide(snapshot,world,compare=compare)
@@ -282,13 +304,56 @@ async def build(source,selected,meter_raw=b'',spell_table=None,modifiers=None,au
         if lab['bags']['options']:
             lab['review']=spell_gear.review_marks(snapshot,lab['bags']['options'])
     library=desk_library.build(snapshot,world,areas,continents)
-    library['entrances']=companion_routes.dungeon_entrances(source.export.parents[4]/'Interface/AddOns',areas)
+    library['entrances']=companion_routes.dungeon_entrances(addons,areas)
+    health=companion_routes.reference_health(
+        world_path,addons,world=world,areas=areas,
+        world_warning=world_warning,area_warning=area_warning)
     relevant_ids=desk_character.relevant_item_ids(snapshot,crafts,quests)
     character=desk_character.character_status(snapshot,world=world,enchant_names=enchant_names)
     account_stock=desk_character.account_stock(getattr(source,'database',None),source.config['account_key'],snapshot,selected['snapshot_id'],relevant_ids=relevant_ids)
     sibling_addons=desk_character.detect_sibling_addons(source.export,snapshot)
     cues=desk_character.instance_cues()
+    tank_raw={}
+    healer_raw={}
+    for item in (snapshot['sections'].get('equipment') or {}).values():
+        if not isinstance(item,dict):
+            continue
+        native=item.get('native_stats') or {}
+        if not isinstance(native,dict):
+            continue
+        item_heal=0.0
+        item_sp=0.0
+        item_crit=0.0
+        item_scrit=0.0
+        for sk,sv in native.items():
+            if type(sk) is not str or type(sv) not in (int,float) or not math.isfinite(sv):
+                continue
+            val=float(sv)
+            tank_raw[sk]=tank_raw.get(sk,0.0)+val
+            if sk=='ITEM_MOD_SPELL_HEALING_DONE_SHORT':
+                item_heal+=val
+            elif sk in ('ITEM_MOD_SPELL_POWER_SHORT','ITEM_MOD_SPELL_DAMAGE_DONE_SHORT'):
+                item_sp=max(item_sp,val)
+            elif sk=='ITEM_MOD_CRIT_RATING_SHORT':
+                item_crit+=val
+            elif sk=='ITEM_MOD_SPELL_CRIT_RATING_SHORT':
+                item_scrit+=val
+            else:
+                healer_raw[sk]=healer_raw.get(sk,0.0)+val
+        eff_heal=max(item_heal,item_sp)
+        if eff_heal:
+            healer_raw['ITEM_MOD_SPELL_HEALING_DONE_SHORT']=healer_raw.get('ITEM_MOD_SPELL_HEALING_DONE_SHORT',0.0)+eff_heal
+        eff_crit=max(item_crit,item_scrit)
+        if eff_crit:
+            healer_raw['ITEM_MOD_CRIT_RATING_SHORT']=healer_raw.get('ITEM_MOD_CRIT_RATING_SHORT',0.0)+eff_crit
+    tank_stats={k:max(0.0,v) for k,v in tank_raw.items() if v>0.0}
+    healer_stats={k:max(0.0,v) for k,v in healer_raw.items() if v>0.0}
+    role_metrics=dict(
+        tank=finder.tank_metrics(tank_stats,level),
+        healer=finder.healer_metrics(healer_stats,level),
+    )
     return dict(inventory=tracked_inventory(snapshot,source.config["account_key"]),trip=trip,lab=lab,meter=meter,library=library,quests=quests,crafts=crafts,captured_at=snapshot['captured_at'], profile=result['profile'],route=result['route'],pins=pins,
+                referenceHealth=health,roleMetrics=role_metrics,
                 xp=[xp['current_xp'],xp['level_threshold_xp']] if xp.get('level_threshold_xp') and 'current_xp' in xp else None,
                 talents=result['talents'],views=views,level=level,
                 ownedReview=owned_review(raw,views,swaps,snapshot,unscored=unscored,unique=unique_ids,limit_categories=limit_categories),
@@ -491,6 +556,37 @@ def reference_state(addons):
     return bytes(state)
 
 
+def _optional_file_digest(path, limit=4 * 1024 * 1024):
+    try:
+        target=ordinary(path.absolute())
+        try:
+            target.lstat()
+        except FileNotFoundError:
+            return b'\x00'*32
+        with target.open('rb') as handle:
+            info=os.fstat(handle.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1
+                    or getattr(info,'st_file_attributes',0)&0x400):
+                return b'\xff'*32
+            raw=handle.read(limit+1)
+        if len(raw)>limit:
+            return b'\xff'*32
+        return hashlib.sha256(raw).digest()
+    except (OSError,ValueError):
+        return b'\xff'*32
+
+
+def _extra_reference_digest(addons):
+    """Digest world.lock.json, zones.lua, world cache, and optional QuestieDB tables for publish() invalidation."""
+    h=hashlib.sha256()
+    h.update(_optional_file_digest(ROOT/'clients/forever/world.lock.json'))
+    h.update(_optional_file_digest(LOCAL/'world-reference/pinned-source/src/corrections/enum/zones.lua'))
+    h.update(_optional_file_digest(LOCAL/'world-reference/forever-world.jsonl',limit=64*1024*1024))
+    h.update(_optional_file_digest(addons/companion_routes.MAP_REL,limit=64*1024))
+    h.update(_optional_file_digest(addons/companion_routes.DUNGEON_REL,limit=64*1024))
+    return h.digest()
+
+
 def _write_status(status, error_code=None, snapshot_id=None):
     if (snapshot_id is not None and
             (type(snapshot_id) is not str or len(snapshot_id)!=64
@@ -577,7 +673,7 @@ def publish(source,sync):
     key.update(encoded.encode())
     key.update(quest_json.encode())
     key.update(source.config['account_key'].encode())
-    for name in ('player_desk','atlas_materials','auctionator_prices','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim',
+    for name in ('player_desk','atlas_materials','auctionator_prices','level_spells','spell_gear','fight_meter','upgrade_finder','companion_profile','companion_routes','companion_sim','flight_routes','physical_kernel',
                  'talent_builds','forever_talent_identity','quest_guide','desk_library','forever_world','tomtom_route','desk_crafts','desk_character','target_outfit','level_gear','level_talents','owned_build_optimizer'):
         key.update((ROOT/'tools'/(name+'.py')).read_bytes())
     meter_raw=fight_meter.read(source.export)
@@ -605,6 +701,8 @@ def publish(source,sync):
     key.update(hashlib.sha256(atlas).digest())
     references=reference_state(addons)
     key.update(references)
+    extra_refs=_extra_reference_digest(addons)
+    key.update(extra_refs)
     siblings=desk_character.detect_sibling_addons(source.export,snapshot)
     key.update(desk_character.sibling_addons_digest(siblings))
     cues_digest=desk_character.instance_cues_digest()
@@ -658,7 +756,8 @@ def publish(source,sync):
         raise ValueError("Fight sample changed")
     if auctionator_prices.file_digest(source.export)!=auction_digest:
         raise ValueError("Auctionator prices changed")
-    if (reference_state(addons)!=references or atlas_materials.reference(addons)!=atlas
+    if (reference_state(addons)!=references or _extra_reference_digest(addons)!=extra_refs
+            or atlas_materials.reference(addons)!=atlas
             or desk_character.detect_sibling_addons(source.export,snapshot)!=siblings
             or desk_character.instance_cues_digest()!=cues_digest
             or desk_character.account_inventory_digest(getattr(source,'database',None),source.config['account_key'])!=stock_digest
