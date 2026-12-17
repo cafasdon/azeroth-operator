@@ -4,29 +4,131 @@ import math
 from pathlib import Path
 import re
 
+from tools.flight_routes import suggest_flight
 from tools.forever_world import PIN, World, bounded_read, digest
 from tools.tomtom_route import prepare_route, safe_text
 
 
+MAP_REL = 'QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua'
+DUNGEON_REL = 'QuestieDB/support/Forever/Zones/dungeons.lua'
+_SUPPORT_PINS = PIN.get('optional_support_files') or {}
+
 # QuestieDB 1.0.13, Forever build 1.60.1.69893. Read the direct map table
 # only. The separate override table includes non-native dungeon aliases.
-MAP_SHA = '4964def0918a8cddef6c5f8292526a076b2afe73ea58f178f68a78e35bec39e3'
+MAP_SHA = _SUPPORT_PINS.get(MAP_REL, '4964def0918a8cddef6c5f8292526a076b2afe73ea58f178f68a78e35bec39e3')
 MAX_QUESTS = 32
 
 
 # QuestieDB Forever uses the Era entrance table before expansion overrides.
-DUNGEON_SHA = 'e2291c9f55d366957ca47cc4e7e744a7d1ab84ce421bc116417848b14039b5c9'
+DUNGEON_SHA = _SUPPORT_PINS.get(DUNGEON_REL, 'e2291c9f55d366957ca47cc4e7e744a7d1ab84ce421bc116417848b14039b5c9')
 # Classic and Forever dungeon and raid area IDs from the pinned world zone enumeration.
 INSTANCE_AREAS = {209,491,717,718,719,721,722,796,1176,1337,1477,1581,1583,1584,
                   1977,2017,2057,2100,2159,2437,2557,2677,2717,3428,3429,3456,
                   16544,16611,16732,16919}
 
 
-def _dungeon_table(addons):
-    data = bounded_read(addons/'QuestieDB/support/Forever/Zones/dungeons.lua', 64 * 1024)
+def _parse_dungeon_table(path):
+    data = bounded_read(path, 64 * 1024)
     if digest(data) != DUNGEON_SHA:
         raise ValueError('Unexpected dungeon map')
-    return data.decode().split('local dungeons = {', 1)[1].split('\n}', 1)[0]
+    parts = data.decode().split('local dungeons = {', 1)
+    if len(parts) != 2 or '\n}' not in parts[1]:
+        raise ValueError('Unexpected dungeon map format')
+    return parts[1].split('\n}', 1)[0]
+
+
+def _dungeon_table(addons):
+    return _parse_dungeon_table(Path(addons) / DUNGEON_REL)
+
+
+def _count_dungeon_rows(table):
+    seen = set()
+    for row in table.splitlines():
+        match = re.match(r'\s*\[(\d+)\] = \{"([^"]+)",(?:nil|\{[\d, ]*\}),\d+,\{(.+)\}\},', row)
+        if not match or int(match[1]) not in INSTANCE_AREAS:
+            continue
+        seen.add(int(match[1]))
+    return len(seen)
+
+
+def _classify_read_error(path, error, prefix, *, mismatch=None):
+    mismatch_code = mismatch or f'{prefix}_checksum_or_format_mismatch'
+    if isinstance(error, FileNotFoundError):
+        return f'{prefix}_missing'
+    if isinstance(error, ValueError):
+        if path is not None:
+            try:
+                from tools.sync_exports import ordinary
+                candidate = ordinary(Path(path).absolute())
+                try:
+                    candidate.lstat()
+                except FileNotFoundError:
+                    return f'{prefix}_missing'
+            except ValueError:
+                return mismatch_code
+            except OSError:
+                return f'{prefix}_unreadable'
+        return mismatch_code
+    return f'{prefix}_unreadable'
+
+
+def reference_health(world_path, addon_root=None, *, world=None, areas=None,
+                     world_warning=None, area_warning=None):
+    """Return a deterministic, path-free health summary for pinned references."""
+    warnings = []
+    world_path = Path(world_path)
+    if world is None and world_warning is None:
+        try:
+            world = World(world_path)
+        except (OSError, ValueError) as error:
+            world_warning = _classify_read_error(
+                world_path, error, 'world_cache', mismatch='world_cache_invalid_or_changed'
+            )
+    world_ok = world is not None and world_warning is None
+    if world_warning:
+        warnings.append(world_warning)
+    elif not world_ok:
+        warnings.append('world_cache_unavailable')
+
+    root = Path(addon_root) / 'QuestieDB' if addon_root is not None else world_path.parent / 'pinned-source'
+    area_path = root / 'support/Forever/Zones/uiMapIdToAreaId.lua'
+    if areas is None and area_warning is None:
+        try:
+            areas = _areas(area_path)
+            if not areas:
+                area_warning = 'area_table_empty'
+        except (OSError, ValueError) as error:
+            areas = {}
+            area_warning = _classify_read_error(area_path, error, 'area_table')
+    area_count = len(areas) if isinstance(areas, dict) else 0
+    area_ok = area_count > 0 and area_warning is None
+    if area_warning:
+        warnings.append(area_warning)
+    elif not area_ok:
+        warnings.append('area_table_empty')
+
+    dungeon_path = root / 'support/Forever/Zones/dungeons.lua'
+    dungeon_warning = None
+    dungeon_count = 0
+    try:
+        table = _dungeon_table(Path(addon_root)) if addon_root is not None else _parse_dungeon_table(dungeon_path)
+        dungeon_count = _count_dungeon_rows(table)
+        if dungeon_count == 0:
+            dungeon_warning = 'dungeon_table_empty'
+    except (OSError, ValueError) as error:
+        dungeon_warning = _classify_read_error(dungeon_path, error, 'dungeon_table')
+    dungeon_ok = dungeon_count > 0 and dungeon_warning is None
+    if dungeon_warning:
+        warnings.append(dungeon_warning)
+
+    return {
+        'worldCacheOk': world_ok,
+        'areaTableOk': area_ok,
+        'dungeonTableOk': dungeon_ok,
+        'areaCount': area_count,
+        'dungeonCount': dungeon_count,
+        'warnings': warnings,
+    }
 
 
 def dungeon_entrances(addons, areas):
@@ -58,7 +160,10 @@ def _areas(path):
     data = bounded_read(path, 64 * 1024)
     if digest(data) != MAP_SHA:
         raise ValueError('Unexpected zone map')
-    direct = data.decode().split('ZoneDB.private.uiMapIdToAreaId = [[return {', 1)[1].split('}]]', 1)[0]
+    parts = data.decode().split('ZoneDB.private.uiMapIdToAreaId = [[return {', 1)
+    if len(parts) != 2 or '}]]' not in parts[1]:
+        raise ValueError('Unexpected zone map format')
+    direct = parts[1].split('}]]', 1)[0]
     rows = re.findall(r'\[(\d+)\] = (\d+), -- ([^\r\n]+)', direct)
     return {int(area): (int(map_id), name) for map_id, area, name in rows}
 
@@ -232,11 +337,25 @@ def routes(snapshot, world_path, addon_root=None):
             continue
         key = contact['kind'], contact['entity_id']
         grouped.setdefault(key, contact)['quests'].append(dict(id=quest_id, title=world.records['quest', quest_id][0]['fields']['name']))
-    stops = list(_order(grouped.values(), sections.get('player_map_position') or {}, _continents(world_path, areas)))
+    continents = _continents(world_path, areas)
+    position = sections.get('player_map_position') or {}
+    stops = list(_order(grouped.values(), position, continents))
     if not stops:
         return dict(result, status='no_verified_reference')
     pins = [{key: s[key] for key in ('label', 'ui_map_id', 'x_percent', 'y_percent')} for s in stops]
     draft = prepare_route('Quest turn-ins', pins, mode='all_pins')
     for step, command in zip(stops, draft['manual_import_text'].splitlines(), strict=True):
         step['command'] = command
-    return dict(result, status='draft', steps=stops, manual_import_text=draft['manual_import_text'])
+    response = dict(result, status='draft', steps=stops, manual_import_text=draft['manual_import_text'])
+    stats = sections.get('stats')
+    flight = suggest_flight(
+        position,
+        stops,
+        world.records,
+        areas,
+        continents,
+        faction=stats.get('faction') if isinstance(stats, dict) else None,
+    )
+    if flight is not None:
+        response['flightSuggestion'] = flight
+    return response

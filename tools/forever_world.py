@@ -7,11 +7,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 from typing import Annotated, Literal
 
-from tools.sync_exports import ordinary
+from tools.sync_exports import exclusive, ordinary
 from tools.reference_sync import MARKER, ReferenceCache
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +30,7 @@ def digest(data):
 
 
 def bounded_read(path, limit):
-    path = ordinary(path.absolute())
+    path = ordinary(Path(path).absolute())
     if not path.is_file():
         raise ValueError('World input must be an ordinary file')
     with path.open('rb') as handle:
@@ -37,6 +38,45 @@ def bounded_read(path, limit):
     if len(data) > limit:
         raise ValueError('World input exceeds byte limit')
     return data
+
+
+def _reject_non_finite(token):
+    raise ValueError(f'Non-finite JSON constant: {token}')
+
+
+def _fsync_dir(directory):
+    if os.name == 'nt':
+        return
+    flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    try:
+        fd = os.open(directory, flags)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _validate_target_path(raw_path, label):
+    raw_str = os.fspath(raw_path)
+    if raw_str.startswith(('\\\\', '//', '\\/', '/\\')):
+        raise ValueError(f'{label} must not be a UNC or network path')
+    candidate = Path(raw_path)
+    if '..' in candidate.parts:
+        raise ValueError(f'{label} must not contain parent-directory traversal')
+    abs_path = candidate.absolute()
+    if abs_path.drive.startswith(('\\\\', '//')):
+        raise ValueError(f'{label} must not be a UNC or network path')
+    resolved = ordinary(abs_path)
+    if ':' in resolved.name or resolved.name.endswith(('.', ' ')):
+        raise ValueError(f'{label} must use an ordinary filename without trailing dots, spaces, or streams')
+    name_cf = resolved.name.casefold()
+    if name_cf == 'sync.lock' or name_cf.startswith('.world-build-'):
+        raise ValueError(f'{label} must not target a reserved lock or staging name')
+    return resolved
 
 
 @contextmanager
@@ -118,29 +158,161 @@ def check_cache(path):
     return data
 
 
-def build(source, cache):
-    cache = ordinary(cache.absolute())
-    if cache.exists():
+def cache_meta_path(cache):
+    cache = Path(cache)
+    return cache.with_name(cache.name + '.meta.json')
+
+
+def validate_world_cache(path, *, require_all_kinds=False):
+    """Validate checksum, JSONL parse, header and non-empty record coverage."""
+    world = World(path)
+    counts = Counter(kind for kind, _ in world.records)
+    if not world.records:
+        raise ValueError('Empty world cache coverage')
+    if require_all_kinds and any(counts.get(kind, 0) <= 0 for kind in KINDS):
+        raise ValueError('World cache missing required entity kinds')
+    return world
+
+
+def _cache_meta_bytes(world, size_bytes):
+    payload = {
+        'schema_version': 1,
+        'provider': PIN['provider'],
+        'revision': PIN['revision'],
+        'cache_sha256': PIN['cache_sha256'],
+        'generation': dict(world.header),
+        'counts': dict(PIN['counts']),
+        'record_count': len(world.records),
+        'bytes': size_bytes,
+    }
+    return (json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n').encode('ascii')
+
+
+def _require_regular_if_exists(path, label):
+    ordinary(path)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, 'st_file_attributes', 0) & 0x400
+            or not stat.S_ISREG(info.st_mode)):
+        raise ValueError(f'{label} must be an ordinary regular file')
+    return True
+
+
+def _export_staged(source, stage):
+    verify_source(source, stage)
+    allow = stage / 'allowed.txt'
+    allow.write_text('\n'.join(sorted(PIN['source_files'])) + '\n', encoding='ascii')
+    output = stage / 'world.jsonl'
+    # No inherited LUA_INIT, PATH, user credentials or provider installation paths.
+    env = {key: os.environ[key] for key in ('SystemRoot',) if key in os.environ}
+    with output.open('wb') as handle:
+        subprocess.run(
+            [str(stage / 'tools/lua-binary/lua.exe'),
+             str(ROOT / 'tools/export_forever_world.lua'), str(allow)],
+            cwd=stage, env=env, stdin=subprocess.DEVNULL, stdout=handle,
+            stderr=subprocess.DEVNULL, timeout=45, check=True,
+        )
+        handle.flush()
+        os.fsync(handle.fileno())
+    return output
+
+
+def rebuild(source, cache, *, force=True, write_meta=True, meta_path=None, require_all_kinds=True):
+    """Atomically rebuild and replace the pinned world cache and checksum metadata under lock."""
+    cache = _validate_target_path(cache, 'World cache destination')
+    meta = None
+    if write_meta:
+        meta = _validate_target_path(
+            meta_path if meta_path is not None else cache_meta_path(cache),
+            'World cache metadata destination',
+        )
+        if meta == cache or meta.parent != cache.parent:
+            raise ValueError('World cache metadata must be a distinct sibling file')
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with exclusive(cache.parent):
+        existed = _require_regular_if_exists(cache, 'World cache destination')
+        if write_meta:
+            _require_regular_if_exists(meta, 'World cache metadata destination')
+        if existed and not force:
+            validated = validate_world_cache(cache, require_all_kinds=require_all_kinds)
+            expected_meta = _cache_meta_bytes(validated, validated.size_bytes)
+            meta_matches = not write_meta
+            if write_meta:
+                try:
+                    meta_matches = bounded_read(meta, 65536) == expected_meta
+                except (OSError, ValueError):
+                    meta_matches = False
+            if meta_matches:
+                return {'status': 'unchanged', **provenance()}
+        staged_world = None
+        staged_meta = None
+        prev_cache = None
+        with tempfile.TemporaryDirectory(prefix='.world-build-', dir=cache.parent) as folder:
+            stage = Path(folder)
+            try:
+                staged_world = _export_staged(source, stage)
+                validated = validate_world_cache(staged_world, require_all_kinds=require_all_kinds)
+                if write_meta:
+                    staged_meta = stage / 'world.jsonl.meta.json'
+                    meta_bytes = _cache_meta_bytes(validated, validated.size_bytes)
+                    with staged_meta.open('wb') as meta_handle:
+                        meta_handle.write(meta_bytes)
+                        meta_handle.flush()
+                        os.fsync(meta_handle.fileno())
+                existed = _require_regular_if_exists(cache, 'World cache destination')
+                if write_meta:
+                    _require_regular_if_exists(meta, 'World cache metadata destination')
+                    if existed:
+                        prev_cache = stage / 'prev.jsonl'
+                        os.link(cache, prev_cache)
+                os.replace(staged_world, cache)
+                staged_world = None
+                if write_meta:
+                    try:
+                        os.replace(staged_meta, meta)
+                        staged_meta = None
+                    except OSError:
+                        if prev_cache is not None and prev_cache.exists():
+                            os.replace(prev_cache, cache)
+                            prev_cache = None
+                        elif not existed:
+                            cache.unlink(missing_ok=True)
+                        raise
+                _fsync_dir(cache.parent)
+            finally:
+                if staged_world is not None:
+                    staged_world.unlink(missing_ok=True)
+                if staged_meta is not None:
+                    staged_meta.unlink(missing_ok=True)
+                if prev_cache is not None:
+                    prev_cache.unlink(missing_ok=True)
+    return {'status': 'rebuilt' if existed else 'built', **provenance()}
+
+
+def build(source, cache, *, force=False, write_meta=None):
+    """Build cache if absent (single-writer, non-overwriting); delegate force/meta builds to locked rebuild()."""
+    if force or write_meta:
+        return rebuild(source, cache, force=force, write_meta=True if write_meta is None else write_meta)
+    cache = _validate_target_path(cache, 'World cache destination')
+    if _require_regular_if_exists(cache, 'World cache destination'):
         check_cache(cache)
         return {'status': 'unchanged', **provenance()}
     cache.parent.mkdir(parents=True, exist_ok=True)
+    staged_world = None
     with tempfile.TemporaryDirectory(prefix='.world-build-', dir=cache.parent) as folder:
         stage = Path(folder)
-        verify_source(source, stage)
-        allow = stage/'allowed.txt'
-        allow.write_text('\n'.join(sorted(PIN['source_files']))+'\n', encoding='ascii')
-        output = stage/'world.jsonl'
-        # No inherited LUA_INIT, PATH, user credentials or provider installation paths.
-        env = {key: os.environ[key] for key in ('SystemRoot',) if key in os.environ}
-        with output.open('wb') as handle:
-            subprocess.run([str(stage/'tools/lua-binary/lua.exe'), str(ROOT/'tools/export_forever_world.lua'), str(allow)],
-                cwd=stage, env=env, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.DEVNULL,
-                timeout=45, check=True)
-            handle.flush()
-            os.fsync(handle.fileno())
-        check_cache(output)
-        # Same-volume atomic publication without overwrite, even if a caller races us.
-        os.link(output, cache)
+        try:
+            staged_world = _export_staged(source, stage)
+            validate_world_cache(staged_world, require_all_kinds=False)
+            # Same-volume atomic publication without overwrite, even if a caller races us.
+            os.link(staged_world, cache)
+            _fsync_dir(cache.parent)
+        finally:
+            if staged_world is not None:
+                staged_world.unlink(missing_ok=True)
     return {'status': 'built', **provenance()}
 
 
@@ -153,13 +325,19 @@ def encoded(value):
 
 class World:
     def __init__(self, cache):
-        lines = check_cache(cache).splitlines()
-        self.header = json.loads(lines[0])
+        raw = check_cache(cache)
+        self.size_bytes = len(raw)
+        lines = raw.splitlines()
+        if len(lines) < 2:
+            raise ValueError('Invalid pinned world coverage')
+        self.header = json.loads(lines[0], parse_constant=_reject_non_finite)
         self.records = {}
         counts = Counter()
         for line in lines[1:]:
-            row = json.loads(line)
-            kind, identity, name = row['kind'], row['id'], row['fields']['name']
+            row = json.loads(line, parse_constant=_reject_non_finite)
+            if not isinstance(row, dict) or not isinstance(row.get('fields'), dict):
+                raise ValueError('Invalid pinned world record')
+            kind, identity, name = row.get('kind'), row.get('id'), row['fields'].get('name')
             key = (kind, identity)
             if (kind not in KINDS or type(identity) is not int or not 1 <= identity <= 2**32-1
                     or type(name) is not str or key in self.records):
@@ -556,9 +734,10 @@ def serve(world):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('action', choices=('sync-source','build','get','search','quest-links','serve'))
+    cli.add_argument('action', choices=('sync-source','build','rebuild','get','search','quest-links','serve'))
     cli.add_argument('--source', type=Path)
     cli.add_argument('--cache', type=Path)
+    cli.add_argument('--force', action='store_true', help='Atomically rebuild an existing world cache')
     cli.add_argument('--kind', choices=KINDS)
     cli.add_argument('--entity-id', type=int)
     cli.add_argument('--depth', type=int, help='Quest link hops, from 1 to 8; root depth is zero')
@@ -587,10 +766,14 @@ def main(argv=None):
             raise ValueError('Area and quest filters require search')
         if args.action != 'get' and (args.include_quest_links or args.include_item_sources or args.item_source_offset):
             raise ValueError('Record enrichment options require get')
+        if args.action not in ('build', 'rebuild') and args.force:
+            raise ValueError('--force requires build or rebuild')
         if args.action == 'sync-source' and args.source is not None:
             result = sync_source(args.source)
         elif args.action == 'build' and args.source is not None and args.cache is not None:
-            result = build(args.source, args.cache)
+            result = rebuild(args.source, args.cache, force=True) if args.force else build(args.source, args.cache)
+        elif args.action == 'rebuild' and args.source is not None and args.cache is not None:
+            result = rebuild(args.source, args.cache, force=True)
         elif args.action in ('get','search','quest-links','serve') and args.cache is not None:
             world = World(args.cache)
             if args.action == 'serve':

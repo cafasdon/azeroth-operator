@@ -11,6 +11,10 @@
     "derived_passes": 3,
     "static_corrections": 104905
   },
+  "optional_support_files": {
+    "QuestieDB/support/Forever/Zones/dungeons.lua": "e2291c9f55d366957ca47cc4e7e744a7d1ab84ce421bc116417848b14039b5c9",
+    "QuestieDB/support/Forever/Zones/uiMapIdToAreaId.lua": "4964def0918a8cddef6c5f8292526a076b2afe73ea58f178f68a78e35bec39e3"
+  },
   "provider": "Questie/QuestieDB",
   "revision": "aca0da1c4a5ed0bc12997b9aaeef7b35af9ee26e",
   "source_files": {
