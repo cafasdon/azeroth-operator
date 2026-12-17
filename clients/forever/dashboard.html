@@ -5161,19 +5161,22 @@ function gearEvidence(leaders,saved){
  if(!tests.length)return `<article id="gearEvidence"><h3>Would these swaps help on past fights?</h3>
  <p class="gold">${backtest.eligible} of ${fights.length} recorded ${fights.length===1?'fight':'fights'} eligible. Record at least four single-target fights of 1–300 seconds with matching talents, hit records, school power and supported spell damage.</p>
  ${Object.entries(backtest.skipped).map(([reason,n])=>tag(reason+' · '+n)).join(' ')}</article>`;
+ const baseTrinket=leaders[0]?.[1]?.trinketActive||'';
  return `<article id="gearEvidence"><h3>Would these swaps help on past fights?</h3>
  <small>Saved talents and permanent stats only. Each prediction uses the spell order and rates from earlier fights. The new gear was not worn.</small>
  ${leaders.slice(1).map(([label,r])=>{
   const result=historicalGear(tests,r.set,saved);
   const {rows,gain,error,wins,losses}=result;
-  const exclusions=[r.trinketActive?tag('On-use effect not modelled'):'',...Object.entries(result.skipped).map(([reason,n])=>tag(reason+' · '+n))].filter(Boolean).join(' ');
+  const trinketChanged=(r.trinketActive||'')!==baseTrinket;
+  const exclusions=[trinketChanged?tag('On-use effect not modelled'):'',...Object.entries(result.skipped).map(([reason,n])=>tag(reason+' · '+n))].filter(Boolean).join(' ');
   const heading=`<h4>${label} · ${r.set.items.map(comparedItem).join(' + ')}</h4>`;
   if(!rows.length)return heading+'<p>No comparable fights.</p>'+exclusions;
   const assumed=rows.filter(x=>x.assumedMana!=null);
   const max=Math.max(.01,...rows.map(x=>Math.abs(x.delta)));
+  const manaLabel=data.lab.mana==null?'default':data.lab.manaSource==='display'?'saved maximum':'saved mana';
   return heading+`<div class="pair"><b>Estimated change · ${difference(gain)} DPS</b><span>${wins} better · ${losses} worse · ${rows.length-wins-losses} unchanged</span></div>
-  <p>Equipped prediction error · ${fmt(error)} DPS. ${losses?'Some fights favour your current gear. ':''}${error>Math.abs(gain)?'The average error exceeds the estimated change.':''}</p>
-  ${assumed.length?`<p class="gold">Entry mana unknown in ${assumed.length} of ${rows.length} ${rows.length===1?'fight':'fights'}. Assumed ${fmt(assumed[0].assumedMana)} mana (${data.lab.mana==null?'default':'saved maximum'}).</p>`:''}
+  <p>Equipped prediction error (${rows.length} comparable ${rows.length===1?'fight':'fights'}, duration-weighted) · ${fmt(error)} DPS. ${losses?'Some fights favour your current gear. ':''}${error>Math.abs(gain)?'The average error exceeds the estimated change.':''}</p>
+  ${assumed.length?`<p class="gold">Entry mana unknown in ${assumed.length} of ${rows.length} ${rows.length===1?'fight':'fights'}. Assumed ${fmt(assumed[0].assumedMana)} mana (${manaLabel}).</p>`:''}
   ${exclusions}<details><summary>Compare ${rows.length} recorded ${rows.length===1?'fight':'fights'}</summary>
   ${rows.slice().reverse().map(x=>`<div class="pair"><button type="button" data-history-fight="${x.i}">Fight #${fights.length-x.i} · ${fmt(x.seconds)} s</button>
   <b>${difference(x.delta)} DPS · ${signed(x.casts)} ${Math.abs(x.casts)===1?'cast':'casts'}</b></div>
@@ -5200,7 +5203,7 @@ function spellBacktestPanel(fights){
  <small>Mean absolute error on the same fights. Only starting mana changes. A smaller bar means a closer prediction.</small>
  ${[['Recorded mana',r.entryError],['Full mana',r.fullError]].map(([label,n])=>`<div class="pair"><b>${label}</b><span>${fmt(n)} DPS</span></div>${bar(100*n/Math.max(r.entryError,r.fullError,0.01),'var(--gold)')}`).join('')}</details>`:''}
  <details><summary>Assumptions and limits</summary>
- <p>Use mana at combat entry when available. The opening spell may already have cost mana. Otherwise use ${mana} mana (${data.lab.mana==null?'assumed':'saved maximum'}). Assume 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
+ <p>Use mana at combat entry when available. The opening spell may already have cost mana. Otherwise use ${mana} mana (${data.lab.mana==null?'assumed':data.lab.manaSource==='display'?'saved maximum':'saved mana'}). Assume 10 yards, no regeneration, no extra buffs or movement. Sim edits do not change these tests.</p>
  <p>Use the top three spell families by earlier damage, each at its strongest observed rank by total damage. Earlier direct outcomes and critical hits replace the 5% miss and crit defaults after 20 observations per rank and effect. Saved talent bonuses apply. Cast delay uses the earlier median when available.</p>
  <small>Different targets, downtime and mana at pull can change the result. This checks saved gear only.</small></details>
  ${[...r.tests].reverse().map((x,j)=>`<details ${j?'':'open'}><summary>Fight #${fights.length-x.i} · ${fmt(x.seconds)} s · Sim minus observed ${difference(x.prediction-x.actual)} DPS</summary>

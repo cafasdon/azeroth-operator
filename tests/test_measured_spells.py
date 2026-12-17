@@ -207,6 +207,65 @@ class MeasuredSpells(unittest.TestCase):
         self.assertIn('data-history-fight="0">Fight #4 · 20 s</button>',res['rendered'])
         self.assertIn('The average error exceeds the estimated change.',res['rendered'])
 
+    def test_gear_evidence_trinket_tag_mana_source_and_wiring(self):
+        from pathlib import Path
+        def pull(seconds,now,damage):
+            start=dict(self.fight['start'])
+            if now is not None:
+                start.update(mana=dict(current=now,maximum=1000))
+            return dict(self.fight,start=start,ranks_match=True,targets=1,
+                        duration_ms=seconds*1000,
+                        hits={'915':dict(direct=dict(count=2,critical=0,damage=damage))})
+        one_test=[pull(20,None,200)]+[pull(15,1000,200)]*3
+        expression="""(()=>{
+            Object.assign(globalThis,{
+                esc:s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+                fmt:n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('en-GB'),
+                signed:n=>n==null?'Unknown':(n>0?'+':'')+fmt(n),
+                bar:(n,color='var(--mint)')=>`<div class="bar"><i style="width:${n}%;background:${color}"></i></div>`,
+                tag:v=>`<span class="tag">${esc(v)}</span>`,
+                names:{13:'Trinket 1'},
+                spellTalents:()=>({mods:{},knowledge:0}),
+                data:{talents:{trees:[]},lab:{spells:d.spells,mana:1200,manaSource:'saved'},
+                      meter:{status:'recorded',fights:d.oneTest}}
+            });
+            const saved={mods:{},knowledge:0};
+            const item={name:'Charm',slot:13};
+            const swap={power:15,mana:0,intellect:0,mp5:0,items:[item]};
+            const autoDrop=gearEvidence([['Equipped',{set:{items:[]},trinketActive:'11'}],['Drop',{set:swap,trinketActive:''}]],saved);
+            const autoKeep=gearEvidence([['Equipped',{set:{items:[]},trinketActive:'11'}],['Keep',{set:swap,trinketActive:'11'}]],saved);
+            const autoReplace=gearEvidence([['Equipped',{set:{items:[]},trinketActive:'11'}],['Replace',{set:swap,trinketActive:'22'}]],saved);
+            const autoAdd=gearEvidence([['Equipped',{set:{items:[]},trinketActive:''}],['Add',{set:swap,trinketActive:'22'}]],saved);
+            const manualDrop=gearEvidence([['Equipped',{set:{items:[]},trinketActive:true}],['Drop',{set:swap,trinketActive:false}]],saved);
+            const manualKeep=gearEvidence([['Equipped',{set:{items:[]},trinketActive:true}],['Keep',{set:swap,trinketActive:true}]],saved);
+            const manualAdd=gearEvidence([['Equipped',{set:{items:[]},trinketActive:false}],['Add',{set:swap,trinketActive:true}]],saved);
+            const backtestSaved=spellBacktestPanel(d.oneTest);
+            data.lab.manaSource='display';
+            const displayMax=gearEvidence([['Equipped',{set:{items:[]}}],['Swap',{set:swap}]],saved);
+            const backtestDisplay=spellBacktestPanel(d.oneTest);
+            return {autoDrop,autoKeep,autoReplace,autoAdd,manualDrop,manualKeep,manualAdd,backtestSaved,displayMax,backtestDisplay}
+        })()"""
+        res=js('castSequence','spellTalents',expression,
+               dict(spells=self.spells,oneTest=one_test),
+               extra=[('comparedItem','replayPanel'),('difference','upgradeBoard'),
+                      ('gearEvidence','savedSpellHistory')])
+        for key in ('autoDrop','autoReplace','autoAdd','manualDrop','manualAdd'):
+            self.assertIn('On-use effect not modelled',res[key],key)
+        for key in ('autoKeep','manualKeep'):
+            self.assertNotIn('On-use effect not modelled',res[key],key)
+        self.assertIn('(saved mana)',res['autoDrop'])
+        self.assertIn('(saved mana)',res['backtestSaved'])
+        self.assertIn('(saved maximum)',res['displayMax'])
+        self.assertIn('(saved maximum)',res['backtestDisplay'])
+        self.assertIn('duration-weighted',res['displayMax'])
+        html=Path('clients/forever/dashboard.html').read_text(encoding='utf-8')
+        p_start=html.index('function present(')
+        present_body=html[p_start:html.index('\nfunction ',p_start+1)]
+        a_start=html.index('function armResults(')
+        arm_body=html[a_start:html.index('\nfunction ',a_start+1)]
+        self.assertIn('gearEvidence(leaders,saved)',present_body)
+        self.assertIn('gearEvidence(leaders,saved)',arm_body)
+
     def history(self, damage):
         return js('castSequence','spellTalents',"""(()=>{
           const fights=d.damage.map(n=>({targets:1,ranks_match:true,start:{power:{8:0}},hits:{
