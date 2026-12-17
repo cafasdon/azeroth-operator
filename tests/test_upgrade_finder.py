@@ -140,7 +140,8 @@ class FinderTests(unittest.TestCase):
         self.assertAlmostEqual(row['score'],result['simulation']['results'][1]['expected_dps'],places=5)
         self.assertLess(row['delta'],0)
         self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_SPELL_POWER_SHORT':1})['status'],'compared')
-        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_BLOCK_VALUE_SHORT':1})['status'],'unavailable')
+        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_BLOCK_VALUE_SHORT':1})['status'],'compared')
+        self.assertEqual(u.find(self.s,PATH,opts,{'ITEM_MOD_RESILIENCE_RATING_SHORT':1})['status'],'unavailable')
 
     @unittest.skipUnless(PATH.exists(), 'Needs the pinned Forever catalogue')
     def test_equipped_effects_unscored_flags_item_effects_and_sets(self):

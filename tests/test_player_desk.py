@@ -66,7 +66,7 @@ class OwnedReviewTests(unittest.TestCase):
         swap,=report['swaps']
         self.assertEqual(swap,report['plans']['melee'])
         self.assertFalse(report['plans']['survival']['rows'])
-        self.assertEqual(swap['gains'],dict(balanced=-10,melee=25,caster=-15,survival=-75))
+        self.assertEqual(swap['gains'],dict(balanced=-10,melee=25,caster=-15,survival=-75,tank=-56,healer=0))
         self.assertEqual(swap['rows'][0]['after'],dict(id=3,storage='character_bank',container='5',slot='2'))
         self.assertIsNone(swap['rows'][1]['after'])
 

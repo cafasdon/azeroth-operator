@@ -2,15 +2,19 @@
 from collections import Counter
 import hashlib
 import json
+from math import isfinite
 
 from tools import gear_builds as gear, run_forever_sim as adapter, level_gear, companion_sim
 from tools.sync_exports import absolute, ordinary
 
 SLOTS = (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)
 STATS = {str(i): 'ITEM_MOD_'+name+'_SHORT' for i,name in {
-    0:'STRENGTH',1:'AGILITY',2:'STAMINA',3:'INTELLECT',5:'SPELL_POWER',13:'SPIRIT',
-    14:'ATTACK_POWER',15:'RANGED_ATTACK_POWER',17:'HIT_RATING',18:'CRIT_RATING',
-    19:'HASTE_RATING',29:'HEALTH',30:'MANA',31:'MANA_REGENERATION'}.items()}
+    0:'STRENGTH',1:'AGILITY',2:'STAMINA',3:'INTELLECT',4:'SPELL_HEALING_DONE',
+    5:'SPELL_POWER',13:'SPIRIT',14:'ATTACK_POWER',15:'RANGED_ATTACK_POWER',
+    16:'FERAL_ATTACK_POWER',17:'HIT_RATING',18:'CRIT_RATING',19:'HASTE_RATING',
+    22:'DEFENSE_SKILL_RATING',23:'BLOCK_RATING',24:'BLOCK_VALUE',
+    25:'DODGE_RATING',26:'PARRY_RATING',29:'HEALTH',30:'MANA',
+    31:'MANA_REGENERATION'}.items()}
 STATS['27']='RESISTANCE0_NAME'
 DPS = 'ITEM_MOD_DAMAGE_PER_SECOND_SHORT'
 BASE_ARMOUR = {1:3, 2:3, 3:2, 4:2, 5:1, 7:2, 8:1, 9:1, 11:2}
@@ -22,6 +26,13 @@ PRESETS = {
     'caster':{'ITEM_MOD_SPELL_POWER_SHORT':18,'ITEM_MOD_MANA_REGENERATION_SHORT':15,
               'ITEM_MOD_INTELLECT_SHORT':10,'ITEM_MOD_SPIRIT_SHORT':6,'ITEM_MOD_STAMINA_SHORT':3},
     'survival':{'ITEM_MOD_STAMINA_SHORT':15,'ITEM_MOD_HEALTH_SHORT':1,'RESISTANCE0_NAME':1},
+    'tank':{'ITEM_MOD_STAMINA_SHORT':16,'RESISTANCE0_NAME':1,'ITEM_MOD_DEFENSE_SKILL_RATING_SHORT':14,
+            'ITEM_MOD_DODGE_RATING_SHORT':14,'ITEM_MOD_PARRY_RATING_SHORT':12,
+            'ITEM_MOD_BLOCK_VALUE_SHORT':6,'ITEM_MOD_BLOCK_RATING_SHORT':8,
+            'ITEM_MOD_STRENGTH_SHORT':6,'ITEM_MOD_AGILITY_SHORT':9,'ITEM_MOD_HIT_RATING_SHORT':10},
+    'healer':{'ITEM_MOD_SPELL_HEALING_DONE_SHORT':20,
+              'ITEM_MOD_MANA_REGENERATION_SHORT':18,'ITEM_MOD_INTELLECT_SHORT':11,
+              'ITEM_MOD_SPIRIT_SHORT':9,'ITEM_MOD_CRIT_RATING_SHORT':10},
 }
 
 
@@ -101,6 +112,19 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
                 and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' not in weights
                 and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' in values):
             total+=values['ITEM_MOD_SPELL_DAMAGE_DONE_SHORT']*weights['ITEM_MOD_SPELL_POWER_SHORT']
+        if ('ITEM_MOD_SPELL_HEALING_DONE_SHORT' in weights
+                and 'ITEM_MOD_SPELL_POWER_SHORT' not in weights):
+            heal=values.get('ITEM_MOD_SPELL_HEALING_DONE_SHORT',0)
+            sp=values.get('ITEM_MOD_SPELL_POWER_SHORT',0)
+            if sp>heal:
+                total+=(sp-heal)*weights['ITEM_MOD_SPELL_HEALING_DONE_SHORT']
+        if ('ITEM_MOD_CRIT_RATING_SHORT' in weights
+                and 'ITEM_MOD_SPELL_CRIT_RATING_SHORT' not in weights
+                and 'ITEM_MOD_SPELL_CRIT_RATING_SHORT' in values):
+            crit=values.get('ITEM_MOD_CRIT_RATING_SHORT',0)
+            scrit=values['ITEM_MOD_SPELL_CRIT_RATING_SHORT']
+            if scrit>crit:
+                total+=(scrit-crit)*weights['ITEM_MOD_CRIT_RATING_SHORT']
         return round(total,5)
     def quest_ids(item):
         src=item.get('sources',[])
@@ -169,7 +193,10 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
             if chosen: missing[str(i['id'])]=reason
             continue
         base=i['scalingOptions']['0']
-        values={STATS[k]:v for k,v in base.get('stats',{}).items() if k in STATS}
+        raw_stats=base.get('stats',{})
+        values={STATS[k]:v for k,v in raw_stats.items() if k in STATS}
+        if '28' in raw_stats:
+            values['RESISTANCE0_NAME']=values.get('RESISTANCE0_NAME',0)+raw_stats['28']
         if i.get('weaponSpeed') and 'weaponDamageMin' in base and 'weaponDamageMax' in base:
             values[DPS]=(base['weaponDamageMin']+base['weaponDamageMax'])/(2*i['weaponSpeed'])
         grade=score(values)
@@ -233,3 +260,102 @@ def _rank(snapshot,path,options,weights,*,replay_pool=False,alternatives_only=Fa
                               changed=r['changed'],gain=r['gain']) for r in outfit['slots']]
     view['outfit']=outfit
     return view
+
+
+def _validate_metric_inputs(stats, level):
+    if type(stats) is not dict:
+        raise ValueError('Stats must be a dict')
+    if type(level) is not int or not 1 <= level <= 60:
+        raise ValueError('Level must be an integer from 1 to 60')
+    for key, value in stats.items():
+        if type(key) is not str:
+            raise ValueError('Stat keys must be strings')
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError(f'Invalid stat value for {key}')
+
+
+def _stat_sum(stats, keys):
+    return sum(float(stats[k]) for k in keys if k in stats)
+
+
+def _stat_max(stats, keys):
+    return max((float(stats[k]) for k in keys if k in stats), default=0.0)
+
+
+def tank_metrics(stats, level):
+    """Pure 1-60 tank evaluation metrics with explicit Classic/Forever model assumptions."""
+    _validate_metric_inputs(stats, level)
+    sta = _stat_sum(stats, ('ITEM_MOD_STAMINA_SHORT', 'stamina'))
+    hp_flat = _stat_sum(stats, ('ITEM_MOD_HEALTH_SHORT', 'health'))
+    armor = _stat_sum(stats, ('RESISTANCE0_NAME', 'armor'))
+    agi = _stat_sum(stats, ('ITEM_MOD_AGILITY_SHORT', 'agility'))
+    strength = _stat_sum(stats, ('ITEM_MOD_STRENGTH_SHORT', 'strength'))
+    defense = _stat_sum(stats, ('ITEM_MOD_DEFENSE_SKILL_RATING_SHORT', 'defense'))
+    dodge_r = _stat_sum(stats, ('ITEM_MOD_DODGE_RATING_SHORT', 'dodge'))
+    parry_r = _stat_sum(stats, ('ITEM_MOD_PARRY_RATING_SHORT', 'parry'))
+    block_r = _stat_sum(stats, ('ITEM_MOD_BLOCK_RATING_SHORT', 'block_rating'))
+    block_v = _stat_sum(stats, ('ITEM_MOD_BLOCK_VALUE_SHORT', 'block_value'))
+    hit_r = _stat_sum(stats, ('ITEM_MOD_HIT_RATING_SHORT', 'hit'))
+    crit_r = _stat_sum(stats, ('ITEM_MOD_CRIT_RATING_SHORT', 'crit'))
+    ap = _stat_sum(stats, ('ITEM_MOD_ATTACK_POWER_SHORT', 'attack_power'))
+    dps = _stat_sum(stats, ('ITEM_MOD_DAMAGE_PER_SECOND_SHORT', 'dps'))
+
+    total_hp = 60.0 + level * 26.0 + sta * 10.0 + hp_flat
+    total_armor = armor + agi * 2.0
+    mitigation = min(0.75, total_armor / (total_armor + 400.0 + 85.0 * level)) if total_armor > 0 else 0.0
+    effective_health = total_hp / (1.0 - mitigation)
+    # Forever pinned rating conversions: Defense 1/lvl (0.16% table coverage), Dodge 12/%, Parry 15/%, Block 5/%.
+    avoidance = min(102.4, 10.0 + agi / 20.0 + defense * 0.16 + dodge_r / 12.0 + parry_r / 15.0 + block_r / 5.0)
+    ap_equiv = strength * 2.0 + ap + agi * 0.5
+    base_dps = (5.0 + level * 1.2) + dps + ap_equiv / 14.0
+    hit_mult = 1.0 + min(0.09, hit_r / 1000.0)
+    crit_mult = 1.0 + min(0.50, (crit_r / 14.0 + agi / 20.0) / 100.0)
+    tps_index = (base_dps * hit_mult * crit_mult + block_v * 0.35) * 1.3
+    return dict(
+        effective_health=round(effective_health, 2),
+        mitigation_pct=round(mitigation * 100.0, 2),
+        avoidance_pct=round(avoidance, 2),
+        tps_index=round(tps_index, 2),
+        assumptions=[
+            'Health uses level baseline (60 + 26*level) + 10*Stamina + flat Health.',
+            'Armor mitigation uses Classic armor / (armor + 400 + 85*level) vs equal-level attacker with 2 Armor/Agility, capped at 75%.',
+            'Avoidance tracks Classic combat-table coverage (5% base miss + 5% base parry + Agi/20 dodge + Defense*0.16% + Dodge/12 + Parry/15 + Block/5), capped at 102.4%.',
+            'TPS index models Defensive Stance (1.3x) baseline melee threat plus Block Value Shield Slam contribution; unverified against live combat logs.',
+        ],
+    )
+
+
+def healer_metrics(stats, level):
+    """Pure 1-60 healer evaluation metrics with explicit Classic/Forever model assumptions."""
+    _validate_metric_inputs(stats, level)
+    heal = _stat_sum(stats, ('ITEM_MOD_SPELL_HEALING_DONE_SHORT', 'healing_power'))
+    sp = _stat_max(stats, ('ITEM_MOD_SPELL_POWER_SHORT', 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT', 'spell_power'))
+    mp5 = _stat_sum(stats, ('ITEM_MOD_MANA_REGENERATION_SHORT', 'mp5'))
+    intellect = _stat_sum(stats, ('ITEM_MOD_INTELLECT_SHORT', 'intellect'))
+    spirit = _stat_sum(stats, ('ITEM_MOD_SPIRIT_SHORT', 'spirit'))
+    crit_r = _stat_max(stats, ('ITEM_MOD_CRIT_RATING_SHORT', 'ITEM_MOD_SPELL_CRIT_RATING_SHORT', 'spell_crit', 'crit'))
+    mana_flat = _stat_sum(stats, ('ITEM_MOD_MANA_SHORT', 'mana'))
+
+    mana_pool = 120.0 + level * 42.0 + intellect * 15.0 + mana_flat
+    mp5_effective = mp5 + spirit * 0.1875
+    # Avoid double-counting catalogue +Spell Damage and Healing items that carry both stat 4 and stat 5.
+    heal_power = max(heal, sp)
+    base_heal = 45.0 + level * 22.0
+    crit_chance = min(0.75, 0.05 + intellect / 5950.0 + crit_r / 1400.0)
+    avg_heal = (base_heal + heal_power * (2.5 / 3.5)) * (1.0 + 0.5 * crit_chance)
+    effective_hps_index = avg_heal / 2.5
+    burn_per_sec = (25.0 + level * 5.2) / 2.5
+    net_burn = burn_per_sec - mp5_effective / 5.0
+    seconds_to_oom_index = 3600.0 if net_burn <= 0.1 else min(3600.0, mana_pool / net_burn)
+    return dict(
+        effective_hps_index=round(effective_hps_index, 2),
+        mana_pool=round(mana_pool, 2),
+        mp5_effective=round(mp5_effective, 2),
+        seconds_to_oom_index=round(seconds_to_oom_index, 2),
+        assumptions=[
+            'Mana pool uses level baseline (120 + 42*level) + 15*Intellect + flat Mana.',
+            'Effective MP5 blends direct MP5 with 30% in-combat Spirit regeneration (0.1875 MP5 per Spirit).',
+            'Effective HPS index models a canonical 2.5s direct heal (2.5/3.5 coefficient, 1.5x crit, max(+Healing, +SpellPower) to prevent double-counting).',
+            'Seconds-to-OOM index divides mana pool by net burn rate, capped at 3600s when sustainable; does not model overhealing or cooldowns.',
+        ],
+    )

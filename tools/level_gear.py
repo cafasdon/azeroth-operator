@@ -18,6 +18,29 @@ SLOTS.update(ROBE=(5,), FINGER=(11, 12), TRINKET=(13, 14), CLOAK=(15,), WEAPONMA
 GROUPS = [(i,) for i in (1, 2, 3, 5, 6, 7, 8, 9, 10, 15, 18)] + [(11, 12), (13, 14), (16, 17)]
 
 
+def score_stats(stats, weights):
+    """Score one item's stat dict with consistent Spell Power, Healing, and Spell Crit folding."""
+    total = sum((Decimal(str(stats[k])) * Decimal(str(weights[k])) for k in stats.keys() & weights.keys()), Decimal(0))
+    if ('ITEM_MOD_SPELL_POWER_SHORT' in weights
+            and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' not in weights
+            and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' in stats):
+        total += Decimal(str(stats['ITEM_MOD_SPELL_DAMAGE_DONE_SHORT'])) * Decimal(str(weights['ITEM_MOD_SPELL_POWER_SHORT']))
+    if ('ITEM_MOD_SPELL_HEALING_DONE_SHORT' in weights
+            and 'ITEM_MOD_SPELL_POWER_SHORT' not in weights):
+        heal = Decimal(str(stats.get('ITEM_MOD_SPELL_HEALING_DONE_SHORT', 0)))
+        sp = Decimal(str(stats.get('ITEM_MOD_SPELL_POWER_SHORT', 0)))
+        if sp > heal:
+            total += (sp - heal) * Decimal(str(weights['ITEM_MOD_SPELL_HEALING_DONE_SHORT']))
+    if ('ITEM_MOD_CRIT_RATING_SHORT' in weights
+            and 'ITEM_MOD_SPELL_CRIT_RATING_SHORT' not in weights
+            and 'ITEM_MOD_SPELL_CRIT_RATING_SHORT' in stats):
+        crit = Decimal(str(stats.get('ITEM_MOD_CRIT_RATING_SHORT', 0)))
+        scrit = Decimal(str(stats['ITEM_MOD_SPELL_CRIT_RATING_SHORT']))
+        if scrit > crit:
+            total += (scrit - crit) * Decimal(str(weights['ITEM_MOD_CRIT_RATING_SHORT']))
+    return total
+
+
 def optimise(raw, level, weights=None, *, direct_swaps=None, unique=()):
     wire.integer(level, 60)
     if weights is None:
@@ -76,13 +99,7 @@ def optimise(raw, level, weights=None, *, direct_swaps=None, unique=()):
     tokens = sorted(weights)
 
     def score(key):
-        stats = row(key).get('native_stats', {})
-        total = sum((Decimal(str(stats[k])) * weights[k] for k in stats.keys() & weights.keys()), Decimal(0))
-        if ('ITEM_MOD_SPELL_POWER_SHORT' in weights
-                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' not in weights
-                and 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' in stats):
-            total += Decimal(str(stats['ITEM_MOD_SPELL_DAMAGE_DONE_SHORT'])) * weights['ITEM_MOD_SPELL_POWER_SHORT']
-        return total
+        return score_stats(row(key).get('native_stats', {}), weights)
 
     def describe(key):
         if not key:
@@ -172,8 +189,16 @@ def optimise(raw, level, weights=None, *, direct_swaps=None, unique=()):
         for slot, old, new in zip(group, before, best):
             if old != new:
                 changes.append(dict(target_slot=slot, before=describe(old), after=describe(new)))
-    folded = {('ITEM_MOD_SPELL_POWER_SHORT' if t == 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' and t not in weights else t)
-              for t in observed}
+    folded = set()
+    for t in observed:
+        if t == 'ITEM_MOD_SPELL_DAMAGE_DONE_SHORT' and t not in weights and 'ITEM_MOD_SPELL_POWER_SHORT' in weights:
+            folded.add('ITEM_MOD_SPELL_POWER_SHORT')
+        elif t == 'ITEM_MOD_SPELL_POWER_SHORT' and t not in weights and 'ITEM_MOD_SPELL_HEALING_DONE_SHORT' in weights:
+            folded.add('ITEM_MOD_SPELL_HEALING_DONE_SHORT')
+        elif t == 'ITEM_MOD_SPELL_CRIT_RATING_SHORT' and t not in weights and 'ITEM_MOD_CRIT_RATING_SHORT' in weights:
+            folded.add('ITEM_MOD_CRIT_RATING_SHORT')
+        else:
+            folded.add(t)
     relevant = sorted(folded.intersection(weights))
     return dict(status='ranked' if relevant else 'no_matching_stats', weights=weights, value_order=tokens,
                 missing_terms='Null means unobserved. Only reported values contribute points.',

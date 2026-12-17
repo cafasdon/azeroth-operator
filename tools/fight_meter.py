@@ -9,6 +9,9 @@ from tools.sync_exports import ordinary
 LIMIT=135168
 DAMAGE=('swing_damage','offhand_damage','ability_damage','periodic_damage','ranged_damage')
 COUNTS=('swings','missed','critical','glancing','targets')
+MISS_REASONS=frozenset({'MISS','DODGE','PARRY','BLOCK','EVADE','IMMUNE','DEFLECT','ABSORB','RESIST','REFLECT','MISFIRE'})
+EXTENDED_PHYSICAL=frozenset({'swing_misses','dodge_parry_count','white_melee_damage','glancing_hits'})
+OPTIONAL_FIELDS=frozenset({'hits','casts','cast_limit','failures','talent_ranks'})|EXTENDED_PHYSICAL
 
 
 def read(export):
@@ -80,7 +83,7 @@ def check_hits(hits, row):
 
 
 def fight(row,now):
-    check(type(row) is dict and set(row)-{'hits','casts','cast_limit','failures','talent_ranks'}==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
+    check(type(row) is dict and set(row)-OPTIONAL_FIELDS==set(DAMAGE+COUNTS+('duration_ms','first_ms','start','finished','spells')))
     for k in DAMAGE:
         integer(row[k],0,10**12)
     for k in COUNTS:
@@ -121,12 +124,29 @@ def fight(row,now):
     if 'failures' in row:
         failures=row['failures']
         check('hits' in row and type(failures) is dict and len(failures)<=64)
-        reasons={'MISS','DODGE','PARRY','BLOCK','EVADE','IMMUNE','DEFLECT','ABSORB','RESIST','REFLECT','MISFIRE'}
         for key,counts in failures.items():
             check(re.fullmatch('[1-9][0-9]{0,9}',key) and int(key)<=2147483647)
-            check(type(counts) is dict and counts and counts.keys()<=reasons)
+            check(type(counts) is dict and counts and counts.keys()<=MISS_REASONS)
             for count in counts.values():
                 integer(count,1,10**6)
+    if 'swing_misses' in row:
+        misses=row['swing_misses']
+        check(type(misses) is dict and misses and misses.keys()<=MISS_REASONS)
+        for count in misses.values():
+            integer(count,1,10**6)
+    if 'dodge_parry_count' in row:
+        dp_count=integer(row['dodge_parry_count'],0,10**6)
+        min_dp=0
+        if 'swing_misses' in row:
+            min_dp+=row['swing_misses'].get('DODGE',0)+row['swing_misses'].get('PARRY',0)
+        if 'failures' in row:
+            for counts in row['failures'].values():
+                min_dp+=counts.get('DODGE',0)+counts.get('PARRY',0)
+        check(dp_count>=min_dp)
+    if 'white_melee_damage' in row:
+        check(integer(row['white_melee_damage'],0,2*10**12)==row['swing_damage']+row['offhand_damage'])
+    if 'glancing_hits' in row:
+        check(integer(row['glancing_hits'],0,10**6)==row['glancing'])
     if 'casts' in row:
         casts=row['casts']
         check(type(casts) is dict and len(casts)<=64)
@@ -139,8 +159,11 @@ def fight(row,now):
     if 'cast_limit' in row:
         check(row['cast_limit'] is True and len(row.get('casts',{}))==64)
     total=sum(row[k] for k in DAMAGE)
-    return dict(row,damage=total,dps=1000*total/duration,
-                utc=datetime.fromtimestamp(finished,timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))
+    out=dict(row,damage=total,dps=1000*total/duration,
+             utc=datetime.fromtimestamp(finished,timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))
+    if EXTENDED_PHYSICAL & row.keys():
+        out['physical']=physical_breakdown(row)
+    return out
 
 
 def report(raw,snapshot,now=None):
@@ -215,3 +238,92 @@ def backtest(fights,simulation):
         totals[bucket]=count+1,damage+f['swing_damage'],exposure+seconds*scale
     if errors:
         return dict(trials=len(errors),mae=sum(errors)/len(errors),actual=actual,predicted=predicted)
+
+
+def physical_breakdown(row):
+    """Extract physical combat breakdown from a legacy or extended fight record."""
+    check(type(row) is dict)
+    swing=integer(row.get('swing_damage',0),0,10**12)
+    offhand=integer(row.get('offhand_damage',0),0,10**12)
+    if 'white_melee_damage' in row:
+        white=integer(row['white_melee_damage'],0,2*10**12)
+        if 'swing_damage' in row or 'offhand_damage' in row:
+            check(white==swing+offhand)
+    else:
+        white=swing+offhand
+    ability=integer(row.get('ability_damage',0),0,10**12)
+    ranged=integer(row.get('ranged_damage',0),0,10**12)
+    if 'glancing_hits' in row:
+        glancing=integer(row['glancing_hits'],0,10**6)
+        if 'glancing' in row:
+            check(glancing==integer(row['glancing'],0,10**6))
+    else:
+        glancing=integer(row.get('glancing',0),0,10**6)
+    if 'dodge_parry_count' in row:
+        dp=integer(row['dodge_parry_count'],0,10**6)
+        min_dp=0
+        if 'swing_misses' in row:
+            sm=row['swing_misses']
+            check(type(sm) is dict and sm.keys()<=MISS_REASONS)
+            min_dp+=integer(sm.get('DODGE',0),0,10**6)+integer(sm.get('PARRY',0),0,10**6)
+        failures=row.get('failures')
+        if failures is not None:
+            check(type(failures) is dict)
+            for counts in failures.values():
+                check(type(counts) is dict)
+                min_dp+=integer(counts.get('DODGE',0),0,10**6)+integer(counts.get('PARRY',0),0,10**6)
+        check(dp>=min_dp)
+    else:
+        dp=0
+        if 'swing_misses' in row:
+            sm=row['swing_misses']
+            check(type(sm) is dict and sm.keys()<=MISS_REASONS)
+            dp+=integer(sm.get('DODGE',0),0,10**6)+integer(sm.get('PARRY',0),0,10**6)
+        failures=row.get('failures')
+        if failures is not None:
+            check(type(failures) is dict)
+            for counts in failures.values():
+                check(type(counts) is dict)
+                dp+=integer(counts.get('DODGE',0),0,10**6)+integer(counts.get('PARRY',0),0,10**6)
+    return dict(white_melee_damage=white,ability_damage=ability,ranged_damage=ranged,
+                glancing_hits=glancing,dodge_parry_count=dp)
+
+
+def physical_summary(fights):
+    """Aggregate physical breakdown metrics across fights for non-caster accuracy checks."""
+    check(type(fights) in (list,tuple))
+    if not fights:
+        return None
+    duration_ms=white=mh=oh=ability=periodic=ranged=0
+    swings=missed=critical=glancing=dp=0
+    for row in fights:
+        check(type(row) is dict)
+        duration_ms+=integer(row['duration_ms'],1,600000)
+        part=physical_breakdown(row)
+        white+=part['white_melee_damage']
+        mh+=integer(row.get('swing_damage',0),0,10**12)
+        oh+=integer(row.get('offhand_damage',0),0,10**12)
+        ability+=part['ability_damage']
+        periodic+=integer(row.get('periodic_damage',0),0,10**12)
+        ranged+=part['ranged_damage']
+        swings+=integer(row.get('swings',0),0,10**6)
+        missed+=integer(row.get('missed',0),0,10**6)
+        critical+=integer(row.get('critical',0),0,10**6)
+        glancing+=part['glancing_hits']
+        dp+=part['dodge_parry_count']
+    seconds=duration_ms/1000
+    total=white+ability+periodic+ranged
+    return dict(
+        fights=len(fights),duration_seconds=seconds,total_damage=total,total_dps=total/seconds,
+        white_melee_damage=white,mainhand_damage=mh,offhand_damage=oh,
+        ability_damage=ability,periodic_damage=periodic,ranged_damage=ranged,
+        white_melee_dps=white/seconds,ability_dps=ability/seconds,ranged_dps=ranged/seconds,
+        white_melee_share=white/total if total else 0.0,
+        ability_share=ability/total if total else 0.0,
+        ranged_share=ranged/total if total else 0.0,
+        swings=swings,missed_swings=missed,critical_swings=critical,
+        glancing_hits=glancing,dodge_parry_count=dp,
+        glancing_rate=glancing/swings if swings else 0.0,
+        crit_rate=critical/swings if swings else 0.0,
+        miss_rate=missed/swings if swings else 0.0,
+    )
